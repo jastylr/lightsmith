@@ -7111,6 +7111,15 @@ em.optional {
   font: inherit;
   cursor: pointer;
 }
+.builder-templates .template small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  text-align: left;
+}
+.builder-sub-hint {
+  margin: -0.4rem 0 0;
+}
 .builder-templates .template.on {
   border-color: var(--tungsten);
   box-shadow: 0 0 0 1px var(--tungsten);

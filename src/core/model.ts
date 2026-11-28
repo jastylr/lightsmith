@@ -3,7 +3,7 @@
  * Plain JSON so it can live in the browser or be exported as a file.
  */
 import { normalizeAudio, type SongAudio } from "./audio";
-import { COLOR_CHANGES, energyOf, moodById, patternById, SONG_TEMPLATES, sectionTypeById, type ColorChange, type EffectId, type MoverSpread } from "./presets";
+import { COLOR_CHANGES, energyOf, moodById, patternById, SONG_TEMPLATES, sectionTypeById, templateSections, type ColorChange, type EffectId, type MoverSpread } from "./presets";
 
 export type Role = "backdrop" | "side" | "mover" | "front" | "ignore";
 export type Side = "SL" | "C" | "SR";
@@ -832,16 +832,7 @@ export function newSong(title = "New song", bpm = 120): Song {
 export function sectionsFromTemplate(templateId: string, bpm: number): Section[] {
   const t = SONG_TEMPLATES.find((x) => x.id === templateId);
   if (!t) return [];
-  const count: Record<string, number> = {};
-  const totals: Record<string, number> = {};
-  for (const type of t.sections) totals[type] = (totals[type] ?? 0) + 1;
-  return t.sections.map((type) => {
-    const s = newSection(type, bpm);
-    count[type] = (count[type] ?? 0) + 1;
-    // Number repeated sections: Verse 1, Verse 2…
-    if ((totals[type] ?? 0) > 1) s.name = `${s.name} ${count[type]}`;
-    return s;
-  });
+  return templateSections(t).map(({ type, name }) => ({ ...newSection(type, bpm), name }));
 }
 
 /** The overall level a section's mood and energy give (0.15–1). */

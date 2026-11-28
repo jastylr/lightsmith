@@ -2,7 +2,7 @@
 // energy, and the moment markers on the song strip.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ARCS, buildSong, colorById, moodById, momentMarks, newSection, planFromSong, planFromTemplate, type Section } from "../src/core";
+import { ARCS, buildSong, colorById, moodById, SONG_TEMPLATES, sectionsFromTemplate, momentMarks, newSection, planFromSong, planFromTemplate, type Section } from "../src/core";
 
 test("restyling keeps the song's parts, lengths and tempo changes, and folds a final blackout into the ending moment", () => {
   const solo = { ...newSection("solo", 150), name: "Big Solo", bars: 12 };
@@ -95,4 +95,14 @@ test("a dark bridge and a low intro are really still: nothing moves, the washes 
       assert.deepEqual(s.effects, {});
     }
   }
+});
+
+test("every starting point is a real structure, and a dance track's parts get their own names", () => {
+  for (const t of SONG_TEMPLATES) {
+    const plan = planFromTemplate(t.id);
+    assert.equal(plan.length, t.sections.length, t.id);
+    assert.ok(plan.every((p) => p.bars > 0 && p.name), t.id);
+  }
+  assert.deepEqual(planFromTemplate("bridgeSolo").map((p) => p.type), ["intro", "verse", "chorus", "verse", "chorus", "bridge", "solo", "chorus", "outro"]);
+  assert.deepEqual(sectionsFromTemplate("buildDrop", 128).map((s) => s.name), ["Intro", "Verse", "Build 1", "Drop 1", "Breakdown", "Build 2", "Drop 2", "Outro"]);
 });

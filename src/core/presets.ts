@@ -272,12 +272,41 @@ export function sectionTypeById(id: string): SectionTypePreset {
 }
 
 /** Optional starting structures for a new song. */
-export const SONG_TEMPLATES: { id: string; label: string; sections: string[] }[] = [
-  { id: "short", label: "Short song", sections: ["intro", "verse", "chorus", "verse", "chorus", "outro"] },
-  { id: "bridge", label: "With a bridge", sections: ["intro", "verse", "chorus", "verse", "chorus", "bridge", "chorus", "outro"] },
-  { id: "prechorus", label: "With pre-choruses", sections: ["intro", "verse", "prechorus", "chorus", "verse", "prechorus", "chorus", "bridge", "chorus", "outro"] },
-  { id: "solo", label: "With a solo", sections: ["intro", "verse", "chorus", "verse", "chorus", "solo", "chorus", "outro"] },
+export interface SongTemplate {
+  id: string;
+  label: string;
+  /** Who or what it suits, in a few words. */
+  hint: string;
+  /** Kinds of section, in order. */
+  sections: string[];
+  /** What this structure calls a kind of section, where it isn't the usual name (a dance track's "Drop"). */
+  names?: Record<string, string>;
+}
+
+export const SONG_TEMPLATES: SongTemplate[] = [
+  { id: "short", label: "Short song", hint: "Verse and chorus, twice", sections: ["intro", "verse", "chorus", "verse", "chorus", "outro"] },
+  { id: "bridge", label: "With a bridge", hint: "A change of scene before the last chorus", sections: ["intro", "verse", "chorus", "verse", "chorus", "bridge", "chorus", "outro"] },
+  { id: "solo", label: "With a solo", hint: "A solo before the last chorus", sections: ["intro", "verse", "chorus", "verse", "chorus", "solo", "chorus", "outro"] },
+  { id: "bridgeSolo", label: "With a bridge and a solo", hint: "The classic rock song", sections: ["intro", "verse", "chorus", "verse", "chorus", "bridge", "solo", "chorus", "outro"] },
+  { id: "prechorus", label: "With pre-choruses", hint: "A lift into every chorus, and a bridge", sections: ["intro", "verse", "prechorus", "chorus", "verse", "prechorus", "chorus", "bridge", "chorus", "outro"] },
+  { id: "doubleChorus", label: "Double-chorus finish", hint: "Ends on the chorus twice over", sections: ["intro", "verse", "chorus", "verse", "chorus", "bridge", "chorus", "chorus", "outro"] },
+  { id: "chorusFirst", label: "Starts on the chorus", hint: "Opens on the hook", sections: ["chorus", "verse", "chorus", "verse", "chorus", "bridge", "chorus", "outro"] },
+  { id: "verses", label: "Verses only", hint: "Storytelling: folk, ballads, blues", sections: ["intro", "verse", "verse", "verse", "outro"] },
+  { id: "jam", label: "Jam with solos", hint: "Room to stretch out", sections: ["intro", "verse", "verse", "solo", "verse", "solo", "outro"] },
+  { id: "buildDrop", label: "Build and drop", hint: "Electronic and dance", sections: ["intro", "verse", "prechorus", "chorus", "breakdown", "prechorus", "chorus", "outro"], names: { prechorus: "Build", chorus: "Drop" } },
 ];
+
+/** A template's sections with their names, repeated kinds numbered (Verse 1, Verse 2). */
+export function templateSections(t: SongTemplate): { type: string; name: string }[] {
+  const totals: Record<string, number> = {};
+  for (const type of t.sections) totals[type] = (totals[type] ?? 0) + 1;
+  const seen: Record<string, number> = {};
+  return t.sections.map((type) => {
+    seen[type] = (seen[type] ?? 0) + 1;
+    const base = t.names?.[type] ?? sectionTypeById(type).label;
+    return { type, name: (totals[type] ?? 0) > 1 ? `${base} ${seen[type]}` : base };
+  });
+}
 
 /** Energy 1..5 scales speed and brightness on top of the mood. */
 export const ENERGY = [

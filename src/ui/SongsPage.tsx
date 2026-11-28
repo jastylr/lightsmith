@@ -13,6 +13,7 @@ import {
   PATTERNS,
   SECTION_TYPES,
   SONG_TEMPLATES,
+  templateSections,
   SPREADS,
   moodById,
   newId,
@@ -643,14 +644,14 @@ function SongStarter({ onAdd, onTemplate, onBuild }: { onAdd: (type: string) => 
       <h3>Or start from a common structure</h3>
       <div className="starter-templates">
         {SONG_TEMPLATES.map((t) => (
-          <button key={t.id} onClick={() => onTemplate(t.id)}>
+          <button key={t.id} onClick={() => onTemplate(t.id)} title={templateSections(t).map((x) => x.name).join(", ")}>
             <span className="template-strip" aria-hidden="true">
               {t.sections.map((type, i) => (
                 <i key={i} style={{ height: `${30 + sectionTypeById(type).energy * 14}%`, background: cssColor(moodById(sectionTypeById(type).mood).colors[0]!) }} />
               ))}
             </span>
             <strong>{t.label}</strong>
-            <small>{t.sections.map((type) => sectionTypeById(type).label).join(", ")}</small>
+            <small>{t.hint}</small>
           </button>
         ))}
       </div>

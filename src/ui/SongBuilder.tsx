@@ -9,6 +9,7 @@ import {
   MOMENTS,
   SECTION_TYPES,
   SONG_TEMPLATES,
+  templateSections,
   VIBES,
   buildSong,
   isBlackout,
@@ -385,15 +386,17 @@ export function SongBuilder({
                 {mode === "template" && (
                   <>
                     <h4 className="builder-subhead">Starting points</h4>
+                    <p className="hint builder-sub-hint">Pick the closest; you can change, add or remove any part below. Hover one to see its parts.</p>
                     <div className="builder-templates">
                       {SONG_TEMPLATES.map((t) => (
-                        <button key={t.id} type="button" className={template === t.id ? "template on" : "template"} aria-pressed={template === t.id} onClick={() => { setTemplate(t.id); setSections(planFromTemplate(t.id)); setPicked(null); }}>
+                        <button key={t.id} type="button" className={template === t.id ? "template on" : "template"} aria-pressed={template === t.id} title={templateSections(t).map((x) => x.name).join(", ")} onClick={() => { setTemplate(t.id); setSections(planFromTemplate(t.id)); setPicked(null); }}>
                           <span className="template-strip" aria-hidden="true">
                             {t.sections.map((type, i) => (
                               <i key={i} style={{ height: `${30 + sectionTypeById(type).energy * 14}%`, background: cssColor(moodById(sectionTypeById(type).mood).colors[0]!) }} />
                             ))}
                           </span>
                           <strong>{t.label}</strong>
+                          <small>{t.hint}</small>
                         </button>
                       ))}
                     </div>

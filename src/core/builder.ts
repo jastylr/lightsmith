@@ -4,7 +4,7 @@
  * sections. Pure, so the builder's preview and its tests see the same song.
  */
 import { isBlackout, newSection, patternSpeedOf, type Section } from "./model";
-import { colorById, moodById, PATTERNS, SONG_TEMPLATES, sectionTypeById, type RGB } from "./presets";
+import { colorById, moodById, PATTERNS, SONG_TEMPLATES, sectionTypeById, templateSections, type RGB } from "./presets";
 import { genreLooksFor } from "./library";
 
 /** One section of the plan: what kind it is, what it's called and how long it is. */
@@ -194,14 +194,7 @@ export const DEFAULT_MOMENTS = ["ending", "cutChorus", "sweep"];
 export function planFromTemplate(templateId: string): PlannedSection[] {
   const t = SONG_TEMPLATES.find((x) => x.id === templateId);
   if (!t) return [];
-  const totals: Record<string, number> = {};
-  for (const type of t.sections) totals[type] = (totals[type] ?? 0) + 1;
-  const seen: Record<string, number> = {};
-  return t.sections.map((type) => {
-    const def = sectionTypeById(type);
-    seen[type] = (seen[type] ?? 0) + 1;
-    return { type, name: (totals[type] ?? 0) > 1 ? `${def.label} ${seen[type]}` : def.label, bars: def.bars };
-  });
+  return templateSections(t).map(({ type, name }) => ({ type, name, bars: sectionTypeById(type).bars }));
 }
 
 /**
