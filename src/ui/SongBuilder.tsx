@@ -33,7 +33,7 @@ import { Dropdown, DurationInput, Field, NumberInput, Segmented, TapTempo } from
 import { Icon } from "./icons";
 import { StagePreview } from "./StagePreview";
 
-const STEPS = ["The song", "Structure", "Style", "Energy", "Moments", "On stage", "Your show"] as const;
+const STEPS = ["The song", "Structure", "Style", "Energy", "Moments", "On stage", "Your song"] as const;
 const SHOW = STEPS.length - 1;
 
 /** How the lights will be run on stage, which sets up the Show control page. */
@@ -230,7 +230,7 @@ export function SongBuilder({
   };
   const go = (next: number) => {
     setStep(next);
-    // The last step is the show: start it.
+    // The last step plays the finished song: start it.
     if (next === SHOW && !playing) player.play(0);
   };
   const remark = (m: number[], rec: BuilderRecording, offset: number) =>
@@ -577,7 +577,7 @@ export function SongBuilder({
 
             {step === SHOW && (
               <div className="builder-page">
-                <h3>Here's your show</h3>
+                <h3>Here's your song</h3>
                 <p className="hint">
                   {playing ? "It's playing on the stage now" : "Press play on the stage to watch it"}
                   {recording ? ", with your recording." : "."} Click any part to look closer. When you make it, everything here becomes yours to tweak{song.sections.length ? " (it replaces the song's current sections; Undo brings them back)" : ""}.
@@ -608,13 +608,13 @@ export function SongBuilder({
             )}
           </div>
 
-          <aside className="builder-side" aria-label="Your show">
+          <aside className="builder-side" aria-label="Your song">
             <div className="builder-side-head">
               <button type="button" className={playing ? "transport-btn play on" : "transport-btn play"} onClick={() => (playing ? player.stop() : player.play(picked !== null && !playing ? startOf(built, focusIndex) : 0))} disabled={!built.length} aria-label={playing ? "Stop" : "Play the whole song"}>
                 <Icon name={playing ? "pause" : "play"} size={16} />
               </button>
               <div>
-                <strong>{playing ? "Playing your song" : "Your show"}</strong>
+                <strong>{playing ? "Playing your song" : "Your song"}</strong>
                 <small>{playing ? `${clock(player.at!.ms)} / ${clock(totalMs)}${recording ? ", with the recording" : ""}` : `Press play to watch the whole song${recording ? " with the recording" : ""}`}</small>
               </div>
             </div>
