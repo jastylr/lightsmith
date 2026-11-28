@@ -637,6 +637,13 @@ export function SongBuilder({
                       <span>{describe(focus)}</span>
                     </div>
                   )}
+                  {focus && focusIndex < sections.length && (
+                    <label className="theater-bars" title="How long this part is. The parts after it move to make room.">
+                      <span>Length</span>
+                      <NumberInput label={`Length of ${focus.name} in bars`} value={Math.round(sections[focusIndex]!.bars * 100) / 100} min={0.25} max={256} step={1} suffix="bars" onChange={(bars) => setSections(sections.map((x, k) => (k === focusIndex ? { ...x, bars } : x)))} />
+                      <small>{clock(sectionMs(focus))}</small>
+                    </label>
+                  )}
                   <div className="theater-shuffle">
                     <button type="button" className="ghost" onClick={() => setShuffle((n) => n + 1)} title="A different take on the looks, keeping every answer you gave">
                       <Icon name="sparkle" size={15} /> {shuffle ? "Shuffle again" : "Shuffle the looks"}
@@ -648,6 +655,9 @@ export function SongBuilder({
                     )}
                   </div>
                 </div>
+                <p className="theater-next">
+                  <Icon name="info" size={14} /> This is your starting point. After you make it, everything is on the Songs page to fine-tune: each part's look, lights, effects, timing and cue, the recording and the timeline.
+                </p>
                 <SongStrip labelled sections={built} focusIndex={focusIndex} marks={marksOn} play={playing ? { index: player.at!.index, within: (player.at!.ms - startOf(built, player.at!.index)) / Math.max(1, sectionMs(built[player.at!.index]!)) } : undefined} onPick={goTo} />
               </div>
             )}
@@ -875,7 +885,12 @@ function SongStrip({ sections, focusIndex, marks, play, onPick, labelled = false
               ))}
             </span>
           ) : null}
-          {labelled && <span className="strip-name">{s.name}</span>}
+          {labelled && !isBlackout(s) && (
+            <span className="strip-name">
+              {s.name}
+              <small>{Math.round(s.bars * 100) / 100} bars</small>
+            </span>
+          )}
           {/* The playhead sits in the part that's playing, so it always agrees with the stage. */}
           {play?.index === i && <span className="strip-playhead" style={{ left: `${Math.min(1, Math.max(0, play.within)) * 100}%` }} aria-hidden="true" />}
         </button>

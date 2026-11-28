@@ -7547,8 +7547,8 @@ em.optional {
 }
 .theater-stage {
   /* As big as fits: the whole step (transport and parts too) stays in view without scrolling. */
-  width: min(100%, calc((min(860px, 100vh - 1.5rem) - 560px) * 2.4));
-  min-width: min(100%, 420px);
+  width: min(100%, calc((min(860px, 100vh - 1.5rem) - 640px) * 2.4));
+  min-width: min(100%, 320px);
   align-self: center;
   border-radius: var(--r-lg);
   overflow: hidden;
@@ -7562,7 +7562,7 @@ em.optional {
 }
 .theater-bar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 1.2rem;
 }
@@ -7600,6 +7600,39 @@ em.optional {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.theater-bars {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.theater-bars .number {
+  width: 7.5rem;
+}
+.theater-bars small {
+  font-variant-numeric: tabular-nums;
+}
+.theater-next {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  justify-content: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  text-align: center;
+}
+.theater-next svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+.strip-name small {
+  display: block;
+  font-weight: 500;
+  font-size: 0.7rem;
+  opacity: 0.85;
+}
 .theater-shuffle {
   display: flex;
   flex-direction: column;
@@ -7607,7 +7640,7 @@ em.optional {
   gap: 0.2rem;
 }
 .builder-strip.labelled {
-  height: 96px;
+  height: 104px;
   margin-top: 0.6rem;
 }
 .builder-strip.labelled button {
