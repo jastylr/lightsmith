@@ -251,7 +251,7 @@ export function momentMarks(sections: Section[]): { id: string; label: string }[
     if (i === 0 && s.type === "intro" && s.transition === "fade" && (s.fadeBeats ?? 0) > 1) out.push({ id: "fadeIntro", label: "Slow fade in" });
     if (s.effects.lightning) out.push({ id: "lightningIntro", label: "Lightning" });
     if (s.type === "solo" && s.focus !== "all") out.push({ id: "spotlightSolo", label: "Spotlight" });
-    if ((s.type === "bridge" || s.type === "breakdown") && s.energy === 1 && s.pattern === "solid" && s.movement === "static") out.push({ id: "darkBridge", label: "Dark bridge" });
+    if ((s.type === "bridge" || s.type === "breakdown") && s.mood === STILL_MOOD && s.energy === 1 && s.pattern === "solid" && s.movement === "static") out.push({ id: "darkBridge", label: "Dark bridge" });
     if (sections[i + 1]?.type === "chorus" && i + 1 === sections.map((x) => x.type).lastIndexOf("chorus") && s.colorChange === "beat" && s.patternSpeed) out.push({ id: "buildLastChorus", label: "Builds up" });
     return out;
   });
@@ -305,11 +305,11 @@ export function buildSong(plan: SongPlan, opts: { hasMovers: boolean }): Section
   if (has("sweep")) for (const s of choruses) s.movement = "sweep";
   if (has("blinder") && choruses[0]) choruses[0].effects = { ...choruses[0].effects, blinder: true };
   const intro = sections[0]?.type === "intro" ? sections[0] : undefined;
-  if (intro && has("darkIntro")) Object.assign(intro, { energy: 1, colorChange: "hold", pattern: "solid", movement: "static" });
+  if (intro && has("darkIntro")) Object.assign(intro, stillGlow(intro));
   if (intro && has("fadeIntro")) Object.assign(intro, { transition: "fade", fadeBeats: plan.beatsPerBar * 2 });
   if (intro && has("lightningIntro")) intro.effects = { ...intro.effects, lightning: true };
   if (has("spotlightSolo")) for (const s of sections.filter((x) => x.type === "solo")) s.focus = "C";
-  if (has("darkBridge")) for (const s of sections.filter((x) => x.type === "bridge" || x.type === "breakdown")) Object.assign(s, { energy: 1, pattern: "solid", movement: "static", colorChange: "hold" });
+  if (has("darkBridge")) for (const s of sections.filter((x) => x.type === "bridge" || x.type === "breakdown")) Object.assign(s, stillGlow(s));
   const lastChorus = sections.map((x) => x.type).lastIndexOf("chorus");
   if (has("buildLastChorus") && lastChorus > 0) {
     const before = sections[lastChorus - 1]!;
@@ -323,6 +323,18 @@ export function buildSong(plan: SongPlan, opts: { hasMovers: boolean }): Section
   if (has("ending")) sections.push({ ...newSection("blackout", plan.bpm), bars: 1, beatsPerBar: plan.beatsPerBar, transition: "snap" });
   return plan.bandColors?.length ? withBandColors(sections, plan.bandColors) : sections;
 }
+
+/**
+ * A low, still glow in the section's own colors. Everything that moves stops:
+ * the pattern, the heads, the color changes, and the wash lights swapping
+ * sides (which some moods do every bar or beat; the "ember" mood's washes
+ * hold still, and it's dim), and flashes like lightning or a beat pulse. Its
+ * colors are kept, so it still fits the song.
+ */
+function stillGlow(s: Section): Partial<Section> {
+  return { colors: s.colors.length ? [...s.colors] : [...moodById(s.mood).colors], mood: STILL_MOOD, energy: 1, pattern: "solid", movement: "static", colorChange: "hold", effects: {} };
+}
+const STILL_MOOD = "ember";
 
 /** Moving patterns a shuffle chooses from (the ones that move, so a shuffle is easy to see). */
 const SHUFFLE_PATTERNS = PATTERNS.filter((p) => p.id !== "solid" && p.id !== "mood" && p.id !== "none").map((p) => p.id);

@@ -2,7 +2,7 @@
 // energy, and the moment markers on the song strip.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ARCS, buildSong, colorById, momentMarks, newSection, planFromSong, planFromTemplate, type Section } from "../src/core";
+import { ARCS, buildSong, colorById, moodById, momentMarks, newSection, planFromSong, planFromTemplate, type Section } from "../src/core";
 
 test("restyling keeps the song's parts, lengths and tempo changes, and folds a final blackout into the ending moment", () => {
   const solo = { ...newSection("solo", 150), name: "Big Solo", bars: 12 };
@@ -83,4 +83,16 @@ test("the new moments change the parts they say", () => {
   const last = built.map((s) => s.type).lastIndexOf("chorus");
   assert.equal(built[last - 1]!.colorChange, "beat");
   assert.ok(momentMarks(built)[last - 1]!.some((m) => m.id === "buildLastChorus"));
+});
+
+test("a dark bridge and a low intro are really still: nothing moves, the washes don't swap sides", () => {
+  for (const genre of [undefined, "rock", "pop", "metal"]) {
+    const built = buildSong({ bpm: 120, beatsPerBar: 4, sections: planFromTemplate("bridge"), vibe: "rock", genre, arc: "punch", moments: ["darkBridge", "darkIntro"] }, { hasMovers: true });
+    for (const s of built.filter((x) => x.type === "bridge" || x.type === "intro")) {
+      assert.equal(moodById(s.mood).side, "static", `${genre} ${s.name}`);
+      assert.deepEqual([s.energy, s.pattern, s.movement, s.colorChange], [1, "solid", "static", "hold"]);
+      assert.ok(s.colors.length > 0, "keeps its colors");
+      assert.deepEqual(s.effects, {});
+    }
+  }
 });
