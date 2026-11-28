@@ -258,7 +258,8 @@ export function SongBuilder({
       rig={rig}
       sequences={sequences}
       loop={!playing}
-      startAt={playing ? Math.max(0, (player.at!.ms - startOf(built, focusIndex)) / 1000) : 0}
+      // Seek only when starting partway into a part; a part that just began starts from 0, exactly as when it's picked.
+      startAt={playing ? seekInto(player.at!.ms - startOf(built, focusIndex)) : 0}
     />
   ) : (
     <p className="hint">Add a part to see it here.</p>
@@ -773,6 +774,7 @@ function WayCard({ on, icon, title, text, disabled, onClick }: { on: boolean; ic
   );
 }
 
+const seekInto = (ms: number) => (ms > 300 ? ms / 1000 : 0);
 const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
 const startOf = (sections: Section[], i: number) => sections.slice(0, Math.max(0, i)).reduce((t, s) => t + sectionMs(s), 0);
 
