@@ -17,6 +17,7 @@ import { capabilityNamed, extraChannels, restingValue, openGobo, prismRange, str
 import { newSection, stepLightColor, qlcInputChannel, stepCuesFor, triggerFor, triggerLabel, type SafeLookStyle, type Section, type ShowControl, type Trigger } from "./model";
 import { aimOf, moverTiming, moverShapeAt, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
 import { toMs } from "./sequences";
+import { HIT_MS, sectionPhases, stopLook } from "./stops";
 import { fadeInMs, LOOK_COLOR, strobeRateOf, isBlackout, patternSpeedOf, sectionMs } from "./model";
 import { colorById, moodById, MOVEMENTS, patternById, SPREADS, type EffectId, type RGB } from "./presets";
 import { cornerOf, effectTargets, fixturesWithRole, focusLights, patternTargets, stageOrder, strobeOnlyLights } from "./rig";
@@ -475,15 +476,11 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
   };
 
   const sectionIds: number[] = [];
-  song.sections.forEach((s, idx) => {
-    const label = `${idx + 1}. ${safeName(s.name)}`;
-    const path = `${songPath}/${label}`;
+  // One look, as a Collection: a section's own, or the look during one of its stops.
+  const lookOf = (s: Section, idx: number, label: string, path: string): number => {
     // A blackout is just an empty look: starting it stops the section before
     // (in the solo frame and the song cue list), so every light goes out.
-    if (isBlackout(s)) {
-      sectionIds.push(b.collection(label, path, [blank()]));
-      return;
-    }
+    if (isBlackout(s)) return b.collection(label, path, [blank()]);
     // Going into a blackout: cut (no fade-out) or fade to black over one of its bars.
     const next = song.sections[idx + 1];
     const toBlack = next && isBlackout(next) ? (next.transition === "snap" ? 0 : (60000 / next.bpm) * next.beatsPerBar) : undefined;
@@ -750,7 +747,39 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
       }
     }
     if (extraVals.size) parts.push(b.scene("Extra channels", path, extraVals, 0, 0));
-    sectionIds.push(b.collection(label, path, parts));
+    return b.collection(label, path, parts);
+  };
+  song.sections.forEach((s, idx) => {
+    const label = `${idx + 1}. ${safeName(s.name)}`;
+    const path = `${songPath}/${label}`;
+    const own = lookOf(s, idx, label, path);
+    const phases = isBlackout(s) ? [] : sectionPhases(s);
+    if (phases.length < 2) {
+      sectionIds.push(own);
+      return;
+    }
+    // Stops: the section's cue plays a chaser of its look, each stop, and its look
+    // again (cut straight back in, no fade), the last part holding until the next cue.
+    const resume = s.transition === "snap" ? own : lookOf({ ...s, transition: "snap" }, idx, `${label} (after a stop)`, `${path}/Stops`);
+    const steps: { id: number; hold: number }[] = [];
+    phases.forEach((ph, k) => {
+      const last = k === phases.length - 1;
+      const hold = last ? INFINITE : Math.max(1, Math.round(ph.endMs - ph.startMs));
+      if (!ph.stop) {
+        steps.push({ id: k === 0 ? own : resume, hold });
+        return;
+      }
+      const name = `Stop at beat ${Math.round(ph.stop.at * 100) / 100 + 1}`;
+      if (ph.stop.style === "hit") {
+        const flash = lookOf(stopLook(s, ph.stop, song.sections)!, idx, `${name}: flash`, `${path}/Stops`);
+        const flashMs = Math.min(HIT_MS, Math.max(1, hold - 1));
+        steps.push({ id: flash, hold: flashMs }, { id: blank(), hold: last ? INFINITE : Math.max(1, hold - flashMs) });
+        return;
+      }
+      const look = stopLook(s, ph.stop, song.sections);
+      steps.push({ id: look ? lookOf(look, idx, name, `${path}/Stops`) : blank(), hold });
+    });
+    sectionIds.push(b.chaser(`${label} with stops`, `${path}/Stops`, steps, "SingleShot"));
   });
 
   // Linked sections: a section set to go straight into the next one plays it,

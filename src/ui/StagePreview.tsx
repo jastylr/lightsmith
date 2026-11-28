@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useRef, type ReactElement } from "react";
-import { COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
+import { HIT_MS, newSection, sectionPhases, stopLook, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
 
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -41,7 +41,71 @@ const FAMILY: Record<string, Family> = {
  */
 const cells = 9;
 
-export function StagePreview({
+/** The song a preview belongs to, so a stop can borrow another part's look. */
+export const SongSectionsContext = createContext<Section[]>([]);
+
+/** The props every stage preview takes. */
+interface PreviewProps {
+  section: Section;
+  rig: Rig;
+  compact?: boolean;
+  sequences?: Sequence[];
+  skipDelay?: boolean;
+  startAt?: number;
+  view?: "front" | "above";
+  names?: Map<number, string>;
+  loop?: boolean;
+  /** The song's sections, for a stop that borrows another part's look. */
+  song?: Section[];
+}
+
+/**
+ * A section on the stage. A section with stops plays as its look, each stop
+ * (dark, still, a flash or another look) and its look again, in time, like the
+ * exported show; anything else is drawn directly.
+ */
+export function StagePreview(props: PreviewProps) {
+  return props.section.stops?.length && !props.compact ? <StopsPreview {...props} /> : <SectionLook {...props} />;
+}
+
+function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...rest }: PreviewProps) {
+  const fromContext = useContext(SongSectionsContext);
+  const song = songProp ?? fromContext;
+  const phases = useMemo(() => sectionPhases(section), [section]);
+  const totalMs = phases.at(-1)!.endMs;
+  const [now, setNow] = useState<{ cycle: number; ms: number }>({ cycle: 0, ms: startAt * 1000 });
+  // Step from one part of the section to the next at the right moments (and round again when looping).
+  useEffect(() => {
+    const t0 = performance.now() - startAt * 1000;
+    let timer = 0;
+    const tick = () => {
+      const elapsed = performance.now() - t0;
+      const cycle = loop && totalMs > 0 ? Math.floor(elapsed / totalMs) : 0;
+      const ms = loop && totalMs > 0 ? elapsed % totalMs : Math.min(elapsed, totalMs);
+      setNow({ cycle, ms });
+      // The next edge: a phase boundary, or a hit's flash going dark.
+      const edges = phases.flatMap((p) => [p.startMs, p.endMs, ...(p.stop?.style === "hit" ? [p.startMs + HIT_MS] : [])]).filter((e) => e > ms + 1);
+      const nextEdge = edges.length ? Math.min(...edges) : loop ? totalMs : undefined;
+      if (nextEdge !== undefined) timer = window.setTimeout(tick, Math.max(16, nextEdge - ms));
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [phases, totalMs, loop, startAt]);
+  const k = Math.max(0, phases.findIndex((p) => now.ms < p.endMs));
+  const ph = phases[k] ?? phases.at(-1)!;
+  const into = now.ms - ph.startMs;
+  const dark = { ...newSection("blackout", section.bpm), bars: section.bars, beatsPerBar: section.beatsPerBar };
+  const shown = !ph.stop
+    ? k === 0
+      ? section
+      : { ...section, transition: "snap" as const }
+    : ph.stop.style === "hit" && into >= HIT_MS
+      ? dark
+      : (stopLook(section, ph.stop, song) ?? dark);
+  return <SectionLook {...rest} key={`${now.cycle}-${k}-${shown === dark ? "dark" : "lit"}`} section={{ ...shown, stops: undefined }} startAt={Math.max(0, into) / 1000} loop={false} progressSpan={{ from: Math.max(ph.startMs, now.ms) / totalMs, to: ph.endMs / totalMs, ms: ph.endMs - Math.max(ph.startMs, now.ms) }} />;
+}
+
+function SectionLook({
   section,
   rig,
   compact = false,
@@ -51,6 +115,7 @@ export function StagePreview({
   view: viewMode = "front",
   names,
   loop = true,
+  progressSpan,
 }: {
   section: Section;
   rig: Rig;
@@ -65,6 +130,9 @@ export function StagePreview({
   names?: Map<number, string>;
   /** Start the section over when it reaches its end, so chasers and timed effects come round again. */
   loop?: boolean;
+  song?: Section[];
+  /** Part of a section with stops: the progress line covers just this stretch of it. */
+  progressSpan?: { from: number; to: number; ms: number };
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const lengthSec = sectionMs(section) / 1000;
@@ -93,11 +161,17 @@ export function StagePreview({
     return () => window.clearTimeout(timer);
   }, [loop, compact, lengthSec]);
   // A thin line along the bottom shows how far through the section the preview is.
-  const progress = !compact && lengthSec > 0 && (
-    <rect x="0" y={H - 3} width="0" height="3" fill="rgba(255,255,255,0.35)" pointerEvents="none">
-      <animate attributeName="width" from="0" to={W} dur={`${lengthSec}s`} begin="0s" fill="freeze" />
-    </rect>
-  );
+  const progress = !compact &&
+    lengthSec > 0 &&
+    (progressSpan ? (
+      <rect x="0" y={H - 3} width={progressSpan.from * W} height="3" fill="rgba(255,255,255,0.35)" pointerEvents="none">
+        <animate attributeName="width" to={progressSpan.to * W} dur={`${Math.max(0.01, progressSpan.ms / 1000)}s`} begin="0s" fill="freeze" />
+      </rect>
+    ) : (
+      <rect x="0" y={H - 3} width="0" height="3" fill="rgba(255,255,255,0.35)" pointerEvents="none">
+        <animate attributeName="width" from="0" to={W} dur={`${lengthSec}s`} begin="0s" fill="freeze" />
+      </rect>
+    ));
   const view = useMemo(() => {
     const mood = moodById(section.mood);
     const en = energyOf(section.energy);

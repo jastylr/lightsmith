@@ -3,6 +3,7 @@
  * Plain JSON so it can live in the browser or be exported as a file.
  */
 import { normalizeAudio, type SongAudio } from "./audio";
+import type { SectionStop } from "./stops";
 import { COLOR_CHANGES, energyOf, moodById, patternById, SONG_TEMPLATES, sectionTypeById, templateSections, type ColorChange, type EffectId, type MoverSpread } from "./presets";
 
 export type Role = "backdrop" | "side" | "mover" | "front" | "ignore";
@@ -380,6 +381,8 @@ export interface Section {
   beam?: BeamSettings;
   /** Sequences that run in this section. */
   sequences?: SequenceUse[];
+  /** Hard stops inside the section: a moment of something else (dark, still, a flash), then its look again. */
+  stops?: SectionStop[];
   /** The preset this section's look came from, if any. */
   preset?: string;
   moverSpread: MoverSpread;
@@ -612,6 +615,8 @@ export interface SequenceUse {
   id: string;
   /** Seconds after the section starts. */
   delay: number;
+  /** Keep it inside the section: the section's length is the budget, and steps that run past it are flagged (the section never grows). */
+  fit?: boolean;
 }
 
 /** The parts of a section a preset keeps: its whole look, but not its name, length or tempo. */
@@ -779,7 +784,7 @@ export function newSection(type: string, bpm: number): Section {
 export function normalizeSection(s: Partial<Section> & { id: string }): Section {
   const base = newSection(s.type ?? "custom", s.bpm ?? 120);
   // Sections saved before patterns could be chosen followed the mood's; keep that look.
-  const out: Section = { ...base, pattern: "mood", ...s, effects: { ...(s.effects ?? {}) }, colors: [...(s.colors ?? [])], effectTargets: { ...(s.effectTargets ?? {}) }, colorLayout: { ...(s.colorLayout ?? {}) }, brightness: { ...(s.brightness ?? {}) }, ...(s.beam ? { beam: { ...s.beam } } : {}), ...(s.sequences ? { sequences: s.sequences.map((u) => ({ ...u })) } : {}), ...(s.colorSwitch ? { colorSwitch: { ...s.colorSwitch } } : {}), ...(s.colorRates ? { colorRates: { ...s.colorRates } } : {}), ...(s.moverShape ? { moverShape: { ...s.moverShape } } : {}), lights: Object.fromEntries(Object.entries(s.lights ?? {}).map(([k, v]) => [k, { ...v }])) };
+  const out: Section = { ...base, pattern: "mood", ...s, effects: { ...(s.effects ?? {}) }, colors: [...(s.colors ?? [])], effectTargets: { ...(s.effectTargets ?? {}) }, colorLayout: { ...(s.colorLayout ?? {}) }, brightness: { ...(s.brightness ?? {}) }, ...(s.beam ? { beam: { ...s.beam } } : {}), ...(s.sequences ? { sequences: s.sequences.map((u) => ({ ...u })) } : {}), ...(s.colorSwitch ? { colorSwitch: { ...s.colorSwitch } } : {}), ...(s.colorRates ? { colorRates: { ...s.colorRates } } : {}), ...(s.moverShape ? { moverShape: { ...s.moverShape } } : {}), lights: Object.fromEntries(Object.entries(s.lights ?? {}).map(([k, v]) => [k, { ...v }])), ...(s.stops?.length ? { stops: s.stops.map((x) => ({ ...x, ...(x.look ? { look: { ...x.look } } : {}) })) } : {}) };
   // Version 0.2 had a "Rain" effect; it's now the Drizzle pattern. Keep the
   // drizzle where there was no other pattern, on the same lights.
   const old = out.effects as SectionEffects & { rain?: boolean };

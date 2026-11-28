@@ -1,7 +1,14 @@
 import { createPortal } from "react-dom";
-import { forwardRef, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   COLORS,
+  LIBRARY,
+  newStop,
+  STOP_STYLES,
+  stopLabel,
+  stopsOf,
+  type SectionStop,
+  type StopStyle,
   STROBE_RATES,
   LOOK_COLOR,
   strobeRateOf,
@@ -105,7 +112,7 @@ import { PreviewWindow } from "./PreviewWindow";
 import { RecordingControls, WaveLane, type WaveSize } from "./Recording";
 import { MiniTransport, songSignature, TransportBar } from "./Transport";
 import { loadAudioFile, useSongAudio, type AudioTrack } from "./songAudio";
-import { StagePreview } from "./StagePreview";
+import { SongSectionsContext, StagePreview } from "./StagePreview";
 import type { Store } from "./store";
 import { moveItem, useSortable } from "./useSortable";
 
@@ -395,6 +402,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
   const current = song.sections.find((s) => s.id === selected);
 
   return (
+    <SongSectionsContext.Provider value={song.sections}>
     <section className="page songs">
       <header className="song-head">
         <div className="song-line">
@@ -607,6 +615,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
         </button>
       </div>
     </section>
+    </SongSectionsContext.Provider>
   );
 }
 
@@ -1301,6 +1310,12 @@ function Timeline({
                         </span>
                       );
                     })}
+                    {/* Stops inside the section: dark slices where the lights stop for a moment. */}
+                    {!isBlackout(s) &&
+                      stopsOf(s).map((st) => {
+                        const total = s.bars * s.beatsPerBar;
+                        return <span key={st.id} className={`block-stop ${st.style}`} style={{ left: `${(st.at / total) * 100}%`, width: `${(st.length / total) * 100}%` }} title={`Stop: ${stopLabel(st, song.sections)} at bar ${Math.floor(st.at / s.beatsPerBar) + 1}, beat ${Math.round(((st.at % s.beatsPerBar) + 1) * 100) / 100}, for ${beatsText(st.length)}`} />;
+                      })}
                     <span className="block-text">
                       <strong>{s.name}</strong>
                       <small>{fmt(ms)}</small>
@@ -2679,6 +2694,7 @@ function LookEditor({
                 )}
               </>
             )}
+            {!blackout && <StopsEditor s={s} onChange={onChange} />}
             <h4 className="subhead">When this section ends…</h4>
             {nextSection ? (
               <ChoiceCards
@@ -3187,6 +3203,86 @@ function SectionMenu({ name, items }: { name: string; items: { label: string; hi
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+const beatsText = (b: number) => (b === 1 ? "1 beat" : `${Math.round(b * 100) / 100} beats`);
+
+type StopUnit = "beats" | "bars" | "seconds";
+
+/**
+ * Stops inside a section: hard stops in the music where the lights go dark,
+ * freeze, flash or take another look for a moment, then the section's look
+ * comes straight back. Each needs no cue: the section's own cue plays it.
+ */
+function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Section>) => void }) {
+  const song = useContext(SongSectionsContext);
+  const stops = stopsOf(s);
+  const [units, setUnits] = useState<Record<string, StopUnit>>({});
+  const total = s.bars * s.beatsPerBar;
+  const save = (next: SectionStop[]) => onChange({ stops: next.length ? next : undefined });
+  const edit = (id: string, patch: Partial<SectionStop>) => save(stops.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const beatMs = 60000 / s.bpm;
+  const others = song.filter((x) => x.id !== s.id && !isBlackout(x));
+  const add = () => {
+    // The first free beat from the middle of the section on.
+    let at = Math.floor(total / 2);
+    while (stops.some((x) => at >= x.at && at < x.at + x.length) && at < total - 1) at++;
+    save([...stops, newStop(at, 1)]);
+  };
+  return (
+    <div className="stops">
+      <h4 className="subhead">Stops inside this section</h4>
+      <p className="hint">
+        A hard stop in the music: the lights go dark (or freeze, flash, or take another look) for a moment, then this section's look comes straight back. No cue needed: this section's cue plays its stops, in time.
+      </p>
+      {stops.map((st) => {
+        const unit = units[st.id] ?? "beats";
+        const lenIn = unit === "beats" ? st.length : unit === "bars" ? st.length / s.beatsPerBar : (st.length * beatMs) / 1000;
+        const toBeats = (v: number) => (unit === "beats" ? v : unit === "bars" ? v * s.beatsPerBar : (v * 1000) / beatMs);
+        const bar = Math.floor(st.at / s.beatsPerBar) + 1;
+        const beat = Math.round(((st.at % s.beatsPerBar) + 1) * 100) / 100;
+        const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
+        return (
+          <div key={st.id} className="stop-row">
+            <Field label="Starts at">
+              <span className="stop-at">
+                <NumberInput label="Bar" value={bar} min={1} max={Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: Math.min(total - 0.25, (v - 1) * s.beatsPerBar + (st.at % s.beatsPerBar)) })} />
+                <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar + 0.75} step={0.5} suffix="beat" onChange={(v) => edit(st.id, { at: Math.min(total - 0.25, (bar - 1) * s.beatsPerBar + (v - 1)) })} />
+              </span>
+            </Field>
+            <Field label="Lasts" hint={unit === "seconds" ? undefined : `${Math.round(st.length * beatMs) / 1000} s`}>
+              <span className="stop-len">
+                <NumberInput label="Length" value={Math.round(lenIn * 100) / 100} min={unit === "seconds" ? 0.05 : 0.25} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : unit === "bars" ? 0.5 : 0.5} onChange={(v) => edit(st.id, { length: Math.max(0.1, toBeats(v)) })} />
+                <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
+              </span>
+            </Field>
+            <Field label="The lights">
+              <Dropdown label="What the lights do during the stop" value={st.style} options={STOP_STYLES.map((x) => ({ value: x.id, label: x.label, description: x.description }))} onChange={(style: StopStyle) => edit(st.id, { style, ...(style === "look" && !st.look && others[0] ? { look: { section: others[0].id } } : {}) })} />
+            </Field>
+            {st.style === "look" && (
+              <Field label="Which look">
+                <Dropdown
+                  label="Which look the stop takes"
+                  value={lookValue}
+                  options={[
+                    ...others.map((x) => ({ value: `s:${x.id}`, label: x.name, group: "Another part of this song" })),
+                    ...LIBRARY.map((l) => ({ value: `l:${l.id}`, label: l.name, description: l.description, group: "The look library" })),
+                  ]}
+                  onChange={(v: string) => edit(st.id, { look: v.startsWith("s:") ? { section: v.slice(2) } : { library: v.slice(2) } })}
+                />
+              </Field>
+            )}
+            <button type="button" className="icon-button danger stop-remove" onClick={() => save(stops.filter((x) => x.id !== st.id))} aria-label="Remove this stop" title="Remove this stop">
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+        );
+      })}
+      <button type="button" className="ghost small" onClick={add}>
+        <Icon name="plus" size={14} /> Add a stop
+      </button>
     </div>
   );
 }

@@ -1,0 +1,55 @@
+// Stops inside a section: a moment of dark (or still, or a flash, or another
+// look) with no cue of its own, then the section's look straight back.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { childElements, fixtureKey, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
+
+const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
+
+test("stops sit inside the section, in order, never overlapping", () => {
+  const s = intro([{ ...newStop(14, 4), id: "b" }, { ...newStop(6, 1), id: "a" }, { ...newStop(15, 2), id: "c" }]);
+  assert.deepEqual(stopsOf(s).map((x) => [x.id, x.at, x.length]), [["a", 6, 1], ["b", 14, 2]]);
+  // 120 BPM: a beat is 500 ms. Look 0–3 s, stop 3–3.5 s, look, stop 7–8 s.
+  assert.deepEqual(sectionPhases(s).map((p) => [p.startMs, p.endMs, !!p.stop]), [[0, 3000, false], [3000, 3500, true], [3500, 7000, false], [7000, 8000, true]]);
+});
+
+test("each kind of stop has the look it says", () => {
+  const verse = { ...newSection("verse", 120), id: "v", colors: ["violet"], mood: "dreamy" };
+  const s = { ...intro([]), colors: ["red"], pattern: "waves", movement: "circle" };
+  assert.equal(stopLook(s, { ...newStop(0), style: "blackout" }), undefined);
+  const still = stopLook(s, { ...newStop(0), style: "freeze" })!;
+  assert.deepEqual([still.colors, still.pattern, still.movement, still.colorChange], [["red"], "solid", "static", "hold"]);
+  assert.deepEqual(stopLook(s, { ...newStop(0), style: "hit" })!.colors, ["white"]);
+  assert.deepEqual(stopLook(s, { ...newStop(0), style: "look", look: { section: "v" } }, [verse])!.colors, ["violet"]);
+  assert.equal(stopLook(s, { ...newStop(0), style: "look", look: { section: "gone" } }, [verse]), undefined);
+});
+
+test("the section's cue plays its look, the stop and its look again, in time", () => {
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const s = intro([{ ...newStop(6, 1), style: "hit" }]);
+  const r = generateSong({ ws, profiles, rig, song: { id: "x", title: "First Time", bpm: 120, sections: [s, newSection("verse", 120)] } });
+  const re = parseWorkspace(serializeWorkspace(ws));
+  const ch = childElements(re.engine, "Function").find((f) => Number(getAttr(f, "ID")) === r.sectionIds[0])!;
+  assert.equal(getAttr(ch, "Type"), "Chaser");
+  const holds = childElements(ch, "Step").map((x) => Number(getAttr(x, "Hold")));
+  // Look 3 s, flash, dark for the rest of the beat, then the look until the next cue.
+  assert.deepEqual(holds, [3000, 180, 320, INFINITE]);
+  assert.ok(textOf(childElements(ch, "RunOrder")[0]!) === "SingleShot");
+});
+
+test("squeezing a chaser to fit keeps its rhythm and lands on the length asked", () => {
+  const q = { units: "ms" as const, steps: [{ id: "a", lights: [1], fadeIn: 0, hold: 1000, fadeOut: 0 }, { id: "b", lights: [], fadeIn: 500, hold: 2500, fadeOut: 0 }] };
+  const out = scaleToFit(q, 2000, 120);
+  assert.equal(sequenceMs(out, 120), 2000);
+  assert.deepEqual(out.steps.map((s) => [s.fadeIn, s.hold]), [[0, 500], [250, 1250]]);
+  const beats = scaleToFit({ units: "beats" as const, steps: [{ id: "a", lights: [1], fadeIn: 0, hold: 8, fadeOut: 0 }] }, 2000, 120);
+  assert.equal(beats.steps[0]!.hold, 4);
+});

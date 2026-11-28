@@ -1,0 +1,113 @@
+/**
+ * Stops inside a section: a hard stop in the music where the lights do
+ * something else for a moment (go dark, freeze, flash, or take another look),
+ * then the section's own look comes straight back. No cue of their own: the
+ * section's cue plays them, in time.
+ */
+import { applyLibraryLook, LIBRARY } from "./library";
+import { LOOK_KEYS, newId, newSection, sectionMs, type Section } from "./model";
+
+export type StopStyle = "blackout" | "freeze" | "hit" | "look";
+
+export interface SectionStop {
+  id: string;
+  /** Where it starts, in beats from the start of the section. */
+  at: number;
+  /** How long it lasts, in beats. */
+  length: number;
+  style: StopStyle;
+  /** For "look": another section's look (its id in the same song), or a look from the library (its id). */
+  look?: { section: string } | { library: string };
+}
+
+export const STOP_STYLES: { id: StopStyle; label: string; description: string }[] = [
+  { id: "blackout", label: "Blackout", description: "Every light off" },
+  { id: "freeze", label: "Freeze", description: "Everything holds still: no movement, no patterns, no color changes" },
+  { id: "hit", label: "Hit, then dark", description: "A white flash on the stop, then black" },
+  { id: "look", label: "Another look", description: "Another part's look, or one from the look library" },
+];
+
+/** A new stop: a beat of blackout, at the given beat. */
+export function newStop(at: number, length = 1): SectionStop {
+  return { id: newId("stop"), at, length, style: "blackout" };
+}
+
+/** A section's stops, in order, inside the section and not overlapping. */
+export function stopsOf(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): SectionStop[] {
+  const total = s.bars * s.beatsPerBar;
+  const out: SectionStop[] = [];
+  let end = 0;
+  for (const st of [...(s.stops ?? [])].sort((a, b) => a.at - b.at)) {
+    const at = Math.max(end, Math.min(total, st.at));
+    const length = Math.max(0, Math.min(total - at, st.length));
+    if (length <= 0) continue;
+    out.push({ ...st, at, length });
+    end = at + length;
+  }
+  return out;
+}
+
+/** One stretch of a section: its own look, or a stop. Times in ms from the section's start. */
+export interface SectionPhase {
+  startMs: number;
+  endMs: number;
+  stop?: SectionStop;
+}
+
+/** The section's timeline: look, stop, look… (just the look when it has no stops). */
+export function sectionPhases(s: Section): SectionPhase[] {
+  const beatMs = 60000 / s.bpm;
+  const total = sectionMs(s);
+  const out: SectionPhase[] = [];
+  let t = 0;
+  for (const st of stopsOf(s)) {
+    const a = st.at * beatMs;
+    const b = a + st.length * beatMs;
+    if (a > t) out.push({ startMs: t, endMs: a });
+    out.push({ startMs: a, endMs: b, stop: st });
+    t = b;
+  }
+  if (t < total || !out.length) out.push({ startMs: t, endMs: Math.max(t, total) });
+  return out;
+}
+
+/** The section's look during a stop, as a section of its own; undefined means all lights off. */
+export function stopLook(s: Section, st: SectionStop, song: Section[] = []): Section | undefined {
+  const still = (x: Section): Section => ({ ...x, pattern: "solid", movement: "static", colorChange: "hold", colorFade: false, effects: {}, sequences: [], transition: "snap", patternSpeed: undefined });
+  switch (st.style) {
+    case "blackout":
+      return undefined;
+    case "freeze":
+      return still(s);
+    case "hit":
+      // The flash itself; the dark after it is the generator's (and the preview's) job.
+      return { ...newSection("custom", s.bpm), bars: s.bars, beatsPerBar: s.beatsPerBar, mood: "aggressive", colors: ["white"], energy: 5, pattern: "solid", movement: "static", colorChange: "hold", transition: "snap" };
+    case "look": {
+      const ref = st.look;
+      if (ref && "section" in ref) {
+        const from = song.find((x) => x.id === ref.section);
+        if (!from) return undefined;
+        const look: Partial<Section> = {};
+        for (const k of LOOK_KEYS) if (k !== "sequences" && k !== "transition" && k !== "fadeBeats") (look as Record<string, unknown>)[k] = structuredClone(from[k]);
+        return { ...s, ...look, sequences: [], transition: "snap" };
+      }
+      if (ref && "library" in ref) {
+        const l = LIBRARY.find((x) => x.id === ref.library);
+        return l ? { ...applyLibraryLook(s, l), sequences: [], transition: "snap" } : undefined;
+      }
+      return undefined;
+    }
+  }
+}
+
+/** How long the white flash of a "hit" lasts before it goes dark. */
+export const HIT_MS = 180;
+
+/** What a stop's look is, in words. */
+export function stopLabel(st: SectionStop, song: Section[] = []): string {
+  if (st.style !== "look") return STOP_STYLES.find((x) => x.id === st.style)!.label;
+  const ref = st.look;
+  if (ref && "section" in ref) return `${song.find((x) => x.id === ref.section)?.name ?? "another part"}'s look`;
+  if (ref && "library" in ref) return `“${LIBRARY.find((x) => x.id === ref.library)?.name ?? "a library look"}”`;
+  return "Blackout";
+}

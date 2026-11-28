@@ -53,6 +53,18 @@ export function chaserFit(q: Pick<Sequence, "steps" | "units" | "order">, delayS
   };
 }
 
+/**
+ * The chaser squeezed (or stretched) evenly so one run lasts `targetMs`: every
+ * step's fade in, hold and fade out scaled by the same amount, so its rhythm stays.
+ */
+export function scaleToFit<T extends Pick<Sequence, "steps" | "units">>(q: T, targetMs: number, bpm: number): T {
+  const run = sequenceMs(q, bpm);
+  if (run <= 0 || targetMs <= 0) return q;
+  const k = targetMs / run;
+  const r = (v: number) => (q.units === "ms" ? Math.round(v * k) : Math.round(v * k * 1000) / 1000);
+  return { ...q, steps: q.steps.map((st) => ({ ...st, fadeIn: r(st.fadeIn), hold: Math.max(q.units === "ms" ? 1 : 0.001, r(st.hold)), fadeOut: r(st.fadeOut) })) };
+}
+
 export const isPause = (st: Pick<SequenceStep, "lights">) => st.lights.length === 0;
 
 export function newStep(lights: number[], hold: number, extra: Partial<SequenceStep> = {}): SequenceStep {

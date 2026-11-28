@@ -13,6 +13,9 @@ import {
   quickStart,
   sequenceMs,
   chaserFit,
+  scaleToFit,
+  sectionMs,
+  toMs,
   type FixtureProfile,
   type QuickStartId,
   type Rig,
@@ -166,7 +169,15 @@ export function SequencesCard({
                 <Icon name="x" size={15} />
               </button>
             </div>
-            <ChaserTiming q={q} delay={u.delay} s={s} onFit={(bars) => onSection({ bars })} />
+            <ChaserTiming
+              q={q}
+              delay={u.delay}
+              s={s}
+              fit={!!u.fit}
+              onFitMode={(fit) => onSection({ sequences: (s.sequences ?? []).map((x) => (x.id === u.id ? { ...x, fit: fit || undefined } : x)) })}
+              onFit={(bars) => onSection({ bars })}
+              onSqueeze={(ms) => replace(scaleToFit(q, ms, s.bpm))}
+            />
             {elsewhere(q.id).length > 0 && (
               <div className="seq-shared">
                 <Icon name="link" size={14} />
@@ -178,7 +189,7 @@ export function SequencesCard({
                 </button>
               </div>
             )}
-            {isOpen && <SequenceEditor q={q} delay={u.delay} bpm={s.bpm} lights={lights} palette={palette} onChange={replace} onPlay={() => onPlay(true)} />}
+            {isOpen && <SequenceEditor q={q} delay={u.delay} bpm={s.bpm} budgetMs={u.fit ? sectionMs(s) - u.delay * 1000 : undefined} lights={lights} palette={palette} onChange={replace} onPlay={() => onPlay(true)} />}
           </div>
         );
       })}
@@ -203,7 +214,7 @@ export function SequencesCard({
 }
 
 /** Edit one sequence: its timing units and run order, and each step. */
-function SequenceEditor({ q, delay, bpm, lights, palette, onChange, onPlay }: { q: Sequence; delay: number; bpm: number; lights: Light[]; palette: string[]; onChange: (q: Sequence) => void; onPlay: () => void }) {
+function SequenceEditor({ q, delay, bpm, budgetMs, lights, palette, onChange, onPlay }: { q: Sequence; delay: number; bpm: number; budgetMs?: number; lights: Light[]; palette: string[]; onChange: (q: Sequence) => void; onPlay: () => void }) {
   const [sel, setSel] = useState(0);
   const i = Math.min(sel, q.steps.length - 1);
   const st = q.steps[i];
@@ -347,6 +358,8 @@ function SequenceEditor({ q, delay, bpm, lights, palette, onChange, onPlay }: { 
             )}
             {q.steps.map((x, k) => {
               const ends = q.steps.slice(0, k + 1).reduce((t, y) => t + y.fadeIn + y.hold, 0);
+              // Fitting inside the section: a step that ends past it is flagged, with how far over.
+              const overMs = budgetMs !== undefined ? toMs(ends, q.units, bpm) - budgetMs : 0;
               const time = (field: "fadeIn" | "hold" | "fadeOut", label: string) =>
                 q.units === "ms" ? (
                   <DurationInput label={`Step ${k + 1} ${label}`} valueMs={x[field]} minMs={field === "hold" ? 1 : 0} maxMs={field === "hold" ? 600000 : 60000} stepMs={10} bare="ms" onChange={(v) => setSteps(q.steps.map((y, j) => (j === k ? { ...y, [field]: v } : y)))} />
@@ -356,7 +369,8 @@ function SequenceEditor({ q, delay, bpm, lights, palette, onChange, onPlay }: { 
               return (
                 <tr
                   key={x.id}
-                  className={`${k === i ? "on" : ""}${isPause(x) ? " pause" : ""}`}
+                  className={`${k === i ? "on" : ""}${isPause(x) ? " pause" : ""}${overMs > 5 ? " over" : ""}`}
+                  title={overMs > 5 ? `Ends ${formatDuration(Math.round(overMs))} past the end of the section` : undefined}
                   aria-selected={k === i}
                   tabIndex={k === i ? 0 : -1}
                   onClick={() => setSel(k)}
@@ -375,7 +389,10 @@ function SequenceEditor({ q, delay, bpm, lights, palette, onChange, onPlay }: { 
                   <td>{time("fadeIn", "fade in")}</td>
                   <td>{time("hold", "hold")}</td>
                   <td>{time("fadeOut", "fade out")}</td>
-                  <td className="seq-ends">{q.units === "ms" ? formatDuration(ends) : `${Math.round(ends * 100) / 100} b`}</td>
+                  <td className="seq-ends">
+                    {q.units === "ms" ? formatDuration(ends) : `${Math.round(ends * 100) / 100} b`}
+                    {overMs > 5 && <small className="seq-over">+{formatDuration(Math.round(overMs))} over</small>}
+                  </td>
                 </tr>
               );
             })}
@@ -494,13 +511,48 @@ function SequenceEditor({ q, delay, bpm, lights, palette, onChange, onPlay }: { 
  * When a chaser starts and ends against the section's length, in words, with
  * a button to fit the section to it (rounded up to whole bars).
  */
-function ChaserTiming({ q, delay, s, onFit }: { q: Sequence; delay: number; s: Section; onFit: (bars: number) => void }) {
+function ChaserTiming({ q, delay, s, fit: fitMode, onFitMode, onFit, onSqueeze }: { q: Sequence; delay: number; s: Section; fit: boolean; onFitMode: (on: boolean) => void; onFit: (bars: number) => void; onSqueeze: (ms: number) => void }) {
   const fit = chaserFit(q, delay, s);
   const t = (ms: number) => formatDuration(Math.round(ms));
-  const bad = fit.overMs > 0 || fit.earlyMs > 2000;
   const fitMs = (fit.fitBars * 60000 * s.beatsPerBar) / s.bpm;
+  const budget = Math.max(0, fit.sectionMs - fit.startMs);
+  const mode = (
+    <Segmented
+      label="How the chaser and the section fit together"
+      value={fitMode ? "inside" : "free"}
+      onChange={(v: string) => onFitMode(v === "inside")}
+      options={[
+        { value: "free", label: "As long as it needs" },
+        { value: "inside", label: "Fit inside the section" },
+      ]}
+    />
+  );
+  if (fitMode) {
+    const used = fit.runMs;
+    const pct = budget > 0 ? Math.min(100, (used / budget) * 100) : 100;
+    const over = used - budget;
+    return (
+      <div className={over > 5 ? "seq-timing seq-budget warn" : "seq-timing seq-budget"}>
+        {mode}
+        <div className="seq-budget-bar" role="meter" aria-valuemin={0} aria-valuemax={Math.round(budget)} aria-valuenow={Math.round(used)} aria-label="Time used in the section">
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <span>
+          {t(used)} of {t(budget)} used{delay > 0 ? ` (the section's ${t(fit.sectionMs)}, less the ${t(fit.startMs)} it waits)` : ""}.{" "}
+          {over > 5 ? `${t(over)} too long: the steps marked in the list run past the end.` : budget - used > 50 ? `${t(budget - used)} to spare${fit.repeats ? "; it repeats until the section ends" : ""}.` : "A perfect fit."}
+        </span>
+        {Math.abs(over) > 5 && used > 0 && (
+          <button type="button" className="ghost small" onClick={() => onSqueeze(budget)} title="Scale every step's timing evenly so one run fills the section exactly">
+            <Icon name="fit" size={14} /> {over > 0 ? "Squeeze to fit" : "Stretch to fill"}
+          </button>
+        )}
+      </div>
+    );
+  }
+  const bad = fit.overMs > 0 || fit.earlyMs > 2000;
   return (
     <div className={bad ? "seq-timing warn" : "seq-timing"}>
+      {mode}
       <span>
         Starts at {t(fit.startMs)}, {fit.repeats ? "first run ends" : "ends"} at {t(fit.endMs)} · the section is {t(fit.sectionMs)}.{" "}
         {fit.overMs > 0

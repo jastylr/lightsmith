@@ -201,6 +201,16 @@
         <h3>Length, bars and snapping</h3>
         <p>Lengths are kept in bars at the song's tempo, so changing the tempo stretches every section with it. The <strong>Snap</strong> setting under the timeline decides how a dragged edge snaps: to whole <strong>Bars</strong>, to <strong>Beats</strong>, or <strong>Off</strong> for songs not played to a click. While dragging, hold <kbd>Option</kbd>/<kbd>Alt</kbd> to snap one step finer, or <kbd>Option</kbd>+<kbd>Shift</kbd> to not snap at all. You can also type an exact time, like <code>28s400ms</code>, in the section's <strong>In time</strong> field.</p>
         <p>Sections sit end to end, so a section's start is the end of the one before it: to move where a chorus starts, drag the right edge of the section before it.</p>
+        <h3 id="stops">Stops inside a section</h3>
+        <p>For a hard stop in the music, where the band cuts out for a moment and then carries on in the same part, add a <strong>stop</strong> to the section instead of splitting it. In the section's <strong>Timing</strong> card, under <strong>Stops inside this section</strong>, click <strong>Add a stop</strong> and set:</p>
+        <ul>
+          <li><strong>Starts at:</strong> the bar and beat it begins on (half beats too).</li>
+          <li><strong>Lasts:</strong> how long, in beats, bars or seconds.</li>
+          <li><strong>The lights:</strong> <strong>Blackout</strong> (every light off), <strong>Freeze</strong> (the look holds still: no movement, patterns or color changes), <strong>Hit, then dark</strong> (a white flash on the stop, then black), or <strong>Another look</strong>: another part of the song's look, or one from the look library.</li>
+        </ul>
+        <p>Add as many as you like. A stop needs no cue: the section's own cue plays its look, each stop and its look again, exactly in time, and the look cuts straight back in after a stop. Stops show as dark slices in the section's block on the timeline (striped for a freeze), and the preview plays them. In QLC+ the section's cue becomes a chaser of these steps, in the section's folder under <em>Stops</em>.</p>
+        <p>Freeze holds the section's look still as set; QLC+ can't capture the exact moment of a moving chase, so a sweep stops at its set position rather than mid-move.</p>
+
         <h3>Linked sections</h3>
         <p>A section can <strong>go straight into</strong> the next one. Then one cue plays both: the first runs for its length and the second starts by itself. Use it to give one part of a song two looks (the first half of a chorus calm, the second half big), or to move on when a sample of fixed length ends.</p>
         <ul>
@@ -305,6 +315,12 @@
         <h2 id="chasers">Chasers and effects</h2>
         <p><strong>Chasers</strong> are your own sequences of steps: some lights in some colors for a moment, then the next. Build them as a table of steps, or import them from your QLC+ show file. Each chaser starts a set time into its section, runs once, loops or bounces. A chaser belongs to the sections that use it; one used in two sections can be shared or copied.</p>
         <p>To keep a section dark until its chaser lights it, open the section's <strong>Lights</strong> step, and under <strong>Individual lights</strong> click <strong>All lights</strong>, then switch on <strong>Off for this section</strong>. The lights then stay dark, out of the pattern and effects, and only the chaser's steps light them. (Individual lights shows in Full mode.)</p>
+        <h3 id="chaser-fit">Fitting a chaser to its section</h3>
+        <p>Under each chaser in a section, choose how the two fit together:</p>
+        <ul>
+          <li><strong>As long as it needs</strong> (the default): the chaser runs its course, and if it's longer than the section, <strong>Fit the section to it</strong> lengthens the section to match, in whole bars.</li>
+          <li><strong>Fit inside the section</strong>: the section's length is fixed and is the chaser's budget. A bar shows how much of it the chaser uses (for example "20.9 s of 22 s used"), and any step that would run past the end of the section is marked in the step list with how far over it is. Nothing changes by itself: shorten steps, or press <strong>Squeeze to fit</strong>, which scales every step's timing evenly so one run fills the section exactly and keeps its rhythm (<strong>Stretch to fill</strong> does the same for a chaser that's too short).</li>
+        </ul>
         <p><strong>Effects</strong> sit on top of the look: lightning, a blinder hit, a pulse on every beat, sparkle, strobe hits. Each can be aimed at chosen lights.</p>
         <p>To strobe one light in a color, say the stage-right front light in red: turn on <strong>Strobe hits</strong>, click its lights chip and choose just that light, then pick the color and the speed (1, 2 or 4 flashes per beat, at the section's tempo) under the effects. Switch on <strong>Only the strobe on these lights</strong> to take that light's own look away, so it shows nothing but the red flashes; leave it off to flash on top of the look. Or choose <strong>The look's colors</strong>: each light then flashes the color its look gives it (from the mood, the Colors card or its own setting), following the look's color changes, with its steady look dark underneath. (The lights chip, color and switch show in Full mode.)</p>
         <h3 id="extra-channels">Extra channels (values from QLC+)</h3>
