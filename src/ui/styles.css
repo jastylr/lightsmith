@@ -7522,6 +7522,120 @@ em.optional {
   display: flex;
   gap: 0.6rem;
 }
+/* The last step: the song on a big stage, centered, with its parts underneath. */
+.builder-body.theater-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.theater {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  max-width: 980px;
+  margin: 0 auto;
+}
+.theater-head {
+  text-align: center;
+}
+.theater-head h3 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.theater-head .hint {
+  margin: 0.25rem auto 0;
+  max-width: 44rem;
+}
+.theater-stage {
+  /* As big as fits: the whole step (transport and parts too) stays in view without scrolling. */
+  width: min(100%, calc((min(860px, 100vh - 1.5rem) - 560px) * 2.4));
+  min-width: min(100%, 420px);
+  align-self: center;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: #0c0a10;
+  padding: 0.8rem 0;
+  box-shadow: 0 20px 60px -30px rgba(0, 0, 0, 0.9), 0 0 0 1px var(--line-soft);
+}
+.theater-stage .preview {
+  box-shadow: none;
+  border-radius: 0;
+}
+.theater-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.2rem;
+}
+.theater-transport {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.transport-btn.play.big {
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 50%;
+}
+.theater-time {
+  margin-left: 0.4rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+.theater-time span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.theater-now {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.theater-now strong {
+  font-size: 1.1rem;
+}
+.theater-now span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.theater-shuffle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+}
+.builder-strip.labelled {
+  height: 96px;
+  margin-top: 0.6rem;
+}
+.builder-strip.labelled button {
+  display: flex;
+  align-items: flex-end;
+  overflow: visible;
+}
+.strip-name {
+  display: block;
+  width: 100%;
+  padding: 0 0.35rem 0.3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: left;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+@media (max-width: 900px) {
+  .theater-bar {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+  .theater-shuffle {
+    align-items: flex-start;
+  }
+}
 button.primary.big {
   padding: 0.7rem 1.4rem;
   font-size: 1.02rem;

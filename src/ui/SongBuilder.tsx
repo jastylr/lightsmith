@@ -251,6 +251,26 @@ export function SongBuilder({
   // Genre looks cover most kinds of section; anything a genre has none for uses the vibe.
   const uncovered = route === "genre" ? [...new Set(sections.map((x) => x.type))].filter((t) => !genreLookFor(genre, t)) : [];
 
+  const stageView = focus ? (
+    <StagePreview
+      key={playing ? `play-${player.token}-${focusIndex}` : `${focusIndex}-${lookKey(focus)}`}
+      section={focus}
+      rig={rig}
+      sequences={sequences}
+      loop={!playing}
+      startAt={playing ? Math.max(0, (player.at!.ms - startOf(built, focusIndex)) / 1000) : 0}
+    />
+  ) : (
+    <p className="hint">Add a part to see it here.</p>
+  );
+  // Go to a part: while playing, play on from there; otherwise show it.
+  const goTo = (i: number) => {
+    const n = Math.max(0, Math.min(built.length - 1, i));
+    if (playing) player.play(startOf(built, n));
+    else setPicked(n);
+  };
+  const togglePlay = () => (playing ? player.stop() : player.play(picked !== null ? startOf(built, focusIndex) : 0));
+
   return (
     <dialog ref={ref} className="builder" aria-labelledby="builder-title" onClose={() => { player.stop(); onClose(); }}>
       <div className="builder-box">
@@ -259,7 +279,7 @@ export function SongBuilder({
             <h2 id="builder-title">
               <Icon name="sparkle" size={20} /> Song Builder
             </h2>
-            <p className="hint">A few quick questions, then a finished light show for your song. Watch the stage on the right: it follows every answer.</p>
+            <p className="hint">A few quick questions, then a finished light show for your song. Watch the stage: it follows every answer.</p>
           </div>
           <button type="button" className="icon-button" onClick={() => ref.current?.close()} aria-label="Close without making the song">
             <Icon name="x" size={16} />
@@ -277,7 +297,7 @@ export function SongBuilder({
           ))}
         </ol>
 
-        <div className="builder-body">
+        <div className={step === SHOW ? "builder-body theater-body" : "builder-body"}>
           <div className="builder-main">
             {step === 0 && (
               <div className="builder-page">
@@ -579,41 +599,58 @@ export function SongBuilder({
             )}
 
             {step === SHOW && (
-              <div className="builder-page">
-                <h3>Here's your song</h3>
-                <p className="hint">
-                  {playing ? "It's playing on the stage now" : "Press play on the stage to watch it"}
-                  {recording ? ", with your recording." : "."} Click any part to look closer. When you make it, everything here becomes yours to tweak{song.sections.length ? " (it replaces the song's current sections; Undo brings them back)" : ""}.
-                </p>
-                <div className="builder-shuffle">
-                  <button type="button" className="ghost" onClick={() => setShuffle((n) => n + 1)} title="A different take on the looks, keeping every answer you gave">
-                    <Icon name="sparkle" size={15} /> Shuffle the looks
-                  </button>
-                  {shuffle > 0 && (
-                    <button type="button" className="link small" onClick={() => setShuffle(0)}>
-                      Back to the first take
-                    </button>
-                  )}
-                  <span className="muted">{shuffle > 0 ? `Take ${shuffle + 1}. Same choices, new looks.` : "Not quite it? Get a fresh take with the same choices."}</span>
+              <div className="theater">
+                <div className="theater-head">
+                  <h3>Here's your song</h3>
+                  <p className="hint">
+                    {playing ? "Playing now" : "Press play to watch it"}
+                    {recording ? ", with your recording" : ""}. Click any part below to jump to it. When you make it, everything becomes yours to tweak{song.sections.length ? " (it replaces the song's current sections; Undo brings them back)" : ""}.
+                  </p>
                 </div>
-                <ol className="builder-review">
-                  {built.map((s, i) => (
-                    <li key={i}>
-                      <button type="button" className={focusIndex === i ? "on" : ""} onClick={() => (playing ? player.play(startOf(built, i)) : setPicked(i))}>
-                        <span className="swatch-row">{isBlackout(s) ? <i className="hatch" /> : paletteOf(s).map((c, k) => <i key={k} style={{ background: c }} />)}</span>
-                        <strong>{s.name}</strong>
-                        <small>{describe(s)}</small>
+                <div className="theater-stage">{stageView}</div>
+                <div className="theater-bar">
+                  <div className="theater-transport" role="group" aria-label="Play the song">
+                    <button type="button" className="transport-btn" onClick={() => goTo(focusIndex - 1)} disabled={focusIndex <= 0} aria-label="Previous part" title="Previous part">
+                      <Icon name="chevronLeft" size={18} />
+                    </button>
+                    <button type="button" className={playing ? "transport-btn play big on" : "transport-btn play big"} onClick={togglePlay} aria-label={playing ? "Pause" : "Play the whole song"}>
+                      <Icon name={playing ? "pause" : "play"} size={22} />
+                    </button>
+                    <button type="button" className="transport-btn" onClick={() => goTo(focusIndex + 1)} disabled={focusIndex >= built.length - 1} aria-label="Next part" title="Next part">
+                      <Icon name="chevronRight" size={18} />
+                    </button>
+                    <span className="theater-time">
+                      {clock(playing ? player.at!.ms : startOf(built, focusIndex))} <span>/ {clock(totalMs)}</span>
+                    </span>
+                  </div>
+                  {focus && (
+                    <div className="theater-now" aria-live="polite">
+                      <strong>
+                        {focusIndex + 1}. {focus.name}
+                      </strong>
+                      <span>{describe(focus)}</span>
+                    </div>
+                  )}
+                  <div className="theater-shuffle">
+                    <button type="button" className="ghost" onClick={() => setShuffle((n) => n + 1)} title="A different take on the looks, keeping every answer you gave">
+                      <Icon name="sparkle" size={15} /> {shuffle ? "Shuffle again" : "Shuffle the looks"}
+                    </button>
+                    {shuffle > 0 && (
+                      <button type="button" className="link small" onClick={() => setShuffle(0)}>
+                        Back to the first take
                       </button>
-                    </li>
-                  ))}
-                </ol>
+                    )}
+                  </div>
+                </div>
+                <SongStrip labelled sections={built} focusIndex={focusIndex} marks={marksOn} playFraction={playing ? player.at!.ms / Math.max(1, totalMs) : undefined} onPick={goTo} />
               </div>
             )}
           </div>
 
+          {step !== SHOW && (
           <aside className="builder-side" aria-label="Your song">
             <div className="builder-side-head">
-              <button type="button" className={playing ? "transport-btn play on" : "transport-btn play"} onClick={() => (playing ? player.stop() : player.play(picked !== null && !playing ? startOf(built, focusIndex) : 0))} disabled={!built.length} aria-label={playing ? "Stop" : "Play the whole song"}>
+              <button type="button" className={playing ? "transport-btn play on" : "transport-btn play"} onClick={togglePlay} disabled={!built.length} aria-label={playing ? "Stop" : "Play the whole song"}>
                 <Icon name={playing ? "pause" : "play"} size={16} />
               </button>
               <div>
@@ -621,20 +658,7 @@ export function SongBuilder({
                 <small>{playing ? `${clock(player.at!.ms)} / ${clock(totalMs)}${recording ? ", with the recording" : ""}` : `Press play to watch the whole song${recording ? " with the recording" : ""}`}</small>
               </div>
             </div>
-            <div className="builder-stage">
-              {focus ? (
-                <StagePreview
-                  key={playing ? `play-${player.token}-${focusIndex}` : `${focusIndex}-${lookKey(focus)}`}
-                  section={focus}
-                  rig={rig}
-                  sequences={sequences}
-                  loop={!playing}
-                  startAt={playing ? Math.max(0, (player.at!.ms - startOf(built, focusIndex)) / 1000) : 0}
-                />
-              ) : (
-                <p className="hint">Add a part to see it here.</p>
-              )}
-            </div>
+            <div className="builder-stage">{stageView}</div>
             {focus && (
               <p className="builder-stage-caption">
                 <strong>{focus.name}</strong> <span>{describe(focus)}</span>
@@ -650,6 +674,7 @@ export function SongBuilder({
               <Icon name="info" size={13} /> Your whole song, part by part. Every answer applies to all of it; click a part to see how it looks there.
             </p>
           </aside>
+          )}
         </div>
 
         <footer className="builder-foot">
@@ -812,10 +837,10 @@ function useSongPlayer(sections: Section[], recording: BuilderRecording | null, 
 }
 
 /** The whole song in small: a block per section, width by length, height by energy, with moment markers and the playhead. */
-function SongStrip({ sections, focusIndex, marks, playFraction, onPick }: { sections: Section[]; focusIndex: number; marks?: { id: string; label: string }[][]; playFraction?: number; onPick: (i: number) => void }) {
+function SongStrip({ sections, focusIndex, marks, playFraction, onPick, labelled = false }: { sections: Section[]; focusIndex: number; marks?: { id: string; label: string }[][]; playFraction?: number; onPick: (i: number) => void; labelled?: boolean }) {
   const total = sections.reduce((n, s) => n + sectionMs(s), 0) || 1;
   return (
-    <div className="builder-strip" role="list" aria-label="The song, part by part">
+    <div className={labelled ? "builder-strip labelled" : "builder-strip"} role="list" aria-label="The song, part by part">
       {sections.map((s, i) => (
         <button
           key={i}
@@ -834,6 +859,7 @@ function SongStrip({ sections, focusIndex, marks, playFraction, onPick }: { sect
               ))}
             </span>
           ) : null}
+          {labelled && <span className="strip-name">{s.name}</span>}
         </button>
       ))}
       {playFraction !== undefined && <span className="strip-playhead" style={{ left: `${playFraction * 100}%` }} aria-hidden="true" />}
