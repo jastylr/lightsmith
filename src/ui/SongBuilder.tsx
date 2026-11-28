@@ -648,7 +648,7 @@ export function SongBuilder({
                     )}
                   </div>
                 </div>
-                <SongStrip labelled sections={built} focusIndex={focusIndex} marks={marksOn} playFraction={playing ? player.at!.ms / Math.max(1, totalMs) : undefined} onPick={goTo} />
+                <SongStrip labelled sections={built} focusIndex={focusIndex} marks={marksOn} play={playing ? { index: player.at!.index, within: (player.at!.ms - startOf(built, player.at!.index)) / Math.max(1, sectionMs(built[player.at!.index]!)) } : undefined} onPick={goTo} />
               </div>
             )}
           </div>
@@ -678,7 +678,7 @@ export function SongBuilder({
                 <Icon name="sparkle" size={14} /> {note}
               </p>
             )}
-            <SongStrip sections={built} focusIndex={focusIndex} marks={step >= 4 ? marksOn : undefined} playFraction={playing ? player.at!.ms / Math.max(1, totalMs) : undefined} onPick={(i) => (playing ? player.play(startOf(built, i)) : setPicked(i))} />
+            <SongStrip sections={built} focusIndex={focusIndex} marks={step >= 4 ? marksOn : undefined} play={playing ? { index: player.at!.index, within: (player.at!.ms - startOf(built, player.at!.index)) / Math.max(1, sectionMs(built[player.at!.index]!)) } : undefined} onPick={(i) => (playing ? player.play(startOf(built, i)) : setPicked(i))} />
             <p className="builder-strip-help">
               <Icon name="info" size={13} /> Your whole song, part by part. Every answer applies to all of it; click a part to see how it looks there.
             </p>
@@ -852,7 +852,7 @@ function useSongPlayer(sections: Section[], recording: BuilderRecording | null, 
 }
 
 /** The whole song in small: a block per section, width by length, height by energy, with moment markers and the playhead. */
-function SongStrip({ sections, focusIndex, marks, playFraction, onPick, labelled = false }: { sections: Section[]; focusIndex: number; marks?: { id: string; label: string }[][]; playFraction?: number; onPick: (i: number) => void; labelled?: boolean }) {
+function SongStrip({ sections, focusIndex, marks, play, onPick, labelled = false }: { sections: Section[]; focusIndex: number; marks?: { id: string; label: string }[][]; play?: { index: number; within: number }; onPick: (i: number) => void; labelled?: boolean }) {
   const total = sections.reduce((n, s) => n + sectionMs(s), 0) || 1;
   return (
     <div className={labelled ? "builder-strip labelled" : "builder-strip"} role="list" aria-label="The song, part by part">
@@ -862,7 +862,8 @@ function SongStrip({ sections, focusIndex, marks, playFraction, onPick, labelled
           type="button"
           role="listitem"
           className={focusIndex === i ? "on" : ""}
-          style={{ flexGrow: sectionMs(s) / total, height: `${isBlackout(s) ? 18 : 26 + s.energy * 14.8}%`, background: isBlackout(s) ? undefined : `linear-gradient(90deg, ${paletteOf(s).join(", ")})` }}
+          // Width by length only (a basis of 0, so a part's name can't widen it), keeping the strip true to time.
+          style={{ flex: `${sectionMs(s) / total} 1 0px`, height: `${isBlackout(s) ? 18 : 26 + s.energy * 14.8}%`, background: isBlackout(s) ? undefined : `linear-gradient(90deg, ${paletteOf(s).join(", ")})` }}
           title={`${s.name}: ${describe(s)}${marks?.[i]?.length ? ` (${marks[i]!.map((m) => m.label.toLowerCase()).join(", ")})` : ""}`}
           aria-label={`${s.name}: ${describe(s)}`}
           onClick={() => onPick(i)}
@@ -875,9 +876,10 @@ function SongStrip({ sections, focusIndex, marks, playFraction, onPick, labelled
             </span>
           ) : null}
           {labelled && <span className="strip-name">{s.name}</span>}
+          {/* The playhead sits in the part that's playing, so it always agrees with the stage. */}
+          {play?.index === i && <span className="strip-playhead" style={{ left: `${Math.min(1, Math.max(0, play.within)) * 100}%` }} aria-hidden="true" />}
         </button>
       ))}
-      {playFraction !== undefined && <span className="strip-playhead" style={{ left: `${playFraction * 100}%` }} aria-hidden="true" />}
     </div>
   );
 }

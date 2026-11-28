@@ -7421,8 +7421,9 @@ em.optional {
 }
 .strip-playhead {
   position: absolute;
-  top: -4px;
+  top: -6px;
   bottom: -4px;
+  z-index: 1;
   width: 2px;
   margin-left: -1px;
   background: var(--tungsten-hi);
@@ -7612,6 +7613,7 @@ em.optional {
 .builder-strip.labelled button {
   display: flex;
   align-items: flex-end;
+  min-width: 0;
   overflow: visible;
 }
 .strip-name {
