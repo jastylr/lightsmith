@@ -269,6 +269,8 @@ export function SongBuilder({
     if (playing) player.play(startOf(built, n));
     else setPicked(n);
   };
+  // Back to the top: playing carries on from the start; paused shows the first part.
+  const restart = () => (playing ? player.play(0) : setPicked(0));
   const togglePlay = () => (playing ? player.stop() : player.play(picked !== null ? startOf(built, focusIndex) : 0));
 
   return (
@@ -610,6 +612,9 @@ export function SongBuilder({
                 <div className="theater-stage">{stageView}</div>
                 <div className="theater-bar">
                   <div className="theater-transport" role="group" aria-label="Play the song">
+                    <button type="button" className="transport-btn" onClick={restart} aria-label="Back to the start" title="Back to the start">
+                      <Icon name="skipBack" size={17} />
+                    </button>
                     <button type="button" className="transport-btn" onClick={() => goTo(focusIndex - 1)} disabled={focusIndex <= 0} aria-label="Previous part" title="Previous part">
                       <Icon name="chevronLeft" size={18} />
                     </button>
@@ -650,6 +655,9 @@ export function SongBuilder({
           {step !== SHOW && (
           <aside className="builder-side" aria-label="Your song">
             <div className="builder-side-head">
+              <button type="button" className="transport-btn" onClick={restart} aria-label="Back to the start" title="Back to the start" disabled={!built.length}>
+                <Icon name="skipBack" size={15} />
+              </button>
               <button type="button" className={playing ? "transport-btn play on" : "transport-btn play"} onClick={togglePlay} disabled={!built.length} aria-label={playing ? "Stop" : "Play the whole song"}>
                 <Icon name={playing ? "pause" : "play"} size={16} />
               </button>
@@ -810,9 +818,14 @@ function useSongPlayer(sections: Section[], recording: BuilderRecording | null, 
       if (el.readyState >= 1) start();
       else el.addEventListener("loadedmetadata", start, { once: true });
     }
+    // Within one play the song only moves forward: a clock that blips back (a
+    // recording catching up as it starts) mustn't flick the stage back a part.
+    let reached = fromMs;
     const tick = () => {
       const { sections: xs, offsetMs: off } = latest.current;
-      const ms = a && !a.paused ? a.currentTime * 1000 - off : performance.now() - t0;
+      const raw = a && !a.paused ? a.currentTime * 1000 - off : performance.now() - t0;
+      const ms = Math.max(reached, raw);
+      reached = ms;
       let start = 0;
       let index = -1;
       for (let i = 0; i < xs.length; i++) {
