@@ -113,7 +113,7 @@ import { PreviewWindow } from "./PreviewWindow";
 import { RecordingControls, WaveLane, type WaveSize } from "./Recording";
 import { MiniTransport, songSignature, TransportBar } from "./Transport";
 import { loadAudioFile, useSongAudio, type AudioTrack } from "./songAudio";
-import { SongSectionsContext, StagePreview } from "./StagePreview";
+import { PlayheadContext, SongSectionsContext, StagePreview } from "./StagePreview";
 import type { Store } from "./store";
 import { moveItem, useSortable } from "./useSortable";
 
@@ -155,7 +155,7 @@ const EFFECT_ICON: Record<EffectId, IconName> = { lightning: "bolt", blinder: "s
 export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; songId: string; setSongId: (id: string) => void; onNext: () => void }) {
   const songs = store.project.songs;
   const song = songs.find((s) => s.id === songId) ?? songs[0];
-  const playheadAt = useRef(0);
+  const playheadAt = useRef({ current: 0, playing: false }).current;
   // The section you were on (remembered across a refresh), else the first.
   const [selected, setSelected] = useState<string | null>(() => {
     const last = remembered(SECTION_KEY, "");
@@ -924,6 +924,7 @@ function Timeline({
   const [pos, setPos] = useState(0); // ms from the start of the song
   const playheadOut = useContext(PlayheadContext);
   playheadOut.current = pos;
+  playheadOut.playing = playing;
   const posRef = useRef(0);
   const totalMs = totalSec * 1000;
   const sectionAt = (ms: number) => {
@@ -3227,8 +3228,6 @@ function SectionMenu({ name, items }: { name: string; items: { label: string; hi
   );
 }
 
-/** Where the timeline's playhead is (ms from the start of the song), for "At the playhead" in the section editor. */
-const PlayheadContext = createContext<{ current: number }>({ current: 0 });
 
 const beatsText = (b: number) => (b === 1 ? "1 beat" : `${Math.round(b * 100) / 100} beats`);
 
@@ -3242,7 +3241,9 @@ type StopUnit = "beats" | "bars" | "seconds";
 function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Section>) => void }) {
   const song = useContext(SongSectionsContext);
   const playhead = useContext(PlayheadContext);
-  const stops = stopsOf(s);
+  // The stops as you set them (kept as entered), in order; `played` is how they play, where one overlapping the next is cut short.
+  const stops = [...(s.stops ?? [])].sort((a, b) => a.at - b.at);
+  const played = new Map(stopsOf(s).map((x) => [x.id, x]));
   // Count bars from the start of the section, or of the song (as the timeline and transport do).
   const [count, setCountNow] = useState<"section" | "song">(() => {
     try {
@@ -3297,7 +3298,7 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
         const sixteenth = Math.floor(((st.at % 1) + 1e-6) * 4) + 1;
         const shownBar = bar - 1 + firstBar;
         const at = (barN: number, beatN: number) => Math.max(0, Math.min(total - 0.25, (barN - firstBar) * s.beatsPerBar + (beatN - 1)));
-        // The playhead, if it's inside this section, to the nearest half beat.
+        // The playhead, if it's inside this section, to the sixteenth the transport shows.
         const here = (playhead.current - startMs) / beatMs;
         const canPlace = here >= 0 && here < total;
         const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
@@ -3318,7 +3319,18 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
                 </button>
               </span>
             </Field>
-            <Field label="Lasts" hint={unit === "seconds" ? undefined : `${Math.round(st.length * beatMs) / 1000} s`}>
+            <Field
+              label="Lasts"
+              hint={
+                played.get(st.id)?.cut
+                  ? `Plays for ${beatsText(played.get(st.id)!.length)}: the next stop starts then`
+                  : !played.has(st.id)
+                    ? "Doesn't play: another stop starts at the same moment"
+                    : unit === "seconds"
+                      ? undefined
+                      : `${Math.round(st.length * beatMs) / 1000} s`
+              }
+            >
               <span className="stop-len">
                 <NumberInput label="Length" value={Math.round(lenIn * 100) / 100} min={unit === "seconds" ? 0.05 : 0.25} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : unit === "bars" ? 0.5 : 0.5} onChange={(v) => edit(st.id, { length: Math.max(0.1, toBeats(v)) })} />
                 <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />

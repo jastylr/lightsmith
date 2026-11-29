@@ -32,18 +32,22 @@ export function newStop(at: number, length = 1): SectionStop {
   return { id: newId("stop"), at, length, style: "blackout" };
 }
 
-/** A section's stops, in order, inside the section and not overlapping. */
-export function stopsOf(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): SectionStop[] {
+/**
+ * A section's stops, in order, inside the section and not overlapping. Where two
+ * overlap, each keeps the start you gave it and the earlier one ends where the
+ * next begins (`cut` says by how many beats).
+ */
+export function stopsOf(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): (SectionStop & { cut?: number })[] {
   const total = s.bars * s.beatsPerBar;
-  const out: SectionStop[] = [];
-  let end = 0;
-  for (const st of [...(s.stops ?? [])].sort((a, b) => a.at - b.at)) {
-    const at = Math.max(end, Math.min(total, st.at));
-    const length = Math.max(0, Math.min(total - at, st.length));
-    if (length <= 0) continue;
-    out.push({ ...st, at, length });
-    end = at + length;
-  }
+  const sorted = [...(s.stops ?? [])].map((st) => ({ ...st, at: Math.max(0, Math.min(total, st.at)) })).sort((a, b) => a.at - b.at);
+  const out: (SectionStop & { cut?: number })[] = [];
+  sorted.forEach((st, i) => {
+    const room = Math.min(total, sorted[i + 1]?.at ?? total) - st.at;
+    const length = Math.max(0, Math.min(room, st.length));
+    if (length <= 0) return;
+    const cut = st.length - length;
+    out.push({ ...st, length, ...(cut > 1e-6 ? { cut } : {}) });
+  });
   return out;
 }
 

@@ -7,11 +7,12 @@ import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
 
-test("stops sit inside the section, in order, never overlapping", () => {
+test("stops sit inside the section, in order; each keeps its start, an overlapping one is cut short", () => {
   const s = intro([{ ...newStop(14, 4), id: "b" }, { ...newStop(6, 1), id: "a" }, { ...newStop(15, 2), id: "c" }]);
-  assert.deepEqual(stopsOf(s).map((x) => [x.id, x.at, x.length]), [["a", 6, 1], ["b", 14, 2]]);
-  // 120 BPM: a beat is 500 ms. Look 0–3 s, stop 3–3.5 s, look, stop 7–8 s.
-  assert.deepEqual(sectionPhases(s).map((p) => [p.startMs, p.endMs, !!p.stop]), [[0, 3000, false], [3000, 3500, true], [3500, 7000, false], [7000, 8000, true]]);
+  // b (beat 14, 4 long) runs into c (beat 15): b keeps its start and stops where c starts; c runs to the section's end.
+  assert.deepEqual(stopsOf(s).map((x) => [x.id, x.at, x.length, x.cut ?? 0]), [["a", 6, 1, 0], ["b", 14, 1, 3], ["c", 15, 1, 1]]);
+  // 120 BPM: a beat is 500 ms. Look 0–3 s, stop 3–3.5 s, look, stop 7–7.5 s, stop 7.5–8 s.
+  assert.deepEqual(sectionPhases(s).map((p) => [p.startMs, p.endMs, !!p.stop]), [[0, 3000, false], [3000, 3500, true], [3500, 7000, false], [7000, 7500, true], [7500, 8000, true]]);
 });
 
 test("each kind of stop has the look it says", () => {

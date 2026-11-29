@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
-import { HIT_MS, newSection, sectionPhases, stopLook, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
+import { HIT_MS, newSection, sectionMs, sectionPhases, stopLook, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
 
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -44,6 +44,13 @@ const cells = 9;
 /** The song a preview belongs to, so a stop can borrow another part's look. */
 export const SongSectionsContext = createContext<Section[]>([]);
 
+/**
+ * The song timeline's playhead (ms from the start of the song), and whether it's playing.
+ * While it plays, a section with stops follows it, not a clock of its own, so a stop lands
+ * where it is in the music however the playhead got there.
+ */
+export const PlayheadContext = createContext<{ current: number; playing: boolean }>({ current: 0, playing: false });
+
 /** The props every stage preview takes. */
 interface PreviewProps {
   section: Section;
@@ -71,6 +78,7 @@ export function StagePreview(props: PreviewProps) {
 function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...rest }: PreviewProps) {
   const fromContext = useContext(SongSectionsContext);
   const song = songProp ?? fromContext;
+  const playhead = useContext(PlayheadContext);
   const phases = useMemo(() => sectionPhases(section), [section]);
   const totalMs = phases.at(-1)!.endMs;
   const [now, setNow] = useState<{ cycle: number; ms: number }>({ cycle: 0, ms: startAt * 1000 });
@@ -83,6 +91,15 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
     const t0 = clock.current!.t0;
     let timer = 0;
     const tick = () => {
+      // Following the timeline: where the playhead is in this section, read a few times a beat.
+      const idx = song.findIndex((x) => x.id === section.id);
+      if (playhead.playing && idx >= 0 && !loop) {
+        const start = song.slice(0, idx).reduce((t, x) => t + sectionMs(x), 0);
+        const ms = Math.max(0, Math.min(totalMs, playhead.current - start));
+        setNow((prev) => (prev.ms === ms && prev.cycle === 0 ? prev : { cycle: 0, ms }));
+        timer = window.setTimeout(tick, 25);
+        return;
+      }
       const elapsed = performance.now() - t0;
       const cycle = loop && totalMs > 0 ? Math.floor(elapsed / totalMs) : 0;
       const ms = loop && totalMs > 0 ? elapsed % totalMs : Math.min(elapsed, totalMs);
@@ -94,7 +111,7 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
     };
     tick();
     return () => window.clearTimeout(timer);
-  }, [phases, totalMs, loop, startAt]);
+  }, [phases, totalMs, loop, startAt, song, section.id, playhead]);
   const k = Math.max(0, phases.findIndex((p) => now.ms < p.endMs));
   const ph = phases[k] ?? phases.at(-1)!;
   const into = now.ms - ph.startMs;
