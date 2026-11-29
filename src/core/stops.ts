@@ -63,6 +63,18 @@ export interface SectionPhase {
 }
 
 /** The section's timeline: look, stop, look… (just the look when it has no stops). */
+/**
+ * Another section's stops, for "Copy look to": each a fresh copy at the same
+ * place, leaving out any that would start past the end of a shorter section and
+ * shortening one that would run past it.
+ */
+export function copiedStops(from: Pick<Section, "stops">, to: Pick<Section, "bars" | "beatsPerBar">): SectionStop[] {
+  const beats = to.bars * to.beatsPerBar;
+  return (from.stops ?? [])
+    .filter((st) => st.at < beats)
+    .map((st) => ({ ...structuredClone(st), id: newId(), length: Math.min(st.length, beats - st.at) }));
+}
+
 export function sectionPhases(s: Section): SectionPhase[] {
   const beatMs = 60000 / s.bpm;
   const total = sectionMs(s);

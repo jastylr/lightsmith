@@ -107,31 +107,41 @@ export function PresetBar({
  * Copy this section's whole look onto other sections of the song, chosen from a
  * list. It asks first, since their own settings are replaced (undo brings them back).
  */
-export function CopyLook({ s, others, onCopy }: { s: Section; others: Section[]; onCopy: (ids: string[]) => void }) {
+export function CopyLook({ s, others, onCopy }: { s: Section; others: Section[]; onCopy: (ids: string[], withStops: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  // Stops are where the hits fall in this part of the music, so they come along only when asked.
+  const stopCount = s.stops?.length ?? 0;
+  const [withStops, setWithStops] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), root);
   // Sections with the same name start ticked: "Chorus" and "Chorus 2", say.
   const base = (n: string) => n.toLowerCase().replace(/\s*(\d+|copy)$/g, "").trim();
   const start = () => {
     setPicked(others.filter((o) => base(o.name) === base(s.name)).map((o) => o.id));
+    setWithStops(false);
     setOpen(true);
   };
   const go = async () => {
     const names = others.filter((o) => picked.includes(o.id)).map((o) => `"${o.name}"`);
     const list = names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+    const stops = withStops && stopCount > 0;
+    const what = `mood, colors, pattern, lights, moving heads, effects, chasers${stops ? ", how it starts and its stops" : " and how it starts"}`;
+    // A stop past the end of a shorter section can't come along.
+    const beats = s.bars * s.beatsPerBar;
+    const short = stops && others.some((o) => picked.includes(o.id) && o.bars * o.beatsPerBar < beats && (s.stops ?? []).some((st) => st.at + st.length > o.bars * o.beatsPerBar));
+    const note = short ? " In a shorter section, a stop past its end is left out or shortened." : "";
     const ok = await askConfirm({
       title: names.length === 1 ? `Replace the look of ${list}?` : `Replace the look of ${names.length} sections?`,
       message:
         names.length === 1
-          ? `${list} will take this section's whole look: mood, colors, pattern, lights, moving heads, effects, chasers and how it starts. Its own look is replaced. Its name, length, tempo and cue stay, and Undo brings its old look back.`
-          : `${list} will take this section's whole look: mood, colors, pattern, lights, moving heads, effects, chasers and how it starts. Their own looks are replaced. Their names, lengths, tempo and cues stay, and Undo brings their old looks back.`,
+          ? `${list} will take this section's whole look: ${what}. Its own look${stops ? " and stops are" : " is"} replaced.${note} Its name, length, tempo and cue stay, and Undo brings its old look back.`
+          : `${list} will take this section's whole look: ${what}. Their own looks${stops ? " and stops" : ""} are replaced.${note} Their names, lengths, tempo and cues stay, and Undo brings their old looks back.`,
       confirmLabel: names.length === 1 ? "Replace look" : `Replace ${names.length} looks`,
       danger: true,
     });
     if (!ok) return;
-    onCopy(picked);
+    onCopy(picked, stops);
     setOpen(false);
   };
   return (
@@ -152,6 +162,13 @@ export function CopyLook({ s, others, onCopy }: { s: Section; others: Section[];
               </li>
             ))}
           </ul>
+          {stopCount > 0 && (
+            <label className="copy-look-stops">
+              <input type="checkbox" checked={withStops} onChange={(e) => setWithStops(e.target.checked)} />
+              Also copy its {stopCount === 1 ? "stop" : `${stopCount} stops`}
+              <span className="muted">The same hits at the same places, replacing theirs</span>
+            </label>
+          )}
           <div className="copy-look-actions">
             <button type="button" className="link small" onClick={() => setPicked(picked.length === others.length ? [] : others.map((o) => o.id))}>
               {picked.length === others.length ? "None" : "All"}

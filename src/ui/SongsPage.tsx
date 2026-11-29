@@ -38,6 +38,7 @@ import {
   timelineMs,
   applyLook,
   copyLook,
+  copiedStops,
   moverTiming,
   COLOR_JOBS,
   jobPalette,
@@ -543,10 +544,10 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
                     ]}
                   />
                 }
-                stageTransportRef={setStageTransportSlot} others={song.sections.filter((x) => x.id !== current.id && !isBlackout(x))} onCopyLookTo={(ids) => {
-                  set({ sections: song.sections.map((x) => (ids.includes(x.id) ? copyLook(current, x) : x)) });
+                stageTransportRef={setStageTransportSlot} others={song.sections.filter((x) => x.id !== current.id && !isBlackout(x))} onCopyLookTo={(ids, withStops) => {
+                  set({ sections: song.sections.map((x) => (ids.includes(x.id) ? (withStops ? { ...copyLook(current, x), stops: copiedStops(current, x) } : copyLook(current, x)) : x)) });
                   sendCommand({ type: "flash", ids });
-                  toast(`Copied the look of ${current.name} to ${ids.length} ${ids.length === 1 ? "section" : "sections"}`);
+                  toast(`Copied the look${withStops ? " and stops" : ""} of ${current.name} to ${ids.length} ${ids.length === 1 ? "section" : "sections"}`);
                 }} previewSection={playingId || stageId ? song.sections.find((x) => x.id === (playingId ?? stageId)) : undefined} previewPlaying={!!playingId} profiles={store.profiles} onRigChange={store.setRig} sequences={store.project.sequences ?? []} onSequences={store.setSequences} presets={store.project.presets ?? []} onPresets={store.setPresets} control={store.project.control} onControl={store.setControl} view={pview} onView={setPview} names={fixtureNames} chaserUses={chaserUses} showFile={store.showFile} replay={replay} onReplay={(skip) => setReplay((r) => ({ n: r.n + 1, skip }))} s={current} songBpm={song.bpm} gesture={gesture} popped={popped} onPopOut={() => setPopped(true)} onPopIn={() => setPopped(false)} onCopyLights={(scope) => copyLights(current, scope)} rig={store.project.rig} lights={lights} onChange={(p) => setSection(current.id, p)} index={song.sections.indexOf(current)} prevSection={song.sections[song.sections.indexOf(current) - 1]} nextSection={song.sections[song.sections.indexOf(current) + 1]} />
             )}
             {libraryFor && song.sections.some((x) => x.id === libraryFor) && (
@@ -1940,7 +1941,7 @@ function LookEditor({
   pinTransportRef?: (el: HTMLDivElement | null) => void;
   /** The song's other sections (not blackouts), to copy this look to. */
   others?: Section[];
-  onCopyLookTo?: (ids: string[]) => void;
+  onCopyLookTo?: (ids: string[], withStops: boolean) => void;
   /** Whether `previewSection` is there because the song is playing (or only picked in full screen). */
   previewPlaying?: boolean;
   /** Where the song's transport floats while the preview fills the screen. */

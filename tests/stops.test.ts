@@ -2,7 +2,7 @@
 // look) with no cue of its own, then the section's look straight back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childElements, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
@@ -73,4 +73,15 @@ test("a flash is full white for the stop's length, then the look comes back (no 
   const ch = childElements(parseWorkspace(serializeWorkspace(ws)).engine, "Function").find((f) => Number(getAttr(f, "ID")) === r.sectionIds[0])!;
   // Look 3 s, flash a quarter second, then the look until the next cue.
   assert.deepEqual(childElements(ch, "Step").map((x) => Number(getAttr(x, "Hold"))), [3000, 250, INFINITE]);
+});
+
+test("copying stops to another section: fresh ids, and only what fits", () => {
+  const from = { stops: [{ id: "a", at: 4, length: 2, style: "blackout" as const }, { id: "b", at: 30, length: 4, style: "flash" as const, flashColor: "look" as const }, { id: "c", at: 40, length: 1, style: "hit" as const }] };
+  const out = copiedStops(from, { bars: 8, beatsPerBar: 4 });
+  assert.equal(out.length, 2);
+  assert.notEqual(out[0]!.id, "a");
+  assert.deepEqual(out.map((s) => [s.at, s.length, s.style]), [[4, 2, "blackout"], [30, 2, "flash"]]);
+  assert.equal(out[1]!.flashColor, "look");
+  out[0]!.length = 9;
+  assert.equal(from.stops[0]!.length, 2);
 });

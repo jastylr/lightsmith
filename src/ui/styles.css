@@ -5719,6 +5719,19 @@ body.is-scrubbing * {
 .copy-look-pop label:hover {
   background: var(--house);
 }
+.copy-look-pop label.copy-look-stops {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.copy-look-stops .muted {
+  grid-column: 2;
+  font-size: 0.78rem;
+}
 .copy-look-actions {
   display: flex;
   justify-content: space-between;
