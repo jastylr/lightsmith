@@ -4779,9 +4779,9 @@ tr.over td {
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 0.7rem 1rem;
-  padding: 0.8rem 2.6rem 0.8rem 0.9rem;
+  padding: 0.8rem 3.2rem 0.8rem 0.9rem;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-md);
   background: rgba(0, 0, 0, 0.18);
@@ -4793,7 +4793,26 @@ tr.over td {
   gap: 0.4rem;
 }
 .stop-at .number {
-  width: 6.4rem;
+  width: 7.6rem;
+}
+.stop-row .field {
+  margin: 0;
+}
+/* The arrow keys still step them; the browser's spinner only covered the unit. */
+.stop-row input[type="number"]::-webkit-inner-spin-button,
+.stop-row input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.stop-row input[type="number"] {
+  -moz-appearance: textfield;
+}
+.stops-count {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--muted);
+  font-size: 0.88rem;
 }
 .stop-len .number {
   width: 5rem;

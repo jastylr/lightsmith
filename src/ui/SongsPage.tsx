@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createContext, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   COLORS,
   LIBRARY,
@@ -154,6 +154,7 @@ const EFFECT_ICON: Record<EffectId, IconName> = { lightning: "bolt", blinder: "s
 export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; songId: string; setSongId: (id: string) => void; onNext: () => void }) {
   const songs = store.project.songs;
   const song = songs.find((s) => s.id === songId) ?? songs[0];
+  const playheadAt = useRef(0);
   // The section you were on (remembered across a refresh), else the first.
   const [selected, setSelected] = useState<string | null>(() => {
     const last = remembered(SECTION_KEY, "");
@@ -403,6 +404,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
 
   return (
     <SongSectionsContext.Provider value={song.sections}>
+    <PlayheadContext.Provider value={playheadAt}>
     <section className="page songs">
       <header className="song-head">
         <div className="song-line">
@@ -615,6 +617,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
         </button>
       </div>
     </section>
+    </PlayheadContext.Provider>
     </SongSectionsContext.Provider>
   );
 }
@@ -918,6 +921,8 @@ function Timeline({
   // selecting each section as it starts so the preview shows it.
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0); // ms from the start of the song
+  const playheadOut = useContext(PlayheadContext);
+  playheadOut.current = pos;
   const posRef = useRef(0);
   const totalMs = totalSec * 1000;
   const sectionAt = (ms: number) => {
@@ -3207,6 +3212,9 @@ function SectionMenu({ name, items }: { name: string; items: { label: string; hi
   );
 }
 
+/** Where the timeline's playhead is (ms from the start of the song), for "At the playhead" in the section editor. */
+const PlayheadContext = createContext<{ current: number }>({ current: 0 });
+
 const beatsText = (b: number) => (b === 1 ? "1 beat" : `${Math.round(b * 100) / 100} beats`);
 
 type StopUnit = "beats" | "bars" | "seconds";
@@ -3218,7 +3226,28 @@ type StopUnit = "beats" | "bars" | "seconds";
  */
 function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Section>) => void }) {
   const song = useContext(SongSectionsContext);
+  const playhead = useContext(PlayheadContext);
   const stops = stopsOf(s);
+  // Count bars from the start of the section, or of the song (as the timeline and transport do).
+  const [count, setCountNow] = useState<"section" | "song">(() => {
+    try {
+      return localStorage.getItem("lightsmith.stopBars.v1") === "section" ? "section" : "song";
+    } catch {
+      return "song";
+    }
+  });
+  const setCount = (v: "section" | "song") => {
+    setCountNow(v);
+    try {
+      localStorage.setItem("lightsmith.stopBars.v1", v);
+    } catch {
+      /* not remembered */
+    }
+  };
+  const idx = song.findIndex((x) => x.id === s.id);
+  const barsBefore = song.slice(0, Math.max(0, idx)).reduce((t, x) => t + x.bars, 0);
+  const startMs = song.slice(0, Math.max(0, idx)).reduce((t, x) => t + sectionMs(x), 0);
+  const firstBar = count === "song" ? Math.floor(barsBefore) + 1 : 1;
   const [units, setUnits] = useState<Record<string, StopUnit>>({});
   const total = s.bars * s.beatsPerBar;
   const save = (next: SectionStop[]) => onChange({ stops: next.length ? next : undefined });
@@ -3237,19 +3266,37 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
       <p className="hint">
         A hard stop in the music: the lights go dark (or freeze, flash, or take another look) for a moment, then this section's look comes straight back. No cue needed: this section's cue plays its stops, in time.
       </p>
+      <div className="stops-count">
+        <span>Count bars from</span>
+        <Segmented label="Count bars from" value={count} onChange={(v: "section" | "song") => setCount(v)} options={[{ value: "section", label: "This section" }, { value: "song", label: "The song" }]} />
+      </div>
       {stops.map((st) => {
         const unit = units[st.id] ?? "beats";
         const lenIn = unit === "beats" ? st.length : unit === "bars" ? st.length / s.beatsPerBar : (st.length * beatMs) / 1000;
         const toBeats = (v: number) => (unit === "beats" ? v : unit === "bars" ? v * s.beatsPerBar : (v * 1000) / beatMs);
         const bar = Math.floor(st.at / s.beatsPerBar) + 1;
         const beat = Math.round(((st.at % s.beatsPerBar) + 1) * 100) / 100;
+        const shownBar = bar - 1 + firstBar;
+        const at = (barN: number, beatN: number) => Math.max(0, Math.min(total - 0.25, (barN - firstBar) * s.beatsPerBar + (beatN - 1)));
+        // The playhead, if it's inside this section, to the nearest half beat.
+        const here = (playhead.current - startMs) / beatMs;
+        const canPlace = here >= 0 && here < total;
         const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
         return (
           <div key={st.id} className="stop-row">
-            <Field label="Starts at">
+            <Field label="Starts at" hint={count === "song" ? `Bar ${bar} of this section, ${formatDuration(Math.round(startMs + st.at * beatMs))} into the song` : `Bar ${Math.floor(barsBefore) + bar} of the song, ${formatDuration(Math.round(startMs + st.at * beatMs))} in`}>
               <span className="stop-at">
-                <NumberInput label="Bar" value={bar} min={1} max={Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: Math.min(total - 0.25, (v - 1) * s.beatsPerBar + (st.at % s.beatsPerBar)) })} />
-                <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar + 0.75} step={0.5} suffix="beat" onChange={(v) => edit(st.id, { at: Math.min(total - 0.25, (bar - 1) * s.beatsPerBar + (v - 1)) })} />
+                <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat) })} />
+                <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar + 0.5} step={0.5} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, v) })} />
+                <button
+                  type="button"
+                  className="ghost small"
+                  disabled={!canPlace}
+                  onClick={() => edit(st.id, { at: Math.min(total - 0.25, Math.round(here * 2) / 2) })}
+                  title={canPlace ? "Start the stop where the timeline's playhead is (to the nearest half beat)" : `Move the timeline's playhead into ${s.name} first (play the recording and pause on the hit)`}
+                >
+                  <Icon name="focus" size={14} /> At the playhead
+                </button>
               </span>
             </Field>
             <Field label="Lasts" hint={unit === "seconds" ? undefined : `${Math.round(st.length * beatMs) / 1000} s`}>
