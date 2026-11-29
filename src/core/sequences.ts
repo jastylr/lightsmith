@@ -73,14 +73,148 @@ export function newStep(lights: number[], hold: number, extra: Partial<SequenceS
 
 // ---------------------------------------------------------------- quick starts
 
-export type QuickStartId = "lightning" | "chase" | "bounce" | "sides" | "random";
+export type QuickStartId = "lightning" | "chase" | "bounce" | "sides" | "random" | "middle" | "inward" | "build" | "alternate" | "comet" | "wave" | "stutter" | "rainbow";
 export const QUICK_STARTS: { id: QuickStartId; label: string; description: string }[] = [
   { id: "lightning", label: "Lightning", description: "A full strike, then single flashes and a closing glow" },
   { id: "chase", label: "Chase across", description: "One light at a time, left to right, a beat each" },
   { id: "bounce", label: "Bounce", description: "Across and back again, a beat each" },
   { id: "sides", label: "Sides take turns", description: "Stage left, then stage right, a beat each" },
   { id: "random", label: "Random flashes", description: "Quick white flashes on lights picked at random" },
+  { id: "middle", label: "From the middle out", description: "Pairs of lights spreading from the center to the edges, a beat each" },
+  { id: "inward", label: "From the outside in", description: "Pairs of lights closing in from the edges to the center, a beat each" },
+  { id: "build", label: "Build up", description: "One more light each beat, left to right, until all are on" },
+  { id: "alternate", label: "Odd and even", description: "Every other light, then the rest, a beat each" },
+  { id: "comet", label: "Comet", description: "One light at a time across the stage, each fading out behind the next" },
+  { id: "wave", label: "Smooth wave", description: "Across the stage and back, each light gliding into the next" },
+  { id: "stutter", label: "Stutter", description: "Every light flashing on the eighth notes, for hits and builds" },
+  { id: "rainbow", label: "Rainbow chase", description: "One light at a time across, each its own color of the rainbow" },
 ];
+
+// ---------------------------------------------------------------- the chaser builder
+
+/** How a built chaser moves across its lights. */
+export type ChaserShape = "across" | "middle" | "inward" | "build" | "alternate" | "sides" | "random" | "together";
+export const CHASER_SHAPES: { id: ChaserShape; label: string; description: string }[] = [
+  { id: "across", label: "Across", description: "One light at a time, from one side to the other" },
+  { id: "middle", label: "From the middle out", description: "Pairs of lights spreading from the center to the edges" },
+  { id: "inward", label: "From the outside in", description: "Pairs of lights closing in from the edges to the center" },
+  { id: "build", label: "Build up", description: "One more light each step, until all are on" },
+  { id: "alternate", label: "Odd and even", description: "Every other light, then the rest" },
+  { id: "sides", label: "Sides take turns", description: "Stage left, then stage right" },
+  { id: "random", label: "Random", description: "Single lights, picked at random" },
+  { id: "together", label: "All together", description: "Every light at once, on and off: a stutter, or hits" },
+];
+export type ChaserColors = { mode: "one"; color: string } | { mode: "two"; a: string; b: string } | { mode: "palette"; colors: string[] } | { mode: "rainbow" };
+export type ChaserFeel = "snap" | "smooth" | "trails";
+export const CHASER_FEELS: { id: ChaserFeel; label: string; description: string }[] = [
+  { id: "snap", label: "Snappy", description: "Each light cuts on and off" },
+  { id: "smooth", label: "Smooth", description: "Each light fades into the next, so it glides" },
+  { id: "trails", label: "Trails", description: "Each light fades out behind the next, like a comet" },
+];
+
+/** Everything the chaser builder asks. */
+export interface ChaserSpec {
+  name: string;
+  /** Fixture IDs; the builder plays them in their order across the stage. */
+  lights: number[];
+  shape: ChaserShape;
+  /** For "across" and "build": which way it goes, as the audience sees it. */
+  from?: "left" | "right";
+  colors: ChaserColors;
+  /** Beats per step. */
+  step: number;
+  feel: ChaserFeel;
+  /** Once through, round and round, or there and back. */
+  plays: "once" | "loop" | "bounce";
+  /** The moving heads among the lights: where the section points them, one place, or the places in turn, a step each. */
+  aim?: { mode: "stay" } | { mode: "at"; id: string } | { mode: "cycle"; ids: string[] };
+}
+
+/** A color from the rainbow for position `t` (0–1) across the stage, as "#rrggbb". */
+function rainbow(t: number): string {
+  const h = (t * 300) % 360;
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (1 - Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return `#${[f(5), f(3), f(1)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * A chaser from the builder's answers: the steps, worked out from the lights in
+ * their order across the stage, the shape, the colors, the step length and the feel.
+ * It comes out as an ordinary chaser, to change step by step afterwards if you like.
+ */
+export function buildChaser(spec: ChaserSpec, rig: Rig): Sequence {
+  const byId = new Map(rig.fixtures.map((f) => [f.fixtureId, f]));
+  let order = spec.lights
+    .map((id) => byId.get(id))
+    .filter((f): f is RigFixture => !!f)
+    .sort((a, b) => (a.pos?.x ?? 0.5) - (b.pos?.x ?? 0.5))
+    .map((f) => f.fixtureId);
+  if (!order.length) order = [...spec.lights];
+  if ((spec.shape === "across" || spec.shape === "build") && spec.from === "right") order = order.reverse();
+  const n = order.length;
+  // Which lights each step lights.
+  let groups: number[][];
+  switch (spec.shape) {
+    case "across":
+      groups = order.map((id) => [id]);
+      break;
+    case "middle":
+    case "inward": {
+      const pairs: number[][] = [];
+      for (let k = 0; k < Math.ceil(n / 2); k++) {
+        const a = order[Math.floor((n - 1) / 2) - k];
+        const b = order[Math.ceil((n - 1) / 2) + k];
+        pairs.push([...new Set([a, b].filter((x): x is number => x !== undefined))]);
+      }
+      groups = spec.shape === "middle" ? pairs : pairs.reverse();
+      break;
+    }
+    case "build":
+      groups = order.map((_, k) => order.slice(0, k + 1));
+      break;
+    case "alternate":
+      groups = [order.filter((_, i) => i % 2 === 0), order.filter((_, i) => i % 2 === 1)].filter((g) => g.length);
+      break;
+    case "sides": {
+      const left = order.filter((id) => byId.get(id)?.side === "SL");
+      const right = order.filter((id) => byId.get(id)?.side === "SR");
+      groups = left.length && right.length ? [left, right] : [order.slice(0, Math.ceil(n / 2)), order.slice(Math.ceil(n / 2))].filter((g) => g.length);
+      break;
+    }
+    case "random":
+      groups = shuffled([...order, ...order], 11).map((id) => [id]);
+      break;
+    case "together":
+      groups = [order, []];
+      break;
+  }
+  if (!groups.length) groups = [[]];
+  // Colors: one, two taking turns step by step, the section's own in turn, or the rainbow across the stage.
+  const place = new Map(order.map((id, i) => [id, n > 1 ? i / (n - 1) : 0]));
+  const colorFor = (k: number, id: number): string => {
+    const c = spec.colors;
+    if (c.mode === "one") return c.color;
+    if (c.mode === "two") return k % 2 ? c.b : c.a;
+    if (c.mode === "palette") return c.colors.length ? c.colors[k % c.colors.length]! : "white";
+    return rainbow(place.get(id) ?? 0);
+  };
+  // The feel: a step lasts its fade in plus its hold; a fade out runs on under the next step.
+  const beat = Math.max(0.0625, spec.step);
+  const timing = (lit: boolean): Pick<SequenceStep, "fadeIn" | "hold" | "fadeOut"> =>
+    !lit || spec.feel === "snap" ? { fadeIn: 0, hold: beat, fadeOut: 0 } : spec.feel === "smooth" ? { fadeIn: beat / 2, hold: beat / 2, fadeOut: beat / 2 } : { fadeIn: 0, hold: beat, fadeOut: beat * 2 };
+  const steps = groups.map((lights, k) => {
+    const colors = new Map(lights.map((id) => [id, colorFor(k, id)]));
+    const a = spec.aim;
+    const aim = !lights.length || !a || a.mode === "stay" ? undefined : a.mode === "at" ? a.id : a.ids.length ? a.ids[k % a.ids.length] : undefined;
+    return tidyStepColors({ ...newStep(lights, beat), ...timing(lights.length > 0), ...(aim ? { aim } : {}), lightColors: Object.fromEntries([...colors].map(([id, c]) => [String(id), c])) }, (id) => colors.get(id) ?? "white");
+  });
+  // A step lighting every light, alone, would just blink: hits want the dark between, which "together" has.
+  const order2: SequenceOrder = spec.plays === "bounce" && steps.length > 2 ? "bounce" : spec.plays === "once" ? "once" : "loop";
+  return { id: newId("seq"), name: spec.name, units: "beats", order: order2, steps };
+}
 
 /** Lights that can show color, left to right as the audience sees them. */
 function lightsInOrder(rig: Rig, profiles: Map<number, FixtureProfile>, roles?: RigFixture["role"][]): RigFixture[] {
@@ -138,6 +272,21 @@ export function quickStart(kind: QuickStartId, rig: Rig, profiles: Map<number, F
     case "random": {
       const order = shuffled([...main, ...main], 11);
       return make("ms", "loop", order.flatMap((f) => [newStep([f.fixtureId], 80), newStep([], 160)]));
+    }
+    default: {
+      // The rest are the chaser builder's shapes with their usual settings.
+      const spec: ChaserSpec = { name, lights: ids(main), shape: "across", colors: { mode: "one", color: "white" }, step: 1, feel: "snap", plays: "loop" };
+      const as: Record<string, Partial<ChaserSpec>> = {
+        middle: { shape: "middle" },
+        inward: { shape: "inward" },
+        build: { shape: "build" },
+        alternate: { shape: "alternate" },
+        comet: { feel: "trails", step: 0.5 },
+        wave: { feel: "smooth", plays: "bounce" },
+        stutter: { shape: "together", step: 0.5, lights: ids(all) },
+        rainbow: { colors: { mode: "rainbow" }, step: 0.5 },
+      };
+      return buildChaser({ ...spec, ...as[kind] }, rig);
     }
   }
 }

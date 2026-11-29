@@ -397,7 +397,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     if (!rs.length) return blank();
     const level = Math.max(0, Math.min(1, st.level ?? 1));
     const colorOf = (r: RigFixture) => stepLightColor(st, r.fixtureId);
-    const key = `${rs.map((r) => `${r.fixtureId}:${colorOf(r)}`).sort().join(",")}|${level.toFixed(3)}`;
+    const key = `${rs.map((r) => `${r.fixtureId}:${colorOf(r)}`).sort().join(",")}|${level.toFixed(3)}|${st.aim ?? ""}`;
     const hit = seqLooks.get(key);
     if (hit !== undefined) return hit;
     const v: Vals = new Map();
@@ -407,6 +407,16 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
       const rgb = c === "white" ? WHITE : colorById(c).rgb;
       const sc = fixtureLevel(v, r.fixtureId, p, level);
       for (const h of p.heads) headColor(v, r.fixtureId, h, rgb, sc);
+      // A step that points the moving heads: their pan and tilt, at full motor speed (a
+      // step's fade in glides them there).
+      if (st.aim && r.role === "mover" && p.pan !== undefined) {
+        const at = aimOf({ aim: st.aim === "home" ? undefined : st.aim }, rig, r);
+        setVal(v, r.fixtureId, p.pan, at.pan);
+        setVal(v, r.fixtureId, p.panFine, 0);
+        setVal(v, r.fixtureId, p.tilt, at.tilt);
+        setVal(v, r.fixtureId, p.tiltFine, 0);
+        if (p.ptSpeed) setVal(v, r.fixtureId, p.ptSpeed.channel, p.ptSpeed.fastIsLow ? 0 : 255);
+      }
     }
     const id = b.scene(`${safeName(q.name)} look ${seqLooks.size + 1}`, `${sharedPath}/Sequences`, v);
     seqLooks.set(key, id);

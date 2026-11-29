@@ -18,6 +18,7 @@ import {
   toMs,
   type FixtureProfile,
   type QuickStartId,
+  type AimPosition,
   type Rig,
   type Section,
   type Sequence,
@@ -28,6 +29,7 @@ import {
 } from "../core";
 import { AddColor, cssColor } from "./ColorPicker";
 import { Dropdown, DurationInput, Field, NumberInput, OnOff, Segmented, type Option } from "./controls";
+import { ChaserBuilderDialog } from "./ChaserBuilder";
 import { Icon } from "./icons";
 import { MiniStage, type Light } from "./LightPicker";
 
@@ -84,7 +86,9 @@ export function SequencesCard({
     onSection({ sequences: [...(s.sequences ?? []), { id: q.id, delay }] });
     setOpen(q.id);
   };
+  const [building, setBuilding] = useState(false);
   const addOptions: Option<string>[] = [
+    { value: "build", label: "Build one…", description: "Answer a few questions (which lights, how it moves, colors, speed) and watch it on your stage as you go", group: "Make one" },
     ...QUICK_STARTS.map((q) => ({ value: `quick:${q.id}`, label: q.label, description: q.description, group: "Start from" })),
     { value: "blank", label: "Empty chaser", description: "Add steps yourself", group: "Start from" },
     ...chasers.map((c) => ({ value: `import:${c.id}`, label: c.name, description: `${c.path ? `${c.path} · ` : ""}${c.steps} steps · a fresh copy`, group: "Import from your QLC+ show file" })),
@@ -99,7 +103,9 @@ export function SequencesCard({
 
   const add = (v: string) => {
     setNotes([]);
-    if (v.startsWith("use:")) {
+    if (v === "build") {
+      setBuilding(true);
+    } else if (v.startsWith("use:")) {
       const q = sequences.find((x) => x.id === v.slice(4));
       if (q) attach(q);
     } else if (v.startsWith("copy:")) {
@@ -143,6 +149,7 @@ export function SequencesCard({
 
   return (
     <div className="sequences">
+      {building && <ChaserBuilderDialog s={s} rig={rig} lights={lights} palette={palette} taken={sequences.map((q) => q.name)} onCreate={(q) => attach(q, 0, [q])} onClose={() => setBuilding(false)} />}
       {uses.length === 0 && <p className="hint">Build a chaser step by step: a lightning storm, a chase across the bars, sides taking turns. It runs on top of this section's look, and lights not in a step keep that look.</p>}
       {uses.map((u) => {
         const q = sequences.find((x) => x.id === u.id)!;
@@ -190,7 +197,7 @@ export function SequencesCard({
                 </button>
               </div>
             )}
-            {isOpen && <SequenceEditor q={q} delay={u.delay} bpm={s.bpm} budgetMs={u.fit ? sectionMs(s) - u.delay * 1000 : undefined} lights={lights} palette={palette} onChange={replace} onPlay={() => onPlay(true)} />}
+            {isOpen && <SequenceEditor q={q} delay={u.delay} bpm={s.bpm} budgetMs={u.fit ? sectionMs(s) - u.delay * 1000 : undefined} lights={lights} palette={palette} positions={rig.positions ?? []} still={s.movement === "static"} onChange={replace} onPlay={() => onPlay(true)} />}
           </div>
         );
       })}
@@ -215,7 +222,7 @@ export function SequencesCard({
 }
 
 /** Edit one sequence: its timing units and run order, and each step. */
-function SequenceEditor({ q, delay, bpm, budgetMs, lights, palette, onChange, onPlay }: { q: Sequence; delay: number; bpm: number; budgetMs?: number; lights: Light[]; palette: string[]; onChange: (q: Sequence) => void; onPlay: () => void }) {
+function SequenceEditor({ q, delay, bpm, budgetMs, lights, palette, positions, still, onChange, onPlay }: { q: Sequence; delay: number; bpm: number; budgetMs?: number; lights: Light[]; palette: string[]; positions: AimPosition[]; still: boolean; onChange: (q: Sequence) => void; onPlay: () => void }) {
   const [sel, setSel] = useState(0);
   const i = Math.min(sel, q.steps.length - 1);
   const st = q.steps[i];
@@ -497,6 +504,25 @@ function SequenceEditor({ q, delay, bpm, budgetMs, lights, palette, onChange, on
               <Field label={`Brightness ${Math.round((st.level ?? 1) * 100)}%`}>
                 <input type="range" min={5} max={100} value={Math.round((st.level ?? 1) * 100)} aria-label="Step brightness" onChange={(e) => patch({ level: +e.target.value >= 100 ? undefined : +e.target.value / 100 })} />
               </Field>
+              {st.lights.some((id) => lights.find((l) => l.id === id)?.role === "mover") && (
+                <Field
+                  label="Moving heads point at"
+                  hint={
+                    !positions.length
+                      ? "Name places for the moving heads on the Stage step (under Positions) to point them at one here."
+                      : st.aim && !still
+                        ? "This section's moving heads follow a movement, which keeps setting where they point: choose Still on its Motion tab for this step to point them."
+                        : "Where the moving heads lit in this step point; after it, they go back to where the section points them. A step that fades in glides them there."
+                  }
+                >
+                  <Dropdown
+                    label="Where this step's moving heads point"
+                    value={st.aim ?? ""}
+                    options={[{ value: "", label: "Where the section points them" }, { value: "home", label: "Their home position" }, ...positions.map((p) => ({ value: p.id, label: p.name }))]}
+                    onChange={(v: string) => patch({ aim: v || undefined })}
+                  />
+                </Field>
+              )}
               <p className="hint">
                 {q.units === "beats" ? `At this section's ${bpm} BPM, a beat is ${Math.round(60000 / bpm)} ms. ` : ""}Changes apply everywhere this chaser is used. Times are set in the table above. Pop out the preview to keep it beside you while you edit.
               </p>

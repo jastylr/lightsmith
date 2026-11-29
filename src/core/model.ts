@@ -571,6 +571,12 @@ export interface SequenceStep {
   lightColors?: Record<string, string>;
   /** 0-1; missing = full. */
   level?: number;
+  /**
+   * Where the moving heads lit in this step point: a named position's ID, or
+   * "home"; missing = where the section points them. (While the section's heads
+   * follow a movement, the movement wins: it keeps setting their position.)
+   */
+  aim?: string;
   /** In the sequence's units (milliseconds or beats). */
   fadeIn: number;
   hold: number;

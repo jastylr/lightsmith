@@ -863,6 +863,50 @@ function SectionLook({
         const swingValues = hi.path && hi.restDir ? hi.path.map((d) => (toLean(d) - lean).toFixed(2)) : values.split(";");
         const rotateAnim = (cx: number, cy: number) =>
           animate && dur > 0 && <animateTransform attributeName="transform" type="rotate" values={swingValues.map((v) => `${Number(v) * (mountOf(f) === "truss" && hi.restDir ? -1 : 1)} ${cx} ${cy}`).join(";")} dur={`${dur}s`} begin={`${phase}s`} repeatCount="indefinite" additive="sum" />;
+        // A chaser step that points this head somewhere: the beam swings there for the step
+        // (gliding over its fade in) and back to the section's position after, as in the show.
+        // Only while the head is still: a movement keeps setting where it points.
+        const leanFor = (pt: { pan: number; tilt: number }) =>
+          hi.cal ? toLean(beamDirection(hi.cal, pt.pan, pt.tilt)) : Math.max(-70, Math.min(70, ((128 - pt.pan) / 128) * 70)) * (f.facesBack ? -1 : 1);
+        const aimAnims = (cx: number, cy: number) => {
+          if (!animate || movement.id !== "static") return null;
+          const sign = mountOf(f) === "truss" ? -1 : 1;
+          return (section.sequences ?? []).flatMap((use, u) => {
+            if (use.off) return [];
+            const q = sequences.find((x) => x.id === use.id);
+            if (!q || !q.steps.some((st) => st.aim && st.lights.includes(f.fixtureId))) return [];
+            const order = q.order === "bounce" && q.steps.length > 2 ? [...q.steps, ...q.steps.slice(1, -1).reverse()] : q.steps;
+            const sec = (v: number) => toMs(v, q.units, section.bpm) / 1000;
+            const total = order.reduce((t, st) => t + sec(st.fadeIn) + sec(st.hold), 0);
+            if (total <= 0) return [];
+            const pts: [number, number][] = [[0, 0]];
+            let t = 0;
+            let prev = 0;
+            for (const st of order) {
+              const fi = sec(st.fadeIn);
+              const h = sec(st.hold);
+              const to = st.aim && st.lights.includes(f.fixtureId) ? sign * (leanFor(aimOf({ aim: st.aim === "home" ? undefined : st.aim }, rig, f)) - lean) : 0;
+              pts.push([t, prev], [t + Math.max(0.001, fi), to], [t + fi + h, to]);
+              prev = to;
+              t += fi + h;
+            }
+            const end = Math.max(total, pts[pts.length - 1]![0]);
+            const clean = pts.map(([x, v], k) => [Math.min(end, Math.max(x, k ? pts[k - 1]![0] : 0)), v] as [number, number]);
+            return [
+              <animateTransform
+                key={`aim-${u}`}
+                attributeName="transform"
+                type="rotate"
+                additive="sum"
+                values={clean.map(([, v]) => `${v.toFixed(2)} ${cx} ${cy}`).join(";")}
+                keyTimes={clean.map(([x]) => (x / end).toFixed(5)).join(";")}
+                dur={`${end}s`}
+                begin={`${skipDelay ? 0 : use.delay}s`}
+                repeatCount={q.order === "once" ? 1 : "indefinite"}
+              />,
+            ];
+          });
+        };
         // Zoom widens or narrows the beam; a strobe flickers it.
         const spread = beam.zoom === undefined ? 1 : 0.45 + 1.3 * beam.zoom;
         const flicker =
@@ -891,6 +935,7 @@ function SectionLook({
                   {c.anim}
                 </ellipse>
                 {rotateAnim(fx, hh)}
+                {aimAnims(fx, hh)}
               </g>
               <g transform={`translate(${fx} ${top}) scale(${sc})`}>
                 <rect x="-9" y="0" width="18" height="4" rx="1" fill="#26222b" stroke="#3d3844" strokeWidth="0.6" />
@@ -921,6 +966,7 @@ function SectionLook({
                 </g>
               ))}
               {rotateAnim(fx, hy)}
+              {aimAnims(fx, hy)}
             </g>
             <g transform={`translate(${fx} ${fy}) scale(${sc})`}>
               <rect x="-9" y="-4" width="18" height="4" rx="1" fill="#26222b" stroke="#3d3844" strokeWidth="0.6" />

@@ -9233,3 +9233,35 @@ dialog.shortcuts {
 .event-fades input {
   width: 4.2rem;
 }
+
+/* ------------------------------------------------------------- chaser builder */
+.builder-questions {
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 1.1rem;
+  padding: 0 0.4rem 1.4rem 0;
+}
+.builder-questions .choices {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+.builder-stage {
+  border-radius: var(--r-md);
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+}
+.builder-palette {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: middle;
+}
+.builder-palette i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.chaser-builder input[type="text"] {
+  width: 100%;
+}
