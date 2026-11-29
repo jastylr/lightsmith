@@ -4847,6 +4847,10 @@ tr.over td {
     box-shadow: 0 0 0 2px var(--tungsten);
   }
 }
+.block-stop.focus {
+  /* A spotlight in the dark. */
+  background: linear-gradient(180deg, #ffe9c7 0, #ffd9a8 22%, #5a4632 48%, #0b0a0d 78%);
+}
 .block-stop.flash {
   background: rgba(255, 255, 255, 0.85);
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.7);

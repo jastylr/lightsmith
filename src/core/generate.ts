@@ -776,7 +776,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
         steps.push({ id: flash, hold: flashMs }, { id: blank(), hold: last ? INFINITE : Math.max(1, hold - flashMs) });
         return;
       }
-      const look = stopLook(s, ph.stop, song.sections);
+      const look = stopLook(s, ph.stop, song.sections, rig);
       steps.push({ id: look ? lookOf(look, idx, name, `${path}/Stops`) : blank(), hold });
     });
     sectionIds.push(b.chaser(`${label} with stops`, `${path}/Stops`, steps, "SingleShot"));

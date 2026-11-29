@@ -2814,7 +2814,7 @@ function LookEditor({
                 {s.transition !== "snap" && <FadeLength s={s} onChange={(fadeBeats) => onChange({ transition: "fade", fadeBeats })} />}
               </>
             )}
-            {!blackout && <StopsEditor s={s} onChange={onChange} />}
+            {!blackout && <StopsEditor s={s} onChange={onChange} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />}
             <h4 className="subhead">When this section ends…</h4>
             {nextSection ? (
               <ChoiceCards
@@ -3378,7 +3378,11 @@ type StopUnit = "beats" | "bars" | "seconds";
  * freeze, flash or take another look for a moment, then the section's look
  * comes straight back. Each needs no cue: the section's own cue plays it.
  */
-function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Section>) => void }) {
+/** "A", "A and B", "A, B and C". */
+const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+/** `spots`: the lights a focus lands on at each place on stage, by name. */
+function StopsEditor({ s, onChange, spots }: { s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]> }) {
   const song = useContext(SongSectionsContext);
   const playhead = useContext(PlayheadContext);
   // The stops as you set them, in the order you added them (so each keeps its number while you
@@ -3510,6 +3514,40 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
                   ]}
                 />
               </Field>
+            )}
+            {st.style === "focus" && (
+              <>
+                <Field
+                  label="Focus on"
+                  hint={
+                    spots[st.focus ?? "SR"].length
+                      ? `Full warm white on ${listOf(spots[st.focus ?? "SR"])}`
+                      : "Your rig has no lights there: the stop will be dark. Pick another place, or add lights there on the Stage step."
+                  }
+                >
+                  <Segmented
+                    label="Focus on"
+                    value={st.focus ?? "SR"}
+                    onChange={(v: Side) => edit(st.id, { focus: v === "SR" ? undefined : v })}
+                    options={[
+                      { value: "SL", label: "Stage left" },
+                      { value: "C", label: "Center" },
+                      { value: "SR", label: "Stage right" },
+                    ]}
+                  />
+                </Field>
+                <Field label="Everything else">
+                  <Segmented
+                    label="Everything else"
+                    value={st.focusRest ?? "dark"}
+                    onChange={(v: "dark" | "dim") => edit(st.id, { focusRest: v === "dim" ? "dim" : undefined })}
+                    options={[
+                      { value: "dark", label: "Dark" },
+                      { value: "dim", label: "Dimmed, held still" },
+                    ]}
+                  />
+                </Field>
+              </>
             )}
             {st.style === "look" && (
               <Field label="Which look">

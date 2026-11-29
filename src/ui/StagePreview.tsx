@@ -122,7 +122,7 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
       : { ...section, transition: "snap" as const }
     : ph.stop.style === "hit" && into >= HIT_MS
       ? dark
-      : (stopLook(section, ph.stop, song) ?? dark);
+      : (stopLook(section, ph.stop, song, rest.rig) ?? dark);
   return <SectionLook {...rest} key={`${now.cycle}-${k}-${shown === dark ? "dark" : "lit"}`} section={{ ...shown, stops: undefined }} startAt={Math.max(0, into) / 1000} loop={false} progressSpan={{ from: Math.max(ph.startMs, now.ms) / totalMs, to: ph.endMs / totalMs, ms: ph.endMs - Math.max(ph.startMs, now.ms) }} />;
 }
 
@@ -572,7 +572,8 @@ function SectionLook({
         </linearGradient>
         <radialGradient id={u("haze")} cx="50%" cy="35%" r="65%">
           {/* Haze only glows where light hits it: with every light off, there's none. */}
-          <stop offset="0" stopColor={p0} stopOpacity={rig.fixtures.some((f) => !lightSetting(section, f.fixtureId)?.off) ? 0.16 * level : 0} />
+          {/* With only the focus lights on, the haze takes their warm white, not the look's color. */}
+          <stop offset="0" stopColor={focusing && rig.fixtures.every((f) => focusSet.has(f.fixtureId) || lightSetting(section, f.fixtureId)?.off) ? WARM : p0} stopOpacity={rig.fixtures.some((f) => !lightSetting(section, f.fixtureId)?.off) ? 0.16 * level : 0} />
           <stop offset="1" stopColor={p0} stopOpacity="0" />
         </radialGradient>
         <linearGradient id={u("fade")} x1="0" y1="1" x2="0" y2="0">

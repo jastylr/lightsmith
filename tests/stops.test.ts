@@ -2,7 +2,7 @@
 // look) with no cue of its own, then the section's look straight back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
@@ -84,4 +84,36 @@ test("copying stops to another section: fresh ids, and only what fits", () => {
   assert.equal(out[1]!.flashColor, "look");
   out[0]!.length = 9;
   assert.equal(from.stops[0]!.length, 2);
+});
+
+test("a focus stop: the focus lights alone, held still (or the rest dimmed, if asked)", () => {
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const s = { ...intro([]), mood: "energetic", pattern: "stripes" };
+  const st = { ...newStop(4, 4), style: "focus" as const };
+  const side = (["SR", "SL", "C"] as const).find((x) => focusLights({ fixtures: rig.fixtures.filter((f) => f.role !== "ignore") }, x).length)!;
+  const spot = new Set(focusLights({ fixtures: rig.fixtures.filter((f) => f.role !== "ignore") }, side));
+  const look = stopLook(s, { ...st, focus: side }, [], rig)!;
+  assert.equal(look.focus, side);
+  assert.equal(look.pattern, "solid");
+  assert.equal(look.movement, "static");
+  for (const f of rig.fixtures) assert.equal(!!look.lights?.[String(f.fixtureId)]?.off, !spot.has(f.fixtureId), `fixture ${f.fixtureId}`);
+  // Dimmed: the section's own Focus, held still, no lights switched off.
+  const dim = stopLook(s, { ...st, focus: side, focusRest: "dim" }, [], rig)!;
+  assert.equal(dim.focus, side);
+  assert.ok(!Object.values(dim.lights ?? {}).some((l) => l.off));
+  // and the backdrop dimmed too, as much as a Focus dims the rest.
+  assert.equal(STOP_FOCUS_DIM, FOCUS_DIM);
+  assert.equal(dim.brightness?.backdrop, lightLevels(s).backdrop.level * FOCUS_DIM);
+  // In the show: the look, the focus look, then the look.
+  const r = generateSong({ ws, profiles, rig, song: { id: "x", title: "Solo", bpm: 120, sections: [{ ...s, stops: [{ ...st, focus: side }] }] } });
+  const re = parseWorkspace(serializeWorkspace(ws));
+  const ch = childElements(re.engine, "Function").find((f) => Number(getAttr(f, "ID")) === r.sectionIds[0])!;
+  assert.deepEqual(childElements(ch, "Step").map((x) => Number(getAttr(x, "Hold"))), [2000, 2000, INFINITE]);
 });

@@ -5,10 +5,11 @@
  * section's cue plays them, in time.
  */
 import { applyLibraryLook, LIBRARY } from "./library";
-import { LOOK_KEYS, newId, newSection, sectionMs, type Section } from "./model";
+import { lightLevels, LOOK_KEYS, newId, newSection, sectionMs, type Rig, type Section, type Side } from "./model";
 import { moodById } from "./presets";
+import { focusLights } from "./rig";
 
-export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "look";
+export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "focus" | "look";
 
 export interface SectionStop {
   id: string;
@@ -21,13 +22,21 @@ export interface SectionStop {
   look?: { section: string } | { library: string };
   /** For "flash": white (the default), or the section's main color. */
   flashColor?: "white" | "look";
+  /** For "focus": where the spotlight is (stage right when unset). */
+  focus?: Side;
+  /** For "focus": everything else dark (the default), or the look held still and dimmed. */
+  focusRest?: "dark" | "dim";
 }
+
+/** How far a dimmed focus stop dims the backdrop: as far as a Focus dims the rest (FOCUS_DIM). */
+export const STOP_FOCUS_DIM = 0.5;
 
 export const STOP_STYLES: { id: StopStyle; label: string; description: string }[] = [
   { id: "blackout", label: "Blackout", description: "Every light off" },
   { id: "freeze", label: "Freeze", description: "Everything holds still: no movement, no patterns, no color changes" },
   { id: "hit", label: "Hit, then dark", description: "A white flash on the stop, then black" },
   { id: "flash", label: "Flash", description: "Every light flashes full white for the stop's length, then the look comes straight back: for drum hits and accents" },
+  { id: "focus", label: "Focus", description: "A spotlight on one place on stage, everything else dark: for a solo or a spoken bit while the band stops" },
   { id: "look", label: "Another look", description: "Another part's look, or one from the look library" },
 ];
 
@@ -91,8 +100,11 @@ export function sectionPhases(s: Section): SectionPhase[] {
   return out;
 }
 
-/** The section's look during a stop, as a section of its own; undefined means all lights off. */
-export function stopLook(s: Section, st: SectionStop, song: Section[] = []): Section | undefined {
+/**
+ * The section's look during a stop, as a section of its own; undefined means all lights off.
+ * A focus stop needs the rig to know which lights to leave on; without it, the rest is dimmed.
+ */
+export function stopLook(s: Section, st: SectionStop, song: Section[] = [], rig?: Rig): Section | undefined {
   const still = (x: Section): Section => ({ ...x, pattern: "solid", movement: "static", colorChange: "hold", colorFade: false, effects: {}, sequences: [], transition: "snap", patternSpeed: undefined });
   switch (st.style) {
     case "blackout":
@@ -102,6 +114,22 @@ export function stopLook(s: Section, st: SectionStop, song: Section[] = []): Sec
     case "flash":
       if (st.flashColor === "look") return { ...flashOf(s), colors: [mainColor(s)] };
       return flashOf(s);
+    case "focus": {
+      // The section's own Focus, held still: the focus lights full warm white, the rest
+      // dimmed; or, by default, the rest off.
+      const side = st.focus ?? "SR";
+      const look: Section = { ...still(s), focus: side };
+      if (st.focusRest === "dim" || !rig) {
+        // A section's Focus dims the floor, front and moving lights; a dimmed focus stop
+        // dims the backdrop too, so the spot stands out.
+        const back = lightLevels(s).backdrop.level;
+        return { ...look, brightness: { ...look.brightness, backdrop: back * STOP_FOCUS_DIM } };
+      }
+      const keep = new Set(focusLights({ fixtures: rig.fixtures.filter((f) => f.role !== "ignore") }, side));
+      const lights: NonNullable<Section["lights"]> = {};
+      for (const f of rig.fixtures) if (!keep.has(f.fixtureId)) lights[String(f.fixtureId)] = { off: true };
+      return { ...look, lights };
+    }
     case "hit":
       // A white hit; the dark after it is the generator's (and the preview's) job.
       return flashOf(s);
