@@ -946,7 +946,21 @@ function Timeline({
     // While playing, the frame loop moves the highlight; stopped, the section you land in is selected.
     const s = sectionAt(t);
     if (s && s.id !== selected && !playing) onSelect(s.id);
+    // While playing, restart the preview at the new spot (once the playhead settles), so its
+    // clock, and the stops, chasers and timed effects on it, stay in step with the music.
+    if (playing && s) {
+      window.clearTimeout(resyncTimer.current);
+      resyncTimer.current = window.setTimeout(() => {
+        const at = posRef.current;
+        let start = 0;
+        const here = sectionsRef.current.find((x) => (start += sectionMs(x)) > at);
+        if (here) onPlayFromRef.current(here.id, Math.max(0, (at - (start - sectionMs(here))) / 1000));
+      }, 120);
+    }
   };
+  const resyncTimer = useRef(0);
+  const onPlayFromRef = useRef(onPlayFrom);
+  onPlayFromRef.current = onPlayFrom;
   const latestPlay = useRef({ song, selected, onSelect: onPlaying, totalMs, scale, el });
   latestPlay.current = { song, selected, onSelect: onPlaying, totalMs, scale, el };
   // When playback stops, hand the section under the playhead to the page to select.

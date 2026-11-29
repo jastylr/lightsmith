@@ -75,8 +75,12 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
   const totalMs = phases.at(-1)!.endMs;
   const [now, setNow] = useState<{ cycle: number; ms: number }>({ cycle: 0, ms: startAt * 1000 });
   // Step from one part of the section to the next at the right moments (and round again when looping).
+  // The section's clock starts when the preview mounts (it's remounted to restart), and keeps
+  // running through re-renders, such as Loop switching off as playback starts.
+  const clock = useRef<{ at: number; t0: number } | null>(null);
+  if (!clock.current || clock.current.at !== startAt) clock.current = { at: startAt, t0: performance.now() - startAt * 1000 };
   useEffect(() => {
-    const t0 = performance.now() - startAt * 1000;
+    const t0 = clock.current!.t0;
     let timer = 0;
     const tick = () => {
       const elapsed = performance.now() - t0;
