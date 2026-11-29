@@ -5682,8 +5682,12 @@ body.is-scrubbing * {
   position: relative;
   z-index: 1;
 }
-.preview-over.fading {
+/* A stage picture fades its lights in but not its lightning, which strikes at full on
+   stage whatever is fading; anything else (the blackout panel) fades as a whole. */
+.preview-over.fading:not(:has(.look-body)),
+.preview-over.fading .look-body {
   animation-name: preview-fade-in;
+  animation-duration: var(--fade-ms, 0ms);
   animation-timing-function: linear;
   animation-fill-mode: both;
 }

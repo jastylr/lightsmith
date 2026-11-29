@@ -1875,7 +1875,7 @@ function SectionPreview(props: { s: Section; rig: Store["project"]["rig"]; seque
   }, [s, follow, replay?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const slot = (k: "a" | "b") =>
     k === fade.front ? (
-      <div key={k} className={fade.back ? "preview-over fading" : "preview-over"} style={fade.back ? { animationDuration: `${fade.ms}ms` } : undefined}>
+      <div key={k} className={fade.back ? "preview-over fading" : "preview-over"} style={fade.back ? ({ "--fade-ms": `${fade.ms}ms` } as CSSProperties) : undefined}>
         <SectionPicture {...props} />
       </div>
     ) : fade.back ? (

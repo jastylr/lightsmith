@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
-import { HIT_MS, isBlackout, newSection, sectionPhases, stopLook, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
+import { HIT_MS, isBlackout, LIGHTNING_BURST, lightningMs, newSection, sectionPhases, stopLook, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
 
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -593,6 +593,8 @@ function SectionLook({
         </mask>
       </defs>
 
+      {/* Everything but the lightning: what a fade-in fades (a strike isn't faded on stage). */}
+      <g className="look-body">
       {/* The room: back wall, truss, floor and the front of the stage */}
       <rect width={W} height={BACK} fill={url("wall")} />
       <rect width={W} height={H} fill={url("haze")}>
@@ -944,10 +946,19 @@ function SectionLook({
           });
         })}
 
-      {/* Lightning / blinder: a white flash */}
-      {animate && (section.effects.lightning || section.effects.blinder) && (
-        <rect width={W} height={H} fill="#fff" opacity="0" pointerEvents="none">
-          <animate attributeName="opacity" values="0;0;0.75;0;0.45;0;0" keyTimes="0;0.7;0.72;0.75;0.78;0.81;1" dur={section.effects.lightning ? "4.5s" : "3s"} repeatCount="indefinite" />
+      </g>
+
+      {/* Lightning: the same burst of strikes the show plays, once as the section starts
+          (after its delay), and again each time a looping section comes round. */}
+      {animate && section.effects.lightning && (
+        <rect width={W} height={H} fill="#fff" opacity="0" pointerEvents="none" className="flash">
+          <animate attributeName="opacity" begin={`${Math.max(0, section.effects.lightningDelaySec ?? 0)}s`} dur={`${lightningMs()}ms`} fill="remove" {...burstFrames()} />
+        </rect>
+      )}
+      {/* Blinder: a white flash */}
+      {animate && section.effects.blinder && !section.effects.lightning && (
+        <rect width={W} height={H} fill="#fff" opacity="0" pointerEvents="none" className="flash">
+          <animate attributeName="opacity" values="0;0;0.75;0;0.45;0;0" keyTimes="0;0.7;0.72;0.75;0.78;0.81;1" dur="3s" repeatCount="indefinite" />
         </rect>
       )}
       {progress}
@@ -971,4 +982,29 @@ function darkStage(s: Section, rig: Rig): Section {
   const lights: NonNullable<Section["lights"]> = {};
   for (const f of rig.fixtures) lights[String(f.fixtureId)] = { off: true };
   return { ...s, lights, effects: {}, sequences: [] };
+}
+
+/**
+ * The lightning burst as an opacity animation over the stage: every light striking is
+ * a bright flash, one light or the moving heads a fainter one, none is dark; a step
+ * that fades in ramps up, and the last strike fades out, as in the show.
+ */
+function burstFrames(): { values: string; keyTimes: string } {
+  const total = lightningMs();
+  const level = (x: (typeof LIGHTNING_BURST)[number]) => (x.strike === "all" ? 0.85 : x.strike === "off" ? 0 : 0.4);
+  const frames: [number, number][] = [[0, 0]];
+  let t = 0;
+  let prev = 0;
+  for (const x of LIGHTNING_BURST) {
+    // A snap is a jump: the same moment twice, at the old level and then the new.
+    if (x.fadeIn) {
+      t += x.fadeIn;
+      frames.push([t, level(x)]);
+    } else frames.push([t, prev], [t, level(x)]);
+    t += x.hold;
+    frames.push([t, level(x)]);
+    prev = level(x);
+  }
+  frames.push([Math.min(total, t + 1500), 0], [total, 0]);
+  return { values: frames.map(([, v]) => v).join(";"), keyTimes: frames.map(([ms]) => Math.min(1, ms / total).toFixed(5)).join(";") };
 }

@@ -25,6 +25,23 @@ import { el, getAttr, childElements, firstChild, textEl, textOf, type XmlElement
 import { insertChildren, nextFunctionId, nextGroupId, nextWidgetId, qlcMajorVersion, removeWhere, setMidiListen, writePlaces, type Workspace } from "./workspace";
 
 export const INFINITE = 4294967294; // QLC+ "hold forever"
+
+/**
+ * One burst of lightning: which lights strike at each step ("all", the moving heads,
+ * one light by number, or none) and for how long, in ms. The show plays it as a chaser;
+ * the preview draws the same burst, so what you see is what QLC+ plays.
+ */
+export const LIGHTNING_BURST: { strike: "all" | "movers" | "off" | number; hold: number; fadeIn?: number; fadeOut?: number }[] = [
+  { strike: "all", hold: 200 }, { strike: "off", hold: 60 }, { strike: 0, hold: 100 }, { strike: 2, hold: 80 },
+  { strike: "movers", hold: 120 }, { strike: 1, hold: 100 }, { strike: 3, hold: 80 }, { strike: "off", hold: 40 },
+  { strike: "all", hold: 150 }, { strike: "off", hold: 80 }, { strike: 4, fadeIn: 80, hold: 80 }, { strike: 1, fadeIn: 80, hold: 80 },
+  { strike: 5, hold: 30 }, { strike: "all", hold: 60 }, { strike: "movers", fadeIn: 40, hold: 40 }, { strike: "off", hold: 40 },
+  { strike: 2, hold: 100 }, { strike: 0, hold: 80 }, { strike: "all", hold: 120, fadeOut: 1500 },
+];
+/** How long a burst takes, its last strike's fade included. */
+export function lightningMs(): number {
+  return LIGHTNING_BURST.reduce((t, s) => t + (s.fadeIn ?? 0) + s.hold, 0) + 1600;
+}
 export const PATH_ROOT = APP_NAME;
 
 type Vals = Map<number, Map<number, number>>;
@@ -367,14 +384,8 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     const each = still.map((r, i) => b.scene(`Strike ${i + 1}`, lp, flash([r], WHITE)));
     const moverFlash = moving.length ? b.scene("Strike movers", lp, flash(moving, WHITE)) : all;
     const pick = (i: number) => (each.length ? each[i % each.length]! : all);
-    const pattern: Step[] = [
-      { id: all, hold: 200 }, { id: blank(), hold: 60 }, { id: pick(0), hold: 100 }, { id: pick(2), hold: 80 },
-      { id: moverFlash, hold: 120 }, { id: pick(1), hold: 100 }, { id: pick(3), hold: 80 }, { id: blank(), hold: 40 },
-      { id: all, hold: 150 }, { id: blank(), hold: 80 }, { id: pick(4), fadeIn: 80, hold: 80 }, { id: pick(1), fadeIn: 80, hold: 80 },
-      { id: pick(5), hold: 30 }, { id: all, hold: 60 }, { id: moverFlash, fadeIn: 40, hold: 40 }, { id: blank(), hold: 40 },
-      { id: pick(2), hold: 100 }, { id: pick(0), hold: 80 }, { id: all, hold: 120, fadeOut: 1500 },
-    ];
-    const result = { id: b.chaser("Lightning strikes", lp, pattern, "SingleShot"), ms: pattern.reduce((t, s) => t + (s.fadeIn ?? 0) + s.hold, 0) + 1600 };
+    const pattern: Step[] = LIGHTNING_BURST.map((x) => ({ id: x.strike === "all" ? all : x.strike === "movers" ? moverFlash : x.strike === "off" ? blank() : pick(x.strike), hold: x.hold, ...(x.fadeIn ? { fadeIn: x.fadeIn } : {}), ...(x.fadeOut ? { fadeOut: x.fadeOut } : {}) }));
+    const result = { id: b.chaser("Lightning strikes", lp, pattern, "SingleShot"), ms: lightningMs() };
     strikeCache.set(key, result);
     return result;
   };
