@@ -126,17 +126,17 @@ export function CopyLook({ s, others, onCopy }: { s: Section; others: Section[];
     const names = others.filter((o) => picked.includes(o.id)).map((o) => `"${o.name}"`);
     const list = names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
     const stops = withStops && stopCount > 0;
-    const what = `mood, colors, pattern, lights, moving heads, effects, chasers${stops ? ", how it starts and its stops" : " and how it starts"}`;
+    const what = `mood, colors, pattern, lights, moving heads, effects, chasers${stops ? ", how it starts and its events" : " and how it starts"}`;
     // A stop past the end of a shorter section can't come along.
     const beats = s.bars * s.beatsPerBar;
     const short = stops && others.some((o) => picked.includes(o.id) && o.bars * o.beatsPerBar < beats && (s.stops ?? []).some((st) => st.at + st.length > o.bars * o.beatsPerBar));
-    const note = short ? " In a shorter section, a stop past its end is left out or shortened." : "";
+    const note = short ? " In a shorter section, an event past its end is left out or shortened." : "";
     const ok = await askConfirm({
       title: names.length === 1 ? `Replace the look of ${list}?` : `Replace the look of ${names.length} sections?`,
       message:
         names.length === 1
-          ? `${list} will take this section's whole look: ${what}. Its own look${stops ? " and stops are" : " is"} replaced.${note} Its name, length, tempo and cue stay, and Undo brings its old look back.`
-          : `${list} will take this section's whole look: ${what}. Their own looks${stops ? " and stops" : ""} are replaced.${note} Their names, lengths, tempo and cues stay, and Undo brings their old looks back.`,
+          ? `${list} will take this section's whole look: ${what}. Its own look${stops ? " and events are" : " is"} replaced.${note} Its name, length, tempo and cue stay, and Undo brings its old look back.`
+          : `${list} will take this section's whole look: ${what}. Their own looks${stops ? " and events" : ""} are replaced.${note} Their names, lengths, tempo and cues stay, and Undo brings their old looks back.`,
       confirmLabel: names.length === 1 ? "Replace look" : `Replace ${names.length} looks`,
       danger: true,
     });
@@ -165,8 +165,8 @@ export function CopyLook({ s, others, onCopy }: { s: Section; others: Section[];
           {stopCount > 0 && (
             <label className="copy-look-stops">
               <input type="checkbox" checked={withStops} onChange={(e) => setWithStops(e.target.checked)} />
-              Also copy its {stopCount === 1 ? "stop" : `${stopCount} stops`}
-              <span className="muted">The same hits at the same places, replacing theirs</span>
+              Also copy its {stopCount === 1 ? "event" : `${stopCount} events`}
+              <span className="muted">The same events at the same places, replacing theirs</span>
             </label>
           )}
           <div className="copy-look-actions">

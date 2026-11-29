@@ -2,7 +2,7 @@
 // look) with no cue of its own, then the section's look straight back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
@@ -129,4 +129,36 @@ test("a stop switched off is kept but plays no part, and doesn't cut short the o
   assert.equal(sectionPhases(none).length, 1);
   // Copied with a look, it stays off.
   assert.equal(copiedStops(s, s)[1]!.off, true);
+});
+
+test("after an event, the look picks up where it would be: chasers carry on, one-off hits don't repeat", () => {
+  const s: Section = { ...intro([]), effects: { lightning: true, lightningDelaySec: 6, blinder: true }, sequences: [{ id: "a", delay: 2 }, { id: "b", delay: 10 }] };
+  const r = resumeAt(s, 4000);
+  assert.equal(r.transition, "snap");
+  assert.equal(r.effects.blinder, undefined, "the blinder hit was at the start");
+  assert.equal(r.effects.lightningDelaySec, 2, "lightning still to come waits the rest of its delay");
+  assert.deepEqual(r.sequences!.map((u) => u.delay), [-2, 6], "one 2 s into its run, one still waiting");
+  assert.equal(resumeAt(s, 7000).effects.lightning, undefined, "lightning already past doesn't strike again");
+
+  // In the show: a looping chaser 2 s into its run picks up partway through, then loops as usual.
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const chase = quickStart("chase", rig, profiles);
+  const stepMs = toMs(chase.steps[0]!.hold, chase.units, 120) + toMs(chase.steps[0]!.fadeIn, chase.units, 120);
+  const sec = { ...intro([{ ...newStop(4, 2) }]), sequences: [{ id: chase.id, delay: 0 }] };
+  generateSong({ ws, profiles, rig, song: { id: "x", title: "Carry on", bpm: 120, sections: [sec] }, sequences: [chase] });
+  const xml = serializeWorkspace(ws);
+  // The event ends 3 s in (beat 6 at 120 BPM): the chase is 3 s into its run.
+  const runMs = chase.steps.length * stepMs;
+  const into = 3000 % runMs;
+  const left = chase.steps.length - Math.floor(into / stepMs);
+  const tail = xml.match(/Name="Sequence: Chase across \(picking up\)"[\s\S]*?<\/Function>/)?.[0] ?? "";
+  assert.equal((tail.match(/<Step /g) ?? []).length, left, "the rest of the run from where it was");
+  assert.match(xml, /Name="Sequence: Chase across \(carrying on\)"/);
 });

@@ -123,7 +123,10 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
     : ph.stop.style === "hit" && into >= HIT_MS
       ? dark
       : (stopLook(section, ph.stop, song, rest.rig) ?? dark);
-  return <SectionLook {...rest} key={`${now.cycle}-${k}-${shown === dark ? "dark" : "lit"}`} section={{ ...shown, stops: undefined }} startAt={Math.max(0, into) / 1000} loop={false} progressSpan={{ from: Math.max(ph.startMs, now.ms) / totalMs, to: ph.endMs / totalMs, ms: ph.endMs - Math.max(ph.startMs, now.ms) }} />;
+  // Picking the look up after an event: on the section's own clock, so a chaser carries on
+  // where it would be, and lightning or a blinder hit already past doesn't strike again.
+  const from = !ph.stop && k > 0 ? ph.startMs + Math.max(0, into) : Math.max(0, into);
+  return <SectionLook {...rest} key={`${now.cycle}-${k}-${shown === dark ? "dark" : "lit"}`} section={{ ...shown, stops: undefined }} startAt={from / 1000} loop={false} progressSpan={{ from: Math.max(ph.startMs, now.ms) / totalMs, to: ph.endMs / totalMs, ms: ph.endMs - Math.max(ph.startMs, now.ms) }} />;
 }
 
 function SectionLook({
@@ -956,10 +959,10 @@ function SectionLook({
           <animate attributeName="opacity" begin={`${Math.max(0, section.effects.lightningDelaySec ?? 0)}s`} dur={`${lightningMs()}ms`} fill="remove" {...burstFrames()} />
         </rect>
       )}
-      {/* Blinder: a white flash */}
-      {animate && section.effects.blinder && !section.effects.lightning && (
+      {/* Blinder: one white hit as the section starts, for a beat, then fading, as in the show. */}
+      {animate && section.effects.blinder && (
         <rect width={W} height={H} fill="#fff" opacity="0" pointerEvents="none" className="flash">
-          <animate attributeName="opacity" values="0;0;0.75;0;0.45;0;0" keyTimes="0;0.7;0.72;0.75;0.78;0.81;1" dur="3s" repeatCount="indefinite" />
+          <animate attributeName="opacity" begin="0s" dur={`${60 / section.bpm + 1.5}s`} fill="remove" values="0.8;0.8;0" keyTimes={`0;${((60 / section.bpm) / (60 / section.bpm + 1.5)).toFixed(4)};1`} />
         </rect>
       )}
       {progress}

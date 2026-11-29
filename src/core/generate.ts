@@ -17,7 +17,7 @@ import { capabilityNamed, extraChannels, restingValue, openGobo, prismRange, str
 import { newSection, stepLightColor, qlcInputChannel, stepCuesFor, triggerFor, triggerLabel, type SafeLookStyle, type Section, type ShowControl, type Trigger } from "./model";
 import { aimOf, moverTiming, moverShapeAt, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
 import { toMs } from "./sequences";
-import { HIT_MS, sectionPhases, stopLook } from "./stops";
+import { HIT_MS, hasClock, resumeAt, sectionPhases, stopLook } from "./stops";
 import { fadeInMs, LOOK_COLOR, strobeRateOf, isBlackout, patternSpeedOf, sectionMs } from "./model";
 import { colorById, moodById, MOVEMENTS, patternById, SPREADS, type EffectId, type RGB } from "./presets";
 import { cornerOf, effectTargets, fixturesWithRole, focusLights, patternTargets, stageOrder, strobeOnlyLights } from "./rig";
@@ -414,11 +414,40 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
   };
   const RUN: Record<SequenceOrder, "SingleShot" | "Loop" | "PingPong"> = { once: "SingleShot", loop: "Loop", bounce: "PingPong" };
   /** A section's sequence as a chaser, started after its delay. */
+  // A negative delay starts the sequence that far into its run (picking up after an event).
   const sequenceChaser = (q: Sequence, delaySec: number, bpm: number, path: string): number | undefined => {
     if (!q.steps.length) return undefined;
     const ms = (v: number) => Math.round(toMs(v, q.units, bpm));
     const steps: Step[] = q.steps.map((st) => ({ id: seqLook(q, st), fadeIn: ms(st.fadeIn), hold: Math.max(1, ms(st.hold)), fadeOut: ms(st.fadeOut) }));
     const name = `Sequence: ${safeName(q.name)}`;
+    if (delaySec < 0) {
+      // One run through, in the order it plays (a bounce goes there and back).
+      const run = q.order === "bounce" && steps.length > 2 ? [...steps, ...steps.slice(1, -1).reverse()] : steps;
+      const runMs = run.reduce((t, x) => t + (x.fadeIn ?? 0) + x.hold, 0);
+      let into = Math.round(-delaySec * 1000);
+      if (q.order === "once" && into >= runMs) return undefined;
+      if (q.order !== "once") into %= Math.max(1, runMs);
+      // The rest of the run from that moment: the step it's in, shortened by what's played, then the others.
+      const rest: Step[] = [];
+      let t = 0;
+      for (const x of run) {
+        const len = (x.fadeIn ?? 0) + x.hold;
+        if (t + len <= into) {
+          t += len;
+          continue;
+        }
+        // How much of this step has played: within its fade-in, the fade is shorter; past it, the hold is.
+        const gone = Math.max(0, into - t);
+        const f = x.fadeIn ?? 0;
+        rest.push(gone < f ? { ...x, fadeIn: f - gone } : { ...x, fadeIn: 0, hold: Math.max(1, len - gone) });
+        t += len;
+      }
+      const restMs = rest.reduce((n, x) => n + (x.fadeIn ?? 0) + x.hold, 0);
+      const tail = rest.length ? b.chaser(`${name} (picking up)`, path, rest, "SingleShot") : undefined;
+      if (q.order === "once") return tail;
+      const inner = b.chaser(name, path, steps, RUN[q.order]);
+      return tail === undefined ? inner : b.chaser(`${name} (carrying on)`, path, [{ id: tail, hold: Math.max(1, restMs) }, { id: inner, hold: INFINITE }], "SingleShot");
+    }
     const delay = Math.round(Math.max(0, delaySec) * 1000);
     if (q.order === "once") return b.chaser(name, path, delay > 0 ? [{ id: blank(), hold: delay }, ...steps] : steps, "SingleShot");
     // A looping sequence can't hold its own delay (it would repeat); wait in an outer chaser instead.
@@ -771,13 +800,18 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     }
     // Stops: the section's cue plays a chaser of its look, each stop, and its look
     // again (cut straight back in, no fade), the last part holding until the next cue.
-    const resume = s.transition === "snap" ? own : lookOf({ ...s, transition: "snap" }, idx, `${label} (after a stop)`, `${path}/Stops`);
+    // Picking the look up again after an event: one look will do unless something in the
+    // section runs on a clock from its start (a chaser, lightning, a blinder hit), which
+    // has to carry on from where it would be, so each pick-up then gets its own.
+    const plain = s.transition === "snap" && !hasClock(s) ? own : undefined;
+    let shared: number | undefined;
+    const resume = (atMs: number) => plain ?? (hasClock(s) ? lookOf(resumeAt(s, atMs), idx, `${label} (after an event, ${Math.round(atMs / 100) / 10}s in)`, `${path}/Stops`) : (shared ??= lookOf(resumeAt(s, atMs), idx, `${label} (after an event)`, `${path}/Stops`)));
     const steps: { id: number; hold: number }[] = [];
     phases.forEach((ph, k) => {
       const last = k === phases.length - 1;
       const hold = last ? INFINITE : Math.max(1, Math.round(ph.endMs - ph.startMs));
       if (!ph.stop) {
-        steps.push({ id: k === 0 ? own : resume, hold });
+        steps.push({ id: k === 0 ? own : resume(ph.startMs), hold });
         return;
       }
       const name = `Stop at beat ${Math.round(ph.stop.at * 100) / 100 + 1}`;

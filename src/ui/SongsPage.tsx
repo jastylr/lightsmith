@@ -547,7 +547,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
                 stageTransportRef={setStageTransportSlot} others={song.sections.filter((x) => x.id !== current.id && !isBlackout(x))} onCopyLookTo={(ids, withStops) => {
                   set({ sections: song.sections.map((x) => (ids.includes(x.id) ? (withStops ? { ...copyLook(current, x), stops: copiedStops(current, x) } : copyLook(current, x)) : x)) });
                   sendCommand({ type: "flash", ids });
-                  toast(`Copied the look${withStops ? " and stops" : ""} of ${current.name} to ${ids.length} ${ids.length === 1 ? "section" : "sections"}`);
+                  toast(`Copied the look${withStops ? " and events" : ""} of ${current.name} to ${ids.length} ${ids.length === 1 ? "section" : "sections"}`);
                 }} previewSection={playingId || stageId ? song.sections.find((x) => x.id === (playingId ?? stageId)) : undefined} previewPlaying={!!playingId} profiles={store.profiles} onRigChange={store.setRig} sequences={store.project.sequences ?? []} onSequences={store.setSequences} presets={store.project.presets ?? []} onPresets={store.setPresets} control={store.project.control} onControl={store.setControl} view={pview} onView={setPview} names={fixtureNames} chaserUses={chaserUses} showFile={store.showFile} replay={replay} onReplay={(skip) => setReplay((r) => ({ n: r.n + 1, skip }))} s={current} songBpm={song.bpm} gesture={gesture} popped={popped} onPopOut={() => setPopped(true)} onPopIn={() => setPopped(false)} onCopyLights={(scope) => copyLights(current, scope)} rig={store.project.rig} lights={lights} onChange={(p) => setSection(current.id, p)} index={song.sections.indexOf(current)} prevSection={song.sections[song.sections.indexOf(current) - 1]} nextSection={song.sections[song.sections.indexOf(current) + 1]} />
             )}
             {libraryFor && song.sections.some((x) => x.id === libraryFor) && (
@@ -1380,8 +1380,8 @@ function Timeline({
                         </span>
                       );
                     })}
-                    {/* Stops inside the section: dark slices where the lights stop for a moment
-                        (and outlines where a stop is switched off). */}
+                    {/* Events inside the section: slices where something happens for a moment
+                        (and outlines where one is switched off). */}
                     {!isBlackout(s) &&
                       [...stopsOf(s), ...(s.stops ?? []).filter((x) => x.off)].map((st) => {
                         const total = s.bars * s.beatsPerBar;
@@ -1392,15 +1392,15 @@ function Timeline({
                             key={st.id}
                             className={`block-stop ${st.style}${st.off ? " off" : ""}`}
                             style={{ left: `${(st.at / total) * 100}%`, width: `${(Math.min(st.length, total - st.at) / total) * 100}%`, ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)), boxShadow: `0 0 8px ${cssColor(mainColor(s))}` } : {}) }}
-                            title={st.off ? `Stop ${n} is switched off (${stopLabel(st, song.sections)}): it doesn't play. Switch it on in the section's Timing tab.` : `Stop ${n}: ${stopLabel(st, song.sections)} for ${beatsText(st.length)}. Drag to move it, drag its right edge to change its length.`}
+                            title={st.off ? `Event ${n} is switched off (${stopLabel(st, song.sections)}): it doesn't play. Switch it on in the section's Events tab.` : `Event ${n}: ${stopLabel(st, song.sections)} for ${beatsText(st.length)}. Drag to move it, drag its right edge to change its length.`}
                             onPointerDown={(e) => startStopDrag(e, s.id, st.id, false)}
                           >
                             <span className="stop-edge" onPointerDown={(e) => startStopDrag(e, s.id, st.id, true)} aria-hidden="true" />
                             <button
                               type="button"
                               className="stop-badge"
-                              aria-label={`Stop ${n} in ${s.name}: edit it`}
-                              title={`Stop ${n}: click to edit it, drag to move it`}
+                              aria-label={`Event ${n} in ${s.name}: edit it`}
+                              title={`Event ${n}: click to edit it, drag to move it`}
                               onPointerDown={(e) => startStopDrag(e, s.id, st.id, false)}
                             >
                               {n}
@@ -2127,6 +2127,7 @@ function LookEditor({
     return <MoreOptions used={used} onShow={() => setPeek(new Set([...peek, ...live.map(([id]) => id)]))} />;
   };
   const more = (id: string, items: [Level, boolean][]) => moreOf([[id, items]]);
+  const songSections = useContext(SongSectionsContext);
   const cards: Record<string, { summary: string; changed: boolean }> = {
     mood: { summary: `${mood.label}, ${lower(energyOf(s.energy).label)} energy${Object.keys(s.brightness ?? {}).length ? ", own brightness" : ""}`, changed: Object.keys(s.brightness ?? {}).length > 0 },
     colors: {
@@ -2159,6 +2160,10 @@ function LookEditor({
       summary: usedSequences.map((q) => q.name).join(", ") || "None",
       changed: usedSequences.length > 0,
     },
+    events: {
+      summary: (s.stops ?? []).length ? `${(s.stops ?? []).length} ${(s.stops ?? []).length === 1 ? "event" : "events"}: ${[...new Set(stopsOf(s).map((x) => stopLabel(x, songSections).toLowerCase()))].join(", ") || "all switched off"}` : "None",
+      changed: (s.stops ?? []).length > 0,
+    },
     timing: {
       summary: `${transitionLabel} · ${s.autoAdvance && nextSection ? `goes straight into ${nextSection.name}` : prevSection?.autoAdvance ? `linked after ${prevSection.name}` : "waits for the next cue"}${control?.cueing === "step" ? (s.trigger ? ` · ${triggerText(s.trigger, control)}` : "") : triggerFor(control, s, index) ? ` · ${triggerText(triggerFor(control, s, index), control)}` : ""}`,
       changed: s.transition !== typeDefault || s.autoAdvance || !!s.trigger,
@@ -2179,17 +2184,13 @@ function LookEditor({
     setTabState(id);
     rememberTab(id);
   };
-  // A stop's number on the timeline was clicked: open Timing and show that stop.
+  // An event's number on the timeline was clicked: open Events, and that event in it
+  // (asked for here, since the Events editor may not be on the page yet).
+  const [askEvent, setAskEvent] = useState<{ id: string; n: number } | null>(null);
   useCommands((c) => {
     if (c.type !== "show-stop") return;
-    if (tab !== "all" && tab !== "timing") setTab("timing");
-    window.setTimeout(() => {
-      const row = document.getElementById(`stop-${c.id}`);
-      if (!row) return;
-      row.scrollIntoView({ behavior: "smooth", block: "center" });
-      row.classList.add("flash");
-      window.setTimeout(() => row.classList.remove("flash"), 1400);
-    }, 160);
+    if (tab !== "all" && tab !== "events") setTab("events");
+    setAskEvent((a) => ({ id: c.id, n: (a?.n ?? 0) + 1 }));
   });
   // Cards fold away (to a one-line summary) in All, and in a step with more
   // than one card; a step with one card has nothing to fold it out of the way of.
@@ -2766,6 +2767,12 @@ function LookEditor({
             </>
           )}
 
+          {!blackout && (
+            <Group card={card("events")} icon="clock" title="Events" description="Things that happen at a moment in this section: a blackout, a flash, a spotlight on someone. Each plays exactly in time from the section's own cue, with no cue of its own.">
+              <EventsEditor s={s} onChange={onChange} ask={askEvent} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />
+            </Group>
+          )}
+
           <Group card={card("timing")} icon="play" title="Timing" description="The section's length and tempo, how the lights change when it begins, and what moves the show on to the next section.">
             <h4 className="subhead first">Length and tempo</h4>
             <div className="timing-row section-facts">
@@ -2815,7 +2822,6 @@ function LookEditor({
                 {s.transition !== "snap" && <FadeLength s={s} onChange={(fadeBeats) => onChange({ transition: "fade", fadeBeats })} />}
               </>
             )}
-            {!blackout && <StopsEditor s={s} onChange={onChange} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />}
             <h4 className="subhead">When this section ends…</h4>
             {nextSection ? (
               <ChoiceCards
@@ -3125,6 +3131,7 @@ const CARD_LABELS: Record<string, { label: string; icon: IconName }> = {
   movers: { label: "Moving heads", icon: "mover" },
   effects: { label: "Effects", icon: "sparkle" },
   chasers: { label: "Chasers", icon: "list" },
+  events: { label: "Events", icon: "clock" },
   timing: { label: "Timing", icon: "play" },
 };
 
@@ -3134,6 +3141,7 @@ const STEPS: { id: string; label: string; icon: IconName; cards: string[] }[] = 
   { id: "motion", label: "Motion", icon: "mover", cards: ["pattern", "movers"] },
   { id: "accents", label: "Accents", icon: "sparkle", cards: ["effects", "chasers"] },
   { id: "lights", label: "Lights", icon: "stage", cards: ["lights"] },
+  { id: "events", label: "Events", icon: "clock", cards: ["events"] },
   { id: "timing", label: "Timing", icon: "play", cards: ["timing"] },
 ];
 
@@ -3382,11 +3390,17 @@ type StopUnit = "beats" | "bars" | "seconds";
 /** "A", "A and B", "A, B and C". */
 const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
-/** `spots`: the lights a focus lands on at each place on stage, by name. */
-function StopsEditor({ s, onChange, spots }: { s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]> }) {
+/**
+ * The Events tab: things that happen at a moment in the section (a blackout, a flash,
+ * a spotlight), each played in time by the section's own cue. A strip shows where each
+ * one falls in the section's bars, a short list names them, and one opens at a time to
+ * edit, so a section with many events stays readable. `spots`: the lights a focus lands
+ * on at each place on stage, by name.
+ */
+function EventsEditor({ s, onChange, spots, ask }: { s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]>; ask: { id: string; n: number } | null }) {
   const song = useContext(SongSectionsContext);
   const playhead = useContext(PlayheadContext);
-  // The stops as you set them, in the order you added them (so each keeps its number while you
+  // The events as you set them, in the order you added them (so each keeps its number while you
   // move it); `played` is how they play, where one overlapping the next is cut short.
   const stops = s.stops ?? [];
   const played = new Map(stopsOf(s).map((x) => [x.id, x]));
@@ -3406,6 +3420,22 @@ function StopsEditor({ s, onChange, spots }: { s: Section; onChange: (p: Partial
       /* not remembered */
     }
   };
+  // The one event open for editing.
+  const [open, setOpen] = useState<string | null>(null);
+  const show = (id: string) => {
+    setOpen(id);
+    window.setTimeout(() => {
+      const row = document.getElementById(`stop-${id}`);
+      if (!row) return;
+      row.scrollIntoView({ behavior: reduceMotionPref() ? "auto" : "smooth", block: "nearest" });
+      row.classList.add("flash");
+      window.setTimeout(() => row.classList.remove("flash"), 1400);
+    }, 120);
+  };
+  // An event's number clicked on the timeline opens it here.
+  useEffect(() => {
+    if (ask && (s.stops ?? []).some((x) => x.id === ask.id)) show(ask.id);
+  }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const idx = song.findIndex((x) => x.id === s.id);
   // The song bar this section starts on, counted exactly as the transport counts it (a section
   // that ends partway through a bar makes the next one start a new bar).
@@ -3422,159 +3452,212 @@ function StopsEditor({ s, onChange, spots }: { s: Section; onChange: (p: Partial
     // The first free beat from the middle of the section on.
     let at = Math.floor(total / 2);
     while (stops.some((x) => at >= x.at && at < x.at + x.length) && at < total - 1) at++;
-    save([...stops, newStop(at, 1)]);
+    const st = newStop(at, 1);
+    save([...stops, st]);
+    show(st.id);
   };
+  // Where an event falls, as the transport counts it: bar, beat, sixteenth.
+  const placeOf = (st: SectionStop) => {
+    const bar = Math.floor(st.at / s.beatsPerBar + 1e-9) + 1;
+    const beatIn = st.at - (bar - 1) * s.beatsPerBar;
+    const beat = Math.floor(beatIn + 1e-9) + 1;
+    const sixteenth = Math.min(4, Math.floor((beatIn - (beat - 1)) * 4 + 1e-6) + 1);
+    return { bar, beat, sixteenth, shownBar: bar - 1 + firstBar };
+  };
+  const pct = (beats: number) => `${(Math.max(0, Math.min(total, beats)) / Math.max(1e-9, total)) * 100}%`;
+  // Bar numbers along the strip: every bar in a short section, fewer in a long one.
+  const barsShown = Math.max(1, Math.ceil(s.bars));
+  const every = barsShown <= 16 ? 1 : barsShown <= 32 ? 2 : barsShown <= 64 ? 4 : 8;
   return (
-    <div className="stops">
-      <h4 className="subhead">Stops inside this section</h4>
-      <p className="hint">
-        A hard stop in the music: the lights go dark (or freeze, flash, or take another look) for a moment, then this section's look comes straight back. No cue needed: this section's cue plays its stops, in time.
-      </p>
-      <div className="stops-count">
-        <span>Count bars from</span>
-        <Segmented label="Count bars from" value={count} onChange={(v: "section" | "song") => setCount(v)} options={[{ value: "section", label: "This section" }, { value: "song", label: "The song" }]} />
+    <div className="events">
+      <div className="events-bar">
+        <div className="stops-count">
+          <span>Count bars from</span>
+          <Segmented label="Count bars from" value={count} onChange={(v: "section" | "song") => setCount(v)} options={[{ value: "section", label: "This section" }, { value: "song", label: "The song" }]} />
+        </div>
+        <button type="button" className="ghost small" onClick={add}>
+          <Icon name="plus" size={14} /> Add an event
+        </button>
       </div>
-      {stops.map((st, n) => {
-        const unit = units[st.id] ?? "beats";
-        const lenIn = unit === "beats" ? st.length : unit === "bars" ? st.length / s.beatsPerBar : (st.length * beatMs) / 1000;
-        const toBeats = (v: number) => (unit === "beats" ? v : unit === "bars" ? v * s.beatsPerBar : (v * 1000) / beatMs);
-        // As the transport counts it: bar, beat, sixteenth (a stop placed at the playhead can sit between sixteenths).
-        const bar = Math.floor(st.at / s.beatsPerBar + 1e-9) + 1;
-        const beatIn = st.at - (bar - 1) * s.beatsPerBar;
-        const beat = Math.floor(beatIn + 1e-9) + 1;
-        const sixteenth = Math.min(4, Math.floor((beatIn - (beat - 1)) * 4 + 1e-6) + 1);
-        const shownBar = bar - 1 + firstBar;
-        const at = (barN: number, beatN: number, six: number) => Math.max(0, Math.min(total - 0.25, (barN - firstBar) * s.beatsPerBar + (beatN - 1) + (six - 1) / 4));
-        // Read the playhead at the moment of the click (the editor doesn't redraw as the playhead moves),
-        // to the sixteenth the transport shows.
-        const placeAtPlayhead = () => {
-          const pos = musicalPosition(song, playhead.current);
-          if (pos.section !== idx) {
-            toast(`The playhead is in ${song[pos.section]?.name ?? "another section"}. Move it into ${s.name} first.`);
-            return;
-          }
-          // Exactly where the playhead is, so its time matches the transport's to the tenth of a second.
-          edit(st.id, { at: Math.max(0, Math.min(total - 0.25, (playhead.current - startMs) / beatMs)) });
-        };
-        const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
-        return (
-          <div key={st.id} id={`stop-${st.id}`} className={st.off ? "stop-row off" : "stop-row"}>
-            <div className="stop-head">
-              <span className="stop-num" aria-hidden="true">
-                {n + 1}
-              </span>
-              <strong>Stop {n + 1}</strong>
-              <span className="muted">{st.off ? "Off: kept, but not played" : stopLabel(st, song)}</span>
-              <OnOff label={`Stop ${n + 1}`} on={!st.off} onChange={(on) => edit(st.id, { off: on ? undefined : true })} />
+      {stops.length === 0 ? (
+        <p className="hint events-empty">No events yet. Add one for a stop in the music, a drum hit, or a spotlight on a solo: it starts at the bar and beat you choose and lasts as long as you set, then the section's look carries on.</p>
+      ) : (
+        <>
+          <div className="event-strip" aria-hidden="true">
+            <div className="event-ruler">
+              {Array.from({ length: barsShown }, (_, b) => (
+                <span key={b} className={b % every === 0 ? "event-bar labelled" : "event-bar"} style={{ left: pct(b * s.beatsPerBar) }}>
+                  {b % every === 0 && <i>{firstBar + b}</i>}
+                </span>
+              ))}
             </div>
-            <Field label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
-              <span className="stop-at">
-                <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat, sixteenth) })} />
-                <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, Math.round(v), sixteenth) })} />
-                <NumberInput label="Sixteenth" value={sixteenth} min={1} max={4} suffix="16th" onChange={(v) => edit(st.id, { at: at(shownBar, beat, Math.round(v)) })} />
-                <button type="button" className="ghost small" onClick={placeAtPlayhead} title="Start the stop where the timeline's playhead is: the bar, beat and sixteenth the transport shows">
-                  <Icon name="focus" size={14} /> At the playhead
-                </button>
-              </span>
-            </Field>
-            <Field
-              label="Lasts"
-              hint={
-                st.off
-                  ? undefined
-                  : played.get(st.id)?.cut
-                  ? `Plays for ${beatsText(played.get(st.id)!.length)}: the next stop starts then`
-                  : !played.has(st.id)
-                    ? "Doesn't play: another stop starts at the same moment"
-                    : unit === "seconds"
-                      ? undefined
-                      : `${Math.round(st.length * beatMs) / 1000} s`
-              }
-            >
-              <span className="stop-len">
-                <NumberInput label="Length" value={Math.round(lenIn * 100) / 100} min={unit === "seconds" ? 0.05 : 0.25} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : unit === "bars" ? 0.5 : 0.5} onChange={(v) => edit(st.id, { length: Math.max(0.1, toBeats(v)) })} />
-                <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
-              </span>
-            </Field>
-            <Field label="The lights">
-              <Dropdown label="What the lights do during the stop" value={st.style} options={STOP_STYLES.map((x) => ({ value: x.id, label: x.label, description: x.description }))} onChange={(style: StopStyle) =>
-                  edit(st.id, {
-                    style,
-                    ...(style === "look" && !st.look && others[0] ? { look: { section: others[0].id } } : {}),
-                    // A flash is short: start it at a sixteenth (lengthen it if you like).
-                    ...(style === "flash" && st.length > 1 ? { length: 0.25 } : {}),
-                  })
-                } />
-            </Field>
-            {st.style === "flash" && (
-              <Field label="Flash color">
-                <Segmented
-                  label="Flash color"
-                  value={st.flashColor ?? "white"}
-                  onChange={(v: "white" | "look") => edit(st.id, { flashColor: v === "look" ? "look" : undefined })}
-                  options={[
-                    { value: "white", label: "White" },
-                    { value: "look", label: `${s.name}'s color` },
-                  ]}
-                />
-              </Field>
-            )}
-            {st.style === "focus" && (
-              <>
-                <Field
-                  label="Focus on"
-                  hint={
-                    spots[st.focus ?? "SR"].length
-                      ? `Full warm white on ${listOf(spots[st.focus ?? "SR"])}`
-                      : "Your rig has no lights there: the stop will be dark. Pick another place, or add lights there on the Stage step."
-                  }
-                >
-                  <Segmented
-                    label="Focus on"
-                    value={st.focus ?? "SR"}
-                    onChange={(v: Side) => edit(st.id, { focus: v === "SR" ? undefined : v })}
-                    options={[
-                      { value: "SL", label: "Stage left" },
-                      { value: "C", label: "Center" },
-                      { value: "SR", label: "Stage right" },
-                    ]}
-                  />
-                </Field>
-                <Field label="Everything else">
-                  <Segmented
-                    label="Everything else"
-                    value={st.focusRest ?? "dark"}
-                    onChange={(v: "dark" | "dim") => edit(st.id, { focusRest: v === "dim" ? "dim" : undefined })}
-                    options={[
-                      { value: "dark", label: "Dark" },
-                      { value: "dim", label: "Dimmed, held still" },
-                    ]}
-                  />
-                </Field>
-              </>
-            )}
-            {st.style === "look" && (
-              <Field label="Which look">
-                <Dropdown
-                  label="Which look the stop takes"
-                  value={lookValue}
-                  options={[
-                    ...others.map((x) => ({ value: `s:${x.id}`, label: x.name, group: "Another part of this song" })),
-                    ...LIBRARY.map((l) => ({ value: `l:${l.id}`, label: l.name, description: l.description, group: "The look library" })),
-                  ]}
-                  onChange={(v: string) => edit(st.id, { look: v.startsWith("s:") ? { section: v.slice(2) } : { library: v.slice(2) } })}
-                />
-              </Field>
-            )}
-            <button type="button" className="icon-button danger stop-remove" onClick={() => save(stops.filter((x) => x.id !== st.id))} aria-label="Remove this stop" title="Remove this stop">
-              <Icon name="x" size={14} />
-            </button>
+            {stops.map((st, n) => {
+              const len = played.get(st.id)?.length ?? Math.min(st.length, total - st.at);
+              return (
+                <div key={st.id} className={open === st.id ? "event-lane on" : "event-lane"} onClick={() => (open === st.id ? setOpen(null) : show(st.id))}>
+                  <span className="event-lane-num">{n + 1}</span>
+                  <span className="event-lane-track">
+                    <span
+                      className={`event-block ev-${st.style}${st.off ? " off" : ""}`}
+                      style={{ left: pct(st.at), width: `max(4px, ${pct(len)})`, ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)) } : {}) }}
+                      title={`Event ${n + 1}: ${stopLabel(st, song)}`}
+                    />
+                  </span>
+                </div>
+              );
+            })}
           </div>
-        );
-      })}
-      <button type="button" className="ghost small" onClick={add}>
-        <Icon name="plus" size={14} /> Add a stop
-      </button>
+          <ol className="event-list">
+            {stops.map((st, n) => {
+              const { bar, beat, sixteenth, shownBar } = placeOf(st);
+              const isOpen = open === st.id;
+              const unit = units[st.id] ?? "beats";
+              const lenIn = unit === "beats" ? st.length : unit === "bars" ? st.length / s.beatsPerBar : (st.length * beatMs) / 1000;
+              const toBeats = (v: number) => (unit === "beats" ? v : unit === "bars" ? v * s.beatsPerBar : (v * 1000) / beatMs);
+              const at = (barN: number, beatN: number, six: number) => Math.max(0, Math.min(total - 0.25, (barN - firstBar) * s.beatsPerBar + (beatN - 1) + (six - 1) / 4));
+              // Read the playhead at the moment of the click (the editor doesn't redraw as the playhead moves).
+              const placeAtPlayhead = () => {
+                const pos = musicalPosition(song, playhead.current);
+                if (pos.section !== idx) {
+                  toast(`The playhead is in ${song[pos.section]?.name ?? "another section"}. Move it into ${s.name} first.`);
+                  return;
+                }
+                // Exactly where the playhead is, so its time matches the transport's to the tenth of a second.
+                edit(st.id, { at: Math.max(0, Math.min(total - 0.25, (playhead.current - startMs) / beatMs)) });
+              };
+              const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
+              const editorId = `event-edit-${st.id}`;
+              return (
+                <li key={st.id} id={`stop-${st.id}`} className={`event-item${isOpen ? " open" : ""}${st.off ? " off" : ""}`}>
+                  <div className="event-row">
+                    <button type="button" className="event-open" aria-expanded={isOpen} aria-controls={editorId} onClick={() => (isOpen ? setOpen(null) : show(st.id))}>
+                      <span className="stop-num" aria-hidden="true">
+                        {n + 1}
+                      </span>
+                      <span className="event-what">
+                        <strong>{stopLabel(st, song)}</strong>
+                        <small>
+                          {st.off ? "Off: kept, but not played · " : ""}Bar {shownBar}, beat {beat}
+                          {sixteenth > 1 ? ` (16th ${sixteenth})` : ""} · {beatsText(played.get(st.id)?.length ?? st.length)}
+                        </small>
+                      </span>
+                      <Icon name={isOpen ? "chevronUp" : "chevronDown"} size={16} />
+                    </button>
+                    <OnOff label={`Event ${n + 1}`} on={!st.off} onChange={(on) => edit(st.id, { off: on ? undefined : true })} />
+                    <button type="button" className="icon-button danger" onClick={() => save(stops.filter((x) => x.id !== st.id))} aria-label={`Remove event ${n + 1}`} title="Remove this event (Undo brings it back)">
+                      <Icon name="x" size={14} />
+                    </button>
+                  </div>
+                  {isOpen && (
+                    <div className="stop-row event-edit" id={editorId}>
+                      <Field label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
+                        <span className="stop-at">
+                          <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat, sixteenth) })} />
+                          <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, Math.round(v), sixteenth) })} />
+                          <NumberInput label="Sixteenth" value={sixteenth} min={1} max={4} suffix="16th" onChange={(v) => edit(st.id, { at: at(shownBar, beat, Math.round(v)) })} />
+                          <button type="button" className="ghost small" onClick={placeAtPlayhead} title="Start the event where the timeline's playhead is: the bar, beat and sixteenth the transport shows">
+                            <Icon name="focus" size={14} /> At the playhead
+                          </button>
+                        </span>
+                      </Field>
+                      <Field
+                        label="Lasts"
+                        hint={
+                          st.off
+                            ? undefined
+                            : played.get(st.id)?.cut
+                              ? `Plays for ${beatsText(played.get(st.id)!.length)}: the next event starts then`
+                              : !played.has(st.id)
+                                ? "Doesn't play: another event starts at the same moment"
+                                : unit === "seconds"
+                                  ? undefined
+                                  : `${Math.round(st.length * beatMs) / 1000} s`
+                        }
+                      >
+                        <span className="stop-len">
+                          <NumberInput label="Length" value={Math.round(lenIn * 100) / 100} min={unit === "seconds" ? 0.05 : 0.25} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} onChange={(v) => edit(st.id, { length: Math.max(0.1, toBeats(v)) })} />
+                          <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
+                        </span>
+                      </Field>
+                      <Field label="What happens">
+                        <Dropdown
+                          label="What the lights do during the event"
+                          value={st.style}
+                          options={STOP_STYLES.map((x) => ({ value: x.id, label: x.label, description: x.description }))}
+                          onChange={(style: StopStyle) =>
+                            edit(st.id, {
+                              style,
+                              ...(style === "look" && !st.look && others[0] ? { look: { section: others[0].id } } : {}),
+                              // A flash is short: start it at a sixteenth (lengthen it if you like).
+                              ...(style === "flash" && st.length > 1 ? { length: 0.25 } : {}),
+                            })
+                          }
+                        />
+                      </Field>
+                      {st.style === "flash" && (
+                        <Field label="Flash color">
+                          <Segmented
+                            label="Flash color"
+                            value={st.flashColor ?? "white"}
+                            onChange={(v: "white" | "look") => edit(st.id, { flashColor: v === "look" ? "look" : undefined })}
+                            options={[
+                              { value: "white", label: "White" },
+                              { value: "look", label: `${s.name}'s color` },
+                            ]}
+                          />
+                        </Field>
+                      )}
+                      {st.style === "focus" && (
+                        <>
+                          <Field
+                            label="Focus on"
+                            hint={spots[st.focus ?? "SR"].length ? `Full warm white on ${listOf(spots[st.focus ?? "SR"])}` : "Your rig has no lights there: the event will be dark. Pick another place, or add lights there on the Stage step."}
+                          >
+                            <Segmented
+                              label="Focus on"
+                              value={st.focus ?? "SR"}
+                              onChange={(v: Side) => edit(st.id, { focus: v === "SR" ? undefined : v })}
+                              options={[
+                                { value: "SL", label: "Stage left" },
+                                { value: "C", label: "Center" },
+                                { value: "SR", label: "Stage right" },
+                              ]}
+                            />
+                          </Field>
+                          <Field label="Everything else">
+                            <Segmented
+                              label="Everything else"
+                              value={st.focusRest ?? "dark"}
+                              onChange={(v: "dark" | "dim") => edit(st.id, { focusRest: v === "dim" ? "dim" : undefined })}
+                              options={[
+                                { value: "dark", label: "Dark" },
+                                { value: "dim", label: "Dimmed, held still" },
+                              ]}
+                            />
+                          </Field>
+                        </>
+                      )}
+                      {st.style === "look" && (
+                        <Field label="Which look">
+                          <Dropdown
+                            label="Which look the event takes"
+                            value={lookValue}
+                            options={[
+                              ...others.map((x) => ({ value: `s:${x.id}`, label: x.name, group: "Another part of this song" })),
+                              ...LIBRARY.map((l) => ({ value: `l:${l.id}`, label: l.name, description: l.description, group: "The look library" })),
+                            ]}
+                            onChange={(v: string) => edit(st.id, { look: v.startsWith("s:") ? { section: v.slice(2) } : { library: v.slice(2) } })}
+                          />
+                        </Field>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
     </div>
   );
 }

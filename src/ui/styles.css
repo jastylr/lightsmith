@@ -8958,3 +8958,187 @@ dialog.shortcuts {
 .block-chaser.off {
   opacity: 0.3;
 }
+
+/* ------------------------------------------------------------- events tab */
+.events {
+  display: grid;
+  gap: 0.9rem;
+}
+.events-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+}
+.events-empty {
+  margin: 0;
+}
+/* Where each event falls in the section: bars across, one row per event. */
+.event-strip {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  padding: 1.5rem 0.6rem 0.5rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.22);
+}
+.event-ruler {
+  position: absolute;
+  top: 0.35rem;
+  bottom: 0.5rem;
+  left: calc(0.6rem + 1.7rem);
+  right: 0.6rem;
+  pointer-events: none;
+}
+.event-bar {
+  position: absolute;
+  top: 1.05rem;
+  bottom: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.05);
+}
+.event-bar.labelled {
+  border-left-color: rgba(255, 255, 255, 0.12);
+}
+.event-bar i {
+  position: absolute;
+  top: -1.05rem;
+  left: 0;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.event-lane {
+  display: grid;
+  grid-template-columns: 1.7rem 1fr;
+  align-items: center;
+  height: 1.25rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.event-lane:hover,
+.event-lane.on {
+  background: rgba(255, 255, 255, 0.05);
+}
+.event-lane-num {
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+.event-lane.on .event-lane-num {
+  color: var(--tungsten);
+}
+.event-lane-track {
+  position: relative;
+  height: 0.8rem;
+}
+.event-block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: #050407;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.event-lane.on .event-block {
+  box-shadow: 0 0 0 2px var(--tungsten);
+}
+.event-block.ev-flash {
+  background: #fff;
+}
+.event-block.ev-hit {
+  background: linear-gradient(90deg, #fff 0 30%, #050407 30%);
+}
+.event-block.ev-focus {
+  background: linear-gradient(90deg, #ffe2b8, #6b5238);
+}
+.event-block.ev-freeze {
+  background: repeating-linear-gradient(45deg, #7d8aa0 0 3px, #2b3240 3px 6px);
+}
+.event-block.ev-look {
+  background: #8a78e0;
+}
+.event-block.off {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed rgba(255, 255, 255, 0.55);
+  outline-offset: -1px;
+}
+/* One line per event; one opens at a time to edit. */
+.event-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.event-item {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.18);
+}
+.event-item.open {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.event-item.off {
+  border-style: dashed;
+}
+.event-item.flash {
+  animation: stop-flash 1.4s ease-out;
+}
+.event-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.3rem;
+}
+.event-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.4rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.event-open:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.event-open:focus-visible {
+  outline: 2px solid var(--tungsten);
+  outline-offset: 1px;
+}
+.event-what {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+.event-what strong {
+  font-weight: 620;
+}
+.event-what small {
+  color: var(--soft);
+  font-size: 0.84rem;
+}
+.event-item.off .event-what,
+.event-item.off .stop-num {
+  opacity: 0.5;
+}
+.event-item .stop-row.event-edit {
+  padding: 0.9rem 0.9rem 1rem;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  background: none;
+}

@@ -36,8 +36,8 @@ export const STOP_FOCUS_DIM = 0.5;
 export const STOP_STYLES: { id: StopStyle; label: string; description: string }[] = [
   { id: "blackout", label: "Blackout", description: "Every light off" },
   { id: "freeze", label: "Freeze", description: "Everything holds still: no movement, no patterns, no color changes" },
-  { id: "hit", label: "Hit, then dark", description: "A white flash on the stop, then black" },
-  { id: "flash", label: "Flash", description: "Every light flashes full white for the stop's length, then the look comes straight back: for drum hits and accents" },
+  { id: "hit", label: "Hit, then dark", description: "A white flash as the event starts, then black for the rest of it" },
+  { id: "flash", label: "Flash", description: "Every light flashes full white for the event's length, then the look comes straight back: for drum hits and accents" },
   { id: "focus", label: "Focus", description: "A spotlight on one place on stage, everything else dark: for a solo or a spoken bit while the band stops" },
   { id: "look", label: "Another look", description: "Another part's look, or one from the look library" },
 ];
@@ -65,6 +65,38 @@ export function stopsOf(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): (Se
     out.push({ ...st, length, ...(cut > 1e-6 ? { cut } : {}) });
   });
   return out;
+}
+
+/**
+ * The section's look picking up again `ms` into the section, after an event: it cuts
+ * straight back in, and what runs on a clock from the section's start carries on from
+ * where it would have been rather than starting over. A chaser that hasn't started yet
+ * waits the rest of its delay; one already running picks up partway (a negative delay
+ * says how far in); lightning still to come waits the rest of its delay, and lightning
+ * or a blinder hit already past doesn't strike again.
+ */
+export function resumeAt(s: Section, ms: number): Section {
+  const sec = ms / 1000;
+  const effects = { ...s.effects };
+  if (effects.blinder && ms > 0) delete effects.blinder;
+  if (effects.lightning) {
+    const left = (effects.lightningDelaySec ?? 0) - sec;
+    if (left < 0) {
+      delete effects.lightning;
+      delete effects.lightningDelaySec;
+    } else effects.lightningDelaySec = left;
+  }
+  return {
+    ...s,
+    transition: "snap",
+    effects,
+    ...(s.sequences ? { sequences: s.sequences.map((u) => ({ ...u, delay: u.delay - sec })) } : {}),
+  };
+}
+
+/** Whether a section has anything on a clock from its start (so each pick-up after an event differs). */
+export function hasClock(s: Section): boolean {
+  return !!s.effects.lightning || !!s.effects.blinder || (s.sequences ?? []).some((u) => !u.off);
 }
 
 /** One stretch of a section: its own look, or a stop. Times in ms from the section's start. */
