@@ -143,14 +143,23 @@ export function TransportBar({
             />
           ) : (
             <button type="button" className="lcd-digits" onClick={() => setGoTo("")} title="Go to a bar: click, type its number, press Return">
-              <span>{p.bar}</span>
+              <span className="lcd-unit">
+                <b>{p.bar}</b>
+                <small>Bar</small>
+              </span>
               <i>.</i>
-              <span>{p.beat}</span>
+              <span className="lcd-unit">
+                <b>{p.beat}</b>
+                <small>Beat</small>
+              </span>
               <i>.</i>
-              <span>{p.sixteenth}</span>
+              <span className="lcd-unit">
+                <b>{p.sixteenth}</b>
+                <small>16th</small>
+              </span>
             </button>
           )}
-          <span className="lcd-label">{goTo !== null ? "Go to bar, then Return" : "Bar, beat, sixteenth"}</span>
+          {goTo !== null && <span className="lcd-label">Go to bar, then Return</span>}
         </div>
         <div className="lcd-cell lcd-time">
           <strong>{clock(posMs)}</strong>
@@ -158,7 +167,9 @@ export function TransportBar({
         </div>
         <div className="lcd-cell lcd-section">
           <strong title={section?.name}>{section?.name ?? "No sections"}</strong>
-          <span className="lcd-label">{section ? `Section ${p.section + 1} of ${sections.length}` : "Section"}</span>
+          <span className="lcd-label" title="The section the playhead is in. Clicking a block chooses which one to edit; it doesn't move the playhead.">
+            {section ? `Playhead in section ${p.section + 1} of ${sections.length}` : "Section"}
+          </span>
         </div>
         <div className="lcd-cell lcd-small lcd-tempo">
           <span className="lcd-row">

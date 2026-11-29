@@ -1335,7 +1335,25 @@ function Timeline({
                     {!isBlackout(s) &&
                       stopsOf(s).map((st) => {
                         const total = s.bars * s.beatsPerBar;
-                        return <span key={st.id} className={`block-stop ${st.style}`} style={{ left: `${(st.at / total) * 100}%`, width: `${(st.length / total) * 100}%` }} title={`Stop: ${stopLabel(st, song.sections)} at bar ${Math.floor(st.at / s.beatsPerBar) + 1}, beat ${Math.round(((st.at % s.beatsPerBar) + 1) * 100) / 100}, for ${beatsText(st.length)}`} />;
+                        // Numbered as in the section editor: in the order they were added.
+                        const n = (s.stops ?? []).findIndex((x) => x.id === st.id) + 1;
+                        return (
+                          <span key={st.id} className={`block-stop ${st.style}`} style={{ left: `${(st.at / total) * 100}%`, width: `${(st.length / total) * 100}%` }} title={`Stop ${n}: ${stopLabel(st, song.sections)} at bar ${Math.floor(st.at / s.beatsPerBar) + 1}, beat ${Math.round(((st.at % s.beatsPerBar) + 1) * 100) / 100}, for ${beatsText(st.length)}`}>
+                            <button
+                              type="button"
+                              className="stop-badge"
+                              aria-label={`Stop ${n} in ${s.name}: edit it`}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelect(s.id);
+                                sendCommand({ type: "show-stop", id: st.id });
+                              }}
+                            >
+                              {n}
+                            </button>
+                          </span>
+                        );
                       })}
                     <span className="block-text">
                       <strong>{s.name}</strong>
@@ -2089,6 +2107,18 @@ function LookEditor({
     setTabState(id);
     rememberTab(id);
   };
+  // A stop's number on the timeline was clicked: open Timing and show that stop.
+  useCommands((c) => {
+    if (c.type !== "show-stop") return;
+    if (tab !== "all" && tab !== "timing") setTab("timing");
+    window.setTimeout(() => {
+      const row = document.getElementById(`stop-${c.id}`);
+      if (!row) return;
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+      row.classList.add("flash");
+      window.setTimeout(() => row.classList.remove("flash"), 1400);
+    }, 160);
+  });
   // Cards fold away (to a one-line summary) in All, and in a step with more
   // than one card; a step with one card has nothing to fold it out of the way of.
   const foldable = (id: string) => tab === "all" || (STEPS.find((st) => st.cards.includes(id))?.cards.filter((c) => visibleCards.includes(c)).length ?? 0) > 1;
@@ -3241,8 +3271,9 @@ type StopUnit = "beats" | "bars" | "seconds";
 function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Section>) => void }) {
   const song = useContext(SongSectionsContext);
   const playhead = useContext(PlayheadContext);
-  // The stops as you set them (kept as entered), in order; `played` is how they play, where one overlapping the next is cut short.
-  const stops = [...(s.stops ?? [])].sort((a, b) => a.at - b.at);
+  // The stops as you set them, in the order you added them (so each keeps its number while you
+  // move it); `played` is how they play, where one overlapping the next is cut short.
+  const stops = s.stops ?? [];
   const played = new Map(stopsOf(s).map((x) => [x.id, x]));
   // Count bars from the start of the section, or of the song (as the timeline and transport do).
   const [count, setCountNow] = useState<"section" | "song">(() => {
@@ -3288,7 +3319,7 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
         <span>Count bars from</span>
         <Segmented label="Count bars from" value={count} onChange={(v: "section" | "song") => setCount(v)} options={[{ value: "section", label: "This section" }, { value: "song", label: "The song" }]} />
       </div>
-      {stops.map((st) => {
+      {stops.map((st, n) => {
         const unit = units[st.id] ?? "beats";
         const lenIn = unit === "beats" ? st.length : unit === "bars" ? st.length / s.beatsPerBar : (st.length * beatMs) / 1000;
         const toBeats = (v: number) => (unit === "beats" ? v : unit === "bars" ? v * s.beatsPerBar : (v * 1000) / beatMs);
@@ -3298,23 +3329,32 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
         const sixteenth = Math.floor(((st.at % 1) + 1e-6) * 4) + 1;
         const shownBar = bar - 1 + firstBar;
         const at = (barN: number, beatN: number) => Math.max(0, Math.min(total - 0.25, (barN - firstBar) * s.beatsPerBar + (beatN - 1)));
-        // The playhead, if it's inside this section, to the sixteenth the transport shows.
-        const here = (playhead.current - startMs) / beatMs;
-        const canPlace = here >= 0 && here < total;
+        // Read the playhead at the moment of the click (the editor doesn't redraw as the playhead moves),
+        // to the sixteenth the transport shows.
+        const placeAtPlayhead = () => {
+          const pos = musicalPosition(song, playhead.current);
+          if (pos.section !== idx) {
+            toast(`The playhead is in ${song[pos.section]?.name ?? "another section"}. Move it into ${s.name} first.`);
+            return;
+          }
+          const beats = (pos.bar - sectionBar) * s.beatsPerBar + (pos.beat - 1) + (pos.sixteenth - 1) / 4;
+          edit(st.id, { at: Math.max(0, Math.min(total - 0.25, beats)) });
+        };
         const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
         return (
-          <div key={st.id} className="stop-row">
+          <div key={st.id} id={`stop-${st.id}`} className="stop-row">
+            <div className="stop-head">
+              <span className="stop-num" aria-hidden="true">
+                {n + 1}
+              </span>
+              <strong>Stop {n + 1}</strong>
+              <span className="muted">{stopLabel(st, song)}</span>
+            </div>
             <Field label="Starts at" hint={`${sectionBar - 1 + bar} ${Math.floor(beat)} ${sixteenth} on the transport · ` + (count === "song" ? `Bar ${bar} of this section, ${formatDuration(Math.round(startMs + st.at * beatMs))} into the song` : `Bar ${sectionBar - 1 + bar} of the song, ${formatDuration(Math.round(startMs + st.at * beatMs))} in`)}>
               <span className="stop-at">
                 <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat) })} />
                 <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar + 0.75} step={0.25} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, v) })} />
-                <button
-                  type="button"
-                  className="ghost small"
-                  disabled={!canPlace}
-                  onClick={() => edit(st.id, { at: Math.min(total - 0.25, Math.floor(here * 4 + 1e-6) / 4) })}
-                  title={canPlace ? "Start the stop where the timeline's playhead is: the bar, beat and sixteenth the transport shows" : `Move the timeline's playhead into ${s.name} first (play the recording and pause on the hit)`}
-                >
+                <button type="button" className="ghost small" onClick={placeAtPlayhead} title="Start the stop where the timeline's playhead is: the bar, beat and sixteenth the transport shows">
                   <Icon name="focus" size={14} /> At the playhead
                 </button>
               </span>

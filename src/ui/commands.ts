@@ -11,7 +11,9 @@ export type Command =
   | { type: "open-builder" }
   | { type: "open-library" }
   | { type: "open-variations" }
-  | { type: "flash"; ids: string[] };
+  | { type: "flash"; ids: string[] }
+  /** Open the section editor's Timing step and bring one stop into view. */
+  | { type: "show-stop"; id: string };
 
 const EVENT = "lightsmith:command";
 

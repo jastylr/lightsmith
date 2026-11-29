@@ -4755,6 +4755,62 @@ tr.over td {
   pointer-events: auto;
   z-index: 1;
 }
+/* Each stop's number, as in the section editor; click it to edit that stop. */
+.stop-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  padding: 0 4px;
+  border-radius: 9px;
+  border: 1px solid #8a8292;
+  background: #121015;
+  color: #e9e4ef;
+  font: 700 0.68rem/1 var(--font);
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+.stop-badge:hover,
+.stop-badge:focus-visible {
+  border-color: var(--tungsten);
+  color: var(--tungsten-hi);
+  outline: none;
+}
+.stop-head {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: -0.2rem;
+}
+.stop-num {
+  display: grid;
+  place-items: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  border: 1px solid #8a8292;
+  background: #121015;
+  color: #e9e4ef;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.stop-row.flash {
+  animation: stop-flash 1.4s ease-out;
+}
+@keyframes stop-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--tungsten);
+  }
+}
 .block-stop.hit {
   background: linear-gradient(90deg, #fff 0 25%, rgba(0, 0, 0, 0.82) 25%);
 }
@@ -5381,7 +5437,7 @@ body.is-scrubbing * {
 }
 .lcd-pos .lcd-digits {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 0.15rem;
   padding: 0;
   border: 0;
@@ -5390,15 +5446,31 @@ body.is-scrubbing * {
   cursor: text;
   text-align: left;
 }
-.lcd-pos .lcd-digits span:first-child {
+/* Each number with its own label under it: Bar, Beat, 16th. */
+.lcd-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.lcd-unit b {
+  font-weight: inherit;
+}
+.lcd-unit:first-child b {
   min-width: 2.2ch;
-  text-align: right;
+  text-align: center;
+}
+.lcd-unit small {
+  margin-top: 0.15rem;
+  font-family: var(--font);
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--faint);
 }
 .lcd-pos .lcd-digits i {
   font-style: normal;
   color: rgba(255, 196, 107, 0.4);
 }
-.lcd-pos .lcd-digits:hover span:first-child {
+.lcd-pos .lcd-digits:hover .lcd-unit:first-child b {
   text-decoration: underline;
   text-decoration-color: rgba(255, 196, 107, 0.4);
   text-underline-offset: 4px;
@@ -5424,7 +5496,7 @@ body.is-scrubbing * {
   line-height: 1.2;
   white-space: nowrap;
   font-family: var(--font);
-  font-size: 1.5rem;
+  font-size: 1.9rem;
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text);
