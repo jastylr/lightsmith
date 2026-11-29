@@ -7,7 +7,7 @@
 import { applyLibraryLook, LIBRARY } from "./library";
 import { LOOK_KEYS, newId, newSection, sectionMs, type Section } from "./model";
 
-export type StopStyle = "blackout" | "freeze" | "hit" | "look";
+export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "look";
 
 export interface SectionStop {
   id: string;
@@ -24,6 +24,7 @@ export const STOP_STYLES: { id: StopStyle; label: string; description: string }[
   { id: "blackout", label: "Blackout", description: "Every light off" },
   { id: "freeze", label: "Freeze", description: "Everything holds still: no movement, no patterns, no color changes" },
   { id: "hit", label: "Hit, then dark", description: "A white flash on the stop, then black" },
+  { id: "flash", label: "Flash", description: "Every light flashes full white for the stop's length, then the look comes straight back: for drum hits and accents" },
   { id: "look", label: "Another look", description: "Another part's look, or one from the look library" },
 ];
 
@@ -84,7 +85,9 @@ export function stopLook(s: Section, st: SectionStop, song: Section[] = []): Sec
     case "freeze":
       return still(s);
     case "hit":
-      // The flash itself; the dark after it is the generator's (and the preview's) job.
+    case "flash":
+      // Full white on every light. For a hit, the dark after it is the generator's (and the preview's) job;
+      // a flash lasts the whole stop, and the look comes back after it.
       return { ...newSection("custom", s.bpm), bars: s.bars, beatsPerBar: s.beatsPerBar, mood: "aggressive", colors: ["white"], energy: 5, pattern: "solid", movement: "static", colorChange: "hold", transition: "snap" };
     case "look": {
       const ref = st.look;

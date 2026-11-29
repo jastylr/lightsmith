@@ -3435,7 +3435,14 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
               </span>
             </Field>
             <Field label="The lights">
-              <Dropdown label="What the lights do during the stop" value={st.style} options={STOP_STYLES.map((x) => ({ value: x.id, label: x.label, description: x.description }))} onChange={(style: StopStyle) => edit(st.id, { style, ...(style === "look" && !st.look && others[0] ? { look: { section: others[0].id } } : {}) })} />
+              <Dropdown label="What the lights do during the stop" value={st.style} options={STOP_STYLES.map((x) => ({ value: x.id, label: x.label, description: x.description }))} onChange={(style: StopStyle) =>
+                  edit(st.id, {
+                    style,
+                    ...(style === "look" && !st.look && others[0] ? { look: { section: others[0].id } } : {}),
+                    // A flash is short: start it at a sixteenth (lengthen it if you like).
+                    ...(style === "flash" && st.length > 1 ? { length: 0.25 } : {}),
+                  })
+                } />
             </Field>
             {st.style === "look" && (
               <Field label="Which look">

@@ -4828,6 +4828,10 @@ tr.over td {
     box-shadow: 0 0 0 2px var(--tungsten);
   }
 }
+.block-stop.flash {
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.7);
+}
 .block-stop.hit {
   background: linear-gradient(90deg, #fff 0 25%, rgba(0, 0, 0, 0.82) 25%);
 }

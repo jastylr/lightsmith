@@ -54,3 +54,20 @@ test("squeezing a chaser to fit keeps its rhythm and lands on the length asked",
   const beats = scaleToFit({ units: "beats" as const, steps: [{ id: "a", lights: [1], fadeIn: 0, hold: 8, fadeOut: 0 }] }, 2000, 120);
   assert.equal(beats.steps[0]!.hold, 4);
 });
+
+test("a flash is full white for the stop's length, then the look comes back (no dark)", () => {
+  const s = { ...intro([]), colors: ["red"] };
+  assert.deepEqual(stopLook(s, { ...newStop(0), style: "flash" })!.colors, ["white"]);
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const r = generateSong({ ws, profiles, rig, song: { id: "x", title: "Flash", bpm: 120, sections: [intro([{ ...newStop(6, 0.5), style: "flash" }])] } });
+  const ch = childElements(parseWorkspace(serializeWorkspace(ws)).engine, "Function").find((f) => Number(getAttr(f, "ID")) === r.sectionIds[0])!;
+  // Look 3 s, flash a quarter second, then the look until the next cue.
+  assert.deepEqual(childElements(ch, "Step").map((x) => Number(getAttr(x, "Hold"))), [3000, 250, INFINITE]);
+});
