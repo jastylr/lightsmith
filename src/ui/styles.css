@@ -4935,13 +4935,17 @@ tr.over td {
 .block-chaser.over i {
   background: var(--bad);
 }
-.preview-views button.loop {
+.preview-views button.loop,
+.preview-views button.replay {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
   margin-left: 2px;
   border-left: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 0 6px 6px 0;
+}
+.preview-views button.replay:hover {
+  color: var(--text);
 }
 
 /* ------------------------------------------------------------- recording */

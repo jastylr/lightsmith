@@ -1834,29 +1834,45 @@ function ColorLayoutEditor({
 
 /** The stage preview for a section, or the "All lights off" panel for a blackout. */
 function SectionPreview(props: { s: Section; rig: Store["project"]["rig"]; sequences?: Sequence[]; replay?: Replay; compact?: boolean; view?: PreviewView; names?: Map<number, string>; loop?: boolean; follow?: boolean }) {
-  const { s, follow } = props;
-  // While the song plays (`follow`), a section that fades in fades over the one before,
-  // as it will in QLC+. Two slots take turns: the outgoing picture stays where it is
-  // (so it carries on moving rather than starting over) and the new one comes up over it.
+  const { s, follow, replay } = props;
+  const song = useContext(SongSectionsContext);
+  // A section that fades in comes up over what was showing, as it will in QLC+. Two slots
+  // take turns: the outgoing picture stays where it is (so it carries on moving rather
+  // than starting over) and the new one comes up over it. From the song's first section,
+  // or after a blackout, the lights rise from dark.
   const [fade, setFade] = useState<{ front: "a" | "b"; back: Section | null; ms: number }>({ front: "a", back: null, ms: 0 });
-  const last = useRef<{ s: Section; follow: boolean }>({ s, follow: !!follow });
+  const last = useRef<{ s: Section; follow: boolean; n: number }>({ s, follow: !!follow, n: replay?.n ?? 0 });
+  const dark = (x: Section): Section => ({ ...newSection("blackout", x.bpm), bars: x.bars, beatsPerBar: x.beatsPerBar });
+  // What plays just before a section starts: the section before it, or dark.
+  const before = (x: Section): Section => {
+    const i = song.findIndex((y) => y.id === x.id);
+    const prev = i > 0 ? song[i - 1] : undefined;
+    return prev && !isBlackout(prev) ? prev : dark(x);
+  };
   useLayoutEffect(() => {
     const was = last.current;
-    last.current = { s, follow: !!follow };
-    if (!follow) {
+    const n = replay?.n ?? 0;
+    last.current = { s, follow: !!follow, n };
+    const ms = isBlackout(s) ? 0 : fadeInMs(s);
+    let from: Section | null = null;
+    if (follow && was.follow && was.s.id !== s.id) {
+      // Playing on into the next section.
+      from = isBlackout(was.s) ? dark(s) : was.s;
+    } else if (n !== was.n && (!replay?.section || replay.section === s.id) && (replay?.at ?? 0) < 0.05) {
+      // Played (or replayed) from the very start of this section.
+      from = before(s);
+    } else if (!follow) {
       setFade((f) => (f.back ? { ...f, back: null } : f));
       return;
     }
-    if (!was.follow || was.s.id === s.id) return;
-    const ms = isBlackout(s) || isBlackout(was.s) ? 0 : fadeInMs(s);
-    if (!ms) {
+    if (!from || !ms) {
       setFade((f) => (f.back ? { ...f, back: null } : f));
       return;
     }
-    setFade((f) => ({ front: f.front === "a" ? "b" : "a", back: was.s, ms }));
+    setFade((f) => ({ front: f.front === "a" ? "b" : "a", back: from, ms }));
     const t = window.setTimeout(() => setFade((f) => ({ ...f, back: null })), ms);
     return () => window.clearTimeout(t);
-  }, [s, follow]);
+  }, [s, follow, replay?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const slot = (k: "a" | "b") =>
     k === fade.front ? (
       <div key={k} className={fade.back ? "preview-over fading" : "preview-over"} style={fade.back ? { animationDuration: `${fade.ms}ms` } : undefined}>
@@ -1864,7 +1880,8 @@ function SectionPreview(props: { s: Section; rig: Store["project"]["rig"]; seque
       </div>
     ) : fade.back ? (
       <div key={k} className="preview-under" aria-hidden="true">
-        <SectionPicture {...props} s={fade.back} />
+        {/* Dark is drawn as the stage with every light off, not the blackout panel. */}
+        {isBlackout(fade.back) ? <StagePreview section={fade.back} rig={props.rig} compact={props.compact} view={props.view} names={props.names} loop={false} /> : <SectionPicture {...props} s={fade.back} />}
       </div>
     ) : null;
   return (
@@ -2095,7 +2112,7 @@ function LookEditor({
     s.beam?.prism ? "prism" : "",
   ].filter(Boolean);
   const typeDefault = sectionTypeById(s.type).transition;
-  const transitionLabel = blackout ? (s.transition === "snap" ? "Cut to black" : "Fade to black") : s.transition === "snap" ? "Changes instantly" : `Fades in over ${fadeChoices(s).find((c) => c.beats === fadeBeatsOf(s))?.label.toLowerCase() ?? `${fadeBeatsOf(s)} beats`}`;
+  const transitionLabel = blackout ? (s.transition === "snap" ? "Cut to black" : "Fade to black") : s.transition === "snap" ? "Changes instantly" : `Fades in over ${fadeLabel(s)}`;
   // ---- Simple / Full: what shows. Hidden settings keep working;
   // a card says when it has some in use, and "More options" shows them here.
   const { level } = useLevel();
@@ -2336,6 +2353,11 @@ function LookEditor({
                   <button type="button" role="switch" aria-checked={loop} className={loop ? "on loop" : "loop"} onClick={() => setLoop(!loop)} title={loop ? "Starts the section over when it ends. Click to play it once." : "Plays the section once. Click to start it over each time it ends."}>
                     <Icon name="repeat" size={13} /> Loop
                   </button>
+                  {!previewPlaying && (
+                    <button type="button" className="replay" onClick={() => onReplay(false)} aria-label="Play this section from its start" title={s.transition !== "snap" && !blackout ? "Play this section from its start, fading in from the section before it (or from dark)" : "Play this section from its start"}>
+                      <Icon name="reset" size={13} />
+                    </button>
+                  )}
                 </div>
                 <div className="stage-transport" ref={stageTransportRef} />
                 <div className="preview-tools">
@@ -2789,16 +2811,7 @@ function LookEditor({
                     { value: "fade", title: "Fade in", text: "Every light glides from the previous look to this one; what stays the same doesn't move. Slow fades suit a spotlight coming up, or a rise into the section." },
                   ]}
                 />
-                {s.transition !== "snap" && (
-                  <Field label="Fade length" hint={fadeHint(s)}>
-                    <Segmented
-                      label="Fade length"
-                      value={String(fadeBeatsOf(s))}
-                      onChange={(v) => onChange({ transition: "fade", fadeBeats: +v })}
-                      options={fadeChoices(s).map((c) => ({ value: String(c.beats), label: c.label }))}
-                    />
-                  </Field>
-                )}
+                {s.transition !== "snap" && <FadeLength s={s} onChange={(fadeBeats) => onChange({ transition: "fade", fadeBeats })} />}
               </>
             )}
             {!blackout && <StopsEditor s={s} onChange={onChange} />}
@@ -3218,10 +3231,45 @@ function fadeChoices(s: Section): { beats: number; label: string }[] {
     { beats: 4 * bar, label: "4 bars" },
     { beats: 8 * bar, label: "8 bars" },
   ].filter((c, i, all) => all.findIndex((d) => d.beats === c.beats) === i);
-  // A length saved earlier that isn't one of these still shows.
-  const own = fadeBeatsOf(s);
-  if (!out.some((c) => c.beats === own)) out.push({ beats: own, label: `${own} beats` });
   return out.sort((a, b) => a.beats - b.beats);
+}
+
+/** A fade length in words: a preset's name, or the exact time. */
+function fadeLabel(s: Section): string {
+  const preset = fadeChoices(s).find((c) => Math.abs(c.beats - fadeBeatsOf(s)) < 1e-6);
+  return preset ? preset.label.toLowerCase() : `${Math.round((fadeBeatsOf(s) * 60) / s.bpm * 10) / 10} s`;
+}
+
+/**
+ * How long a fade-in takes: quick picks in beats and bars, or an exact length in
+ * beats, bars or seconds (to match a sample, say). Kept in beats, like the rest of a
+ * section, so it follows the tempo; seconds are worked out at the section's tempo.
+ */
+function FadeLength({ s, onChange }: { s: Section; onChange: (beats: number) => void }) {
+  const [unit, setUnit] = useState<"beats" | "bars" | "seconds">("seconds");
+  const beats = fadeBeatsOf(s);
+  const per = unit === "seconds" ? s.bpm / 60 : unit === "bars" ? s.beatsPerBar : 1;
+  const preset = fadeChoices(s).find((c) => Math.abs(c.beats - beats) < 1e-6);
+  return (
+    <>
+      <Field label="Fade length" hint={fadeHint(s)}>
+        <Segmented label="Fade length" value={preset ? String(preset.beats) : ""} onChange={(v) => onChange(+v)} options={fadeChoices(s).map((c) => ({ value: String(c.beats), label: c.label }))} />
+      </Field>
+      <Field label="Or exactly" hint={unit === "seconds" ? `${Math.round(beats * 100) / 100} beats at ${Math.round(s.bpm * 10) / 10} BPM` : undefined}>
+        <span className="stop-len">
+          <NumberInput
+            label={`Fade length in ${unit}`}
+            value={Math.round((beats / per) * 100) / 100}
+            min={unit === "seconds" ? 0.05 : unit === "bars" ? 0.05 : 0.1}
+            max={unit === "seconds" ? 120 : unit === "bars" ? 64 : 256}
+            step={unit === "seconds" ? 0.1 : unit === "bars" ? 0.5 : 1}
+            onChange={(v) => v > 0 && onChange(v * per)}
+          />
+          <Segmented label="Fade length in" value={unit} onChange={setUnit} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
+        </span>
+      </Field>
+    </>
+  );
 }
 
 function fadeHint(s: Section): string {
