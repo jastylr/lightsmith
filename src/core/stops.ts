@@ -38,7 +38,14 @@ export interface SectionStop {
   level?: number;
   /** For "chaser": which of the project's chasers runs for the event's length. */
   chaser?: string;
+  /** Beats the lights take to reach the event's look as it starts (0 or unset: straight away). */
+  fadeIn?: number;
+  /** Beats they take to go back to what follows as it ends (0 or unset: straight away). */
+  fadeOut?: number;
 }
+
+/** Whether an event can fade in and out (a hit is a snap; a chaser has fades of its own). */
+export const canFade = (st: Pick<SectionStop, "style">) => st.style !== "hit" && st.style !== "chaser";
 
 /** Whether an event takes over the whole look (every light) rather than chosen lights or a layer on top. */
 export function isWhole(st: Pick<SectionStop, "lights" | "style">): boolean {
@@ -132,6 +139,8 @@ export interface SectionPhase {
   endMs: number;
   active: { ev: SectionStop; afterHit: boolean }[];
   stop?: SectionStop;
+  /** How long this stretch takes to fade in from the one before: an event fading in as it starts, or out as it ends. */
+  fadeInMs?: number;
 }
 
 /**
@@ -172,6 +181,21 @@ export function sectionPhases(s: Section): SectionPhase[] {
     // Run on when nothing changes (a hit's dark carries straight on, say).
     if (prev && prev.active.map((x) => `${x.ev.id}${x.afterHit ? "!" : ""}`).join(",") === key) prev.endMs = b;
     else out.push({ startMs: a, endMs: b, active, stop: [...active].reverse().find((x) => isWhole(x.ev))?.ev });
+  }
+  // Fades: into a stretch where an event starts (its fade in) or ends (its fade out), at
+  // most as long as the event and the stretch (a fade is cut short where something else changes).
+  for (const [i, ph] of out.entries()) {
+    if (i === 0 && ph.startMs === 0) continue;
+    const fades = evs.flatMap((x) => {
+      if (!canFade(x.ev)) return [];
+      const len = x.b - x.a;
+      const f: number[] = [];
+      if (Math.abs(x.a - ph.startMs) < 0.5 && x.ev.fadeIn) f.push(Math.min(len, x.ev.fadeIn * beatMs));
+      if (Math.abs(Math.min(total, x.b) - ph.startMs) < 0.5 && x.ev.fadeOut) f.push(x.ev.fadeOut * beatMs);
+      return f;
+    });
+    const ms = Math.min(Math.max(0, ...fades), ph.endMs - ph.startMs);
+    if (ms >= 1) ph.fadeInMs = Math.round(ms);
   }
   if (!out.length) out.push({ startMs: 0, endMs: total, active: [] });
   return out;

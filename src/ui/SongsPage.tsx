@@ -6,6 +6,7 @@ import {
   mainColor,
   musicalPosition,
   newStop,
+  canFade,
   isWhole,
   STOP_STYLES,
   stopLabel,
@@ -3413,6 +3414,15 @@ type StopUnit = "beats" | "bars" | "seconds";
 /** "A", "A and B", "A, B and C". */
 const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
+/** Soft edges on an event's block where it fades in or out (in proportion to its length). */
+function fadeMask(st: SectionStop, len: number): CSSProperties {
+  if (!canFade(st) || (!st.fadeIn && !st.fadeOut) || len <= 0) return {};
+  const a = Math.min(100, ((st.fadeIn ?? 0) / len) * 100);
+  const b = Math.max(a, 100 - Math.min(100, ((st.fadeOut ?? 0) / len) * 100));
+  const g = `linear-gradient(90deg, rgba(0,0,0,0.25) 0%, #000 ${a}%, #000 ${b}%, rgba(0,0,0,0.25) 100%)`;
+  return { maskImage: g, WebkitMaskImage: g };
+}
+
 /**
  * The Events tab: things that happen at a moment in the section (a blackout, a flash,
  * a spotlight), each played in time by the section's own cue. A strip shows where each
@@ -3527,7 +3537,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                   <span className="event-lane-track">
                     <span
                       className={`event-block ev-${st.style}${st.off ? " off" : ""}${isWhole(st) ? "" : " some"}`}
-                      style={{ left: pct(st.at), width: `max(4px, ${pct(len)})`, ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)) } : !st.off && st.style === "color" && st.color ? { background: cssColor(st.color) } : {}) }}
+                      style={{ left: pct(st.at), width: `max(4px, ${pct(len)})`, ...fadeMask(st, len), ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)) } : !st.off && st.style === "color" && st.color ? { background: cssColor(st.color) } : {}) }}
                       title={`Event ${n + 1}: ${whatOf(st)}`}
                     />
                   </span>
@@ -3725,6 +3735,14 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                             ]}
                             onChange={(v: string) => edit(st.id, { look: v.startsWith("s:") ? { section: v.slice(2) } : { library: v.slice(2) } })}
                           />
+                        </Field>
+                      )}
+                      {canFade(st) && (
+                        <Field label="Fades" hint={`In ${unit === "seconds" ? "seconds" : unit}: how long the lights take to reach the event's look, and to go back to what follows (0 changes at once). A fade can't be longer than the event.`}>
+                          <span className="event-fades">
+                            <NumberInput label="Fade in" value={Math.round(((st.fadeIn ?? 0) / (toBeats(1) || 1)) * 100) / 100} min={0} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} suffix="in" onChange={(v) => edit(st.id, { fadeIn: v > 0 ? toBeats(v) : undefined })} />
+                            <NumberInput label="Fade out" value={Math.round(((st.fadeOut ?? 0) / (toBeats(1) || 1)) * 100) / 100} min={0} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} suffix="out" onChange={(v) => edit(st.id, { fadeOut: v > 0 ? toBeats(v) : undefined })} />
+                          </span>
                         </Field>
                       )}
                     </div>

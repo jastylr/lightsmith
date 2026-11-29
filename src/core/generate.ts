@@ -827,14 +827,19 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     const clock = only ? !!s.effects.lightning || !!s.effects.blinder : hasClock(s);
     let plainAgain: number | undefined;
     const steps = phases.map((ph, k) => {
-      const hold = k === phases.length - 1 ? INFINITE : Math.max(1, Math.round(ph.endMs - ph.startMs));
+      // A stretch that fades in from the one before: QLC+ counts a step as its fade plus its
+      // hold, so the hold is what's left of the stretch.
+      const fadeIn = ph.fadeInMs ?? 0;
+      const hold = k === phases.length - 1 ? INFINITE : Math.max(1, Math.round(ph.endMs - ph.startMs - fadeIn));
       const reuse = k > 0 && !ph.active.length && !clock;
-      if (reuse && plainAgain !== undefined) return { id: plainAgain, hold };
+      if (reuse && plainAgain !== undefined) return { id: plainAgain, hold, fadeIn };
       const look = phaseLook(s, ph, k, song.sections, rig, !!only);
       const id = look ? lookOf(look, idx, nameOf(ph, k), k === 0 && !ph.active.length && !only ? path : evPath, only ? { only } : undefined) : blank();
       if (reuse) plainAgain = id;
-      return { id, hold };
+      return { id, hold, fadeIn } as { id: number; hold: number; fadeIn: number; fadeOut?: number };
     });
+    // The look before a fade fades out as the next fades in, so they cross (a fade to dark too).
+    for (let k = 1; k < steps.length; k++) if (steps[k]!.fadeIn) steps[k - 1]!.fadeOut = steps[k]!.fadeIn;
     if (!only) {
       sectionIds.push(b.chaser(`${label} with events`, evPath, steps, "SingleShot"));
       return;

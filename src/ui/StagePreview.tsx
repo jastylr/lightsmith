@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { isBlackout, LIGHTNING_BURST, lightningMs, newSection, phaseLook, sectionPhases, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
 
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -104,8 +104,9 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
       const cycle = loop && totalMs > 0 ? Math.floor(elapsed / totalMs) : 0;
       const ms = loop && totalMs > 0 ? elapsed % totalMs : Math.min(elapsed, totalMs);
       setNow({ cycle, ms });
-      // The next edge: where something changes (a hit going dark is one too).
-      const edges = phases.flatMap((p) => [p.startMs, p.endMs]).filter((e) => e > ms + 1);
+      // The next edge: where something changes (a hit going dark, or a fade ending, too).
+      // (A timer can fire a hair early: a moment not yet reached is still next, never skipped.)
+      const edges = phases.flatMap((p) => [p.startMs, p.endMs, ...(p.fadeInMs ? [p.startMs + p.fadeInMs] : [])]).filter((e) => e > ms);
       const nextEdge = edges.length ? Math.min(...edges) : loop ? totalMs : undefined;
       if (nextEdge !== undefined) timer = window.setTimeout(tick, Math.max(16, nextEdge - ms));
     };
@@ -121,7 +122,24 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
   // Where no event takes over the whole look, the look carries on its own clock from the
   // section's start (a chaser picks up where it would be, a hit already past doesn't repeat).
   const from = ph.stop ? Math.max(0, into) : ph.startMs + Math.max(0, into);
-  return <SectionLook {...rest} key={`${now.cycle}-${k}-${shown === dark ? "dark" : "lit"}`} section={{ ...shown, stops: undefined }} startAt={from / 1000} loop={false} progressSpan={{ from: Math.max(ph.startMs, now.ms) / totalMs, to: ph.endMs / totalMs, ms: ph.endMs - Math.max(ph.startMs, now.ms) }} />;
+  const main = <SectionLook {...rest} key={`${now.cycle}-${k}-${shown === dark ? "dark" : "lit"}`} section={{ ...shown, stops: undefined }} startAt={from / 1000} loop={false} progressSpan={{ from: Math.max(ph.startMs, now.ms) / totalMs, to: ph.endMs / totalMs, ms: ph.endMs - Math.max(ph.startMs, now.ms) }} />;
+  // A stretch that fades in (an event fading in, or out back to the look): the stretch
+  // before it carries on underneath while this one comes up over it, as in the show.
+  const fadeMs = ph.fadeInMs ?? 0;
+  const prev = k > 0 && fadeMs > 0 && into < fadeMs ? phases[k - 1] : undefined;
+  const under = prev ? (phaseLook(section, prev, k - 1, song, rest.rig) ?? dark) : undefined;
+  return (
+    <div className="preview-crossfade">
+      {prev && under && (
+        <div key="under" className="preview-under" aria-hidden="true">
+          <SectionLook {...rest} key={`u-${now.cycle}-${k - 1}`} section={{ ...under, stops: undefined }} startAt={(prev.stop ? ph.startMs - prev.startMs : ph.startMs) / 1000} loop={false} />
+        </div>
+      )}
+      <div key="over" className={prev ? "preview-over fading" : "preview-over"} style={prev ? ({ "--fade-ms": `${fadeMs}ms`, "--fade-delay": `${-Math.max(0, into)}ms` } as CSSProperties) : undefined}>
+        {main}
+      </div>
+    </div>
+  );
 }
 
 function SectionLook({

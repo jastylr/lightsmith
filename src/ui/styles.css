@@ -5699,6 +5699,8 @@ body.is-scrubbing * {
 .preview-over.fading .look-body {
   animation-name: preview-fade-in;
   animation-duration: var(--fade-ms, 0ms);
+  /* Partway through a fade already (the preview following the playhead): start that far in. */
+  animation-delay: var(--fade-delay, 0ms);
   animation-timing-function: linear;
   animation-fill-mode: both;
 }
@@ -9190,7 +9192,7 @@ dialog.shortcuts {
   bottom: 25%;
 }
 .event-block.ev-level {
-  background: linear-gradient(90deg, #4a4550, #1a171e);
+  background: linear-gradient(90deg, #a69eb0, #4a4452);
 }
 .event-block.ev-chaser {
   top: 25%;
@@ -9223,4 +9225,11 @@ dialog.shortcuts {
 .event-swatch:focus-visible {
   outline: 2px solid var(--tungsten);
   outline-offset: 2px;
+}
+.event-fades {
+  display: flex;
+  gap: 0.5rem;
+}
+.event-fades input {
+  width: 4.2rem;
 }

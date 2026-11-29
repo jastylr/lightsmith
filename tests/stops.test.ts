@@ -248,3 +248,28 @@ test("a chaser event runs the chaser for the event's length, from its start", ()
   assert.deepEqual(phaseLook(s, ph[1]!, 1)!.sequences, [{ id: "q1", delay: 0 }]);
   assert.equal(touchedLights(s) instanceof Set && (touchedLights(s) as Set<number>).size, 0, "a chaser changes no light's look");
 });
+
+test("an event can fade in and out: the show's steps fade, keeping time", () => {
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const bar = rig.fixtures.find((f) => f.role === "backdrop")!.fixtureId;
+  // 120 BPM: a light dims to nothing over 2 beats from beat 4, holds, and comes back over 1 beat at beat 8.
+  const s: Section = { ...intro([{ ...newStop(4, 4), style: "level", level: 0, lights: [bar], fadeIn: 2, fadeOut: 1 }]) };
+  assert.deepEqual(sectionPhases(s).map((p) => [p.startMs, p.endMs, p.fadeInMs ?? 0]), [[0, 2000, 0], [2000, 4000, 1000], [4000, 8000, 500]]);
+  const r = generateSong({ ws, profiles, rig, song: { id: "x", title: "Fade", bpm: 120, sections: [s] } });
+  const re = parseWorkspace(serializeWorkspace(ws));
+  const fn = (id: number) => childElements(re.engine, "Function").find((f) => Number(getAttr(f, "ID")) === id)!;
+  const events = childElements(fn(r.sectionIds[0]!), "Step").map((x) => fn(Number(textOf(x)))).find((f) => getAttr(f, "Type") === "Chaser")!;
+  const steps = childElements(events, "Step").map((x) => [Number(getAttr(x, "FadeIn")), Number(getAttr(x, "Hold")), Number(getAttr(x, "FadeOut"))]);
+  // Each step's fade plus hold is its stretch (2 s, 2 s, then holding); the one before a fade fades out with it.
+  assert.deepEqual(steps, [[0, 2000, 1000], [1000, 1000, 500], [500, INFINITE, 0]]);
+  // A fade is never longer than its event; a hit never fades.
+  const t = intro([{ ...newStop(4, 1), style: "flash", fadeIn: 8 }, { ...newStop(10, 1), style: "hit", fadeIn: 2 }]);
+  assert.deepEqual(sectionPhases(t).map((p) => p.fadeInMs ?? 0), [0, 500, 0, 0, 0, 0]);
+});
