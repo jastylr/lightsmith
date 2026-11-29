@@ -3276,6 +3276,8 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
         const toBeats = (v: number) => (unit === "beats" ? v : unit === "bars" ? v * s.beatsPerBar : (v * 1000) / beatMs);
         const bar = Math.floor(st.at / s.beatsPerBar) + 1;
         const beat = Math.round(((st.at % s.beatsPerBar) + 1) * 100) / 100;
+        // As the transport counts it: bar, beat, sixteenth.
+        const sixteenth = Math.floor(((st.at % 1) + 1e-6) * 4) + 1;
         const shownBar = bar - 1 + firstBar;
         const at = (barN: number, beatN: number) => Math.max(0, Math.min(total - 0.25, (barN - firstBar) * s.beatsPerBar + (beatN - 1)));
         // The playhead, if it's inside this section, to the nearest half beat.
@@ -3284,16 +3286,16 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
         const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
         return (
           <div key={st.id} className="stop-row">
-            <Field label="Starts at" hint={count === "song" ? `Bar ${bar} of this section, ${formatDuration(Math.round(startMs + st.at * beatMs))} into the song` : `Bar ${Math.floor(barsBefore) + bar} of the song, ${formatDuration(Math.round(startMs + st.at * beatMs))} in`}>
+            <Field label="Starts at" hint={`${shownBar} ${Math.floor(beat)} ${sixteenth} on the transport · ` + (count === "song" ? `Bar ${bar} of this section, ${formatDuration(Math.round(startMs + st.at * beatMs))} into the song` : `Bar ${Math.floor(barsBefore) + bar} of the song, ${formatDuration(Math.round(startMs + st.at * beatMs))} in`)}>
               <span className="stop-at">
                 <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat) })} />
-                <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar + 0.5} step={0.5} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, v) })} />
+                <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar + 0.75} step={0.25} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, v) })} />
                 <button
                   type="button"
                   className="ghost small"
                   disabled={!canPlace}
-                  onClick={() => edit(st.id, { at: Math.min(total - 0.25, Math.round(here * 2) / 2) })}
-                  title={canPlace ? "Start the stop where the timeline's playhead is (to the nearest half beat)" : `Move the timeline's playhead into ${s.name} first (play the recording and pause on the hit)`}
+                  onClick={() => edit(st.id, { at: Math.min(total - 0.25, Math.floor(here * 4 + 1e-6) / 4) })}
+                  title={canPlace ? "Start the stop where the timeline's playhead is: the bar, beat and sixteenth the transport shows" : `Move the timeline's playhead into ${s.name} first (play the recording and pause on the hit)`}
                 >
                   <Icon name="focus" size={14} /> At the playhead
                 </button>
