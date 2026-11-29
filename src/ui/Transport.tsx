@@ -143,20 +143,21 @@ export function TransportBar({
             />
           ) : (
             <button type="button" className="lcd-digits" onClick={() => setGoTo("")} title="Go to a bar: click, type its number, press Return">
-              <span className="lcd-unit">
-                <b>{p.bar}</b>
-                <small>Bar</small>
-              </span>
+              <b>{p.bar}</b>
               <i>.</i>
-              <span className="lcd-unit">
-                <b>{p.beat}</b>
-                <small>Beat</small>
-              </span>
+              <b>{p.beat}</b>
               <i>.</i>
-              <span className="lcd-unit">
-                <b>{p.sixteenth}</b>
-                <small>16th</small>
-              </span>
+              <b>{p.sixteenth}</b>
+              {/* On the labels' row, each under its own number. */}
+              <small className="lcd-label" style={{ gridColumn: 1 }}>
+                Bar
+              </small>
+              <small className="lcd-label" style={{ gridColumn: 3 }}>
+                Beat
+              </small>
+              <small className="lcd-label" style={{ gridColumn: 5 }}>
+                16th
+              </small>
             </button>
           )}
           {goTo !== null && <span className="lcd-label">Go to bar, then Return</span>}

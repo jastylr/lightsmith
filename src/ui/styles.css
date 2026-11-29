@@ -4755,6 +4755,23 @@ tr.over td {
   pointer-events: auto;
   z-index: 1;
 }
+.block-stop {
+  cursor: grab;
+}
+/* A stop's right edge: drag it to set the stop's length. */
+.stop-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 8px;
+  /* Above the number, so even a thin stop's length can be dragged (from the number's right side). */
+  z-index: 4;
+  cursor: ew-resize;
+}
+.stop-edge:hover {
+  background: linear-gradient(90deg, transparent 3px, var(--tungsten) 3px 5px, transparent 5px);
+}
 /* Each stop's number, as in the section editor; click it to edit that stop. */
 .stop-badge {
   position: absolute;
@@ -4849,7 +4866,7 @@ tr.over td {
   gap: 0.4rem;
 }
 .stop-at .number {
-  width: 7.6rem;
+  width: 6.4rem;
 }
 .stop-row .field {
   margin: 0;
@@ -5435,10 +5452,14 @@ body.is-scrubbing * {
   color: var(--faint);
   white-space: nowrap;
 }
+/* The digits and their labels share the cell's two rows (values, labels) with the other cells. */
 .lcd-pos .lcd-digits {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.15rem;
+  grid-row: 1 / span 2;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-template-columns: auto auto auto auto auto;
+  align-items: baseline;
+  column-gap: 0.15rem;
   padding: 0;
   border: 0;
   background: none;
@@ -5446,31 +5467,29 @@ body.is-scrubbing * {
   cursor: text;
   text-align: left;
 }
-/* Each number with its own label under it: Bar, Beat, 16th. */
-.lcd-unit {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.lcd-unit b {
+.lcd-pos .lcd-digits b {
+  grid-row: 1;
   font-weight: inherit;
-}
-.lcd-unit:first-child b {
-  min-width: 2.2ch;
   text-align: center;
 }
-.lcd-unit small {
-  margin-top: 0.15rem;
+.lcd-pos .lcd-digits b:first-child {
+  min-width: 2.2ch;
+}
+.lcd-pos .lcd-digits i {
+  grid-row: 1;
+}
+.lcd-pos .lcd-digits .lcd-label {
+  grid-row: 2;
+  align-self: start;
+  justify-self: center;
   font-family: var(--font);
-  font-size: 0.68rem;
   font-weight: 400;
-  color: var(--faint);
 }
 .lcd-pos .lcd-digits i {
   font-style: normal;
   color: rgba(255, 196, 107, 0.4);
 }
-.lcd-pos .lcd-digits:hover .lcd-unit:first-child b {
+.lcd-pos .lcd-digits:hover b:first-child {
   text-decoration: underline;
   text-decoration-color: rgba(255, 196, 107, 0.4);
   text-underline-offset: 4px;

@@ -494,6 +494,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
             stageTransportSlot={stageTransportSlot}
             pinTransportSlot={pinTransportSlot}
             onEnergy={(id, energy) => setSection(id, { energy })}
+            onStops={(id, stops) => setSection(id, { stops })}
             tools={
               <button type="button" className={showList ? "ghost small list-toggle on" : "ghost small list-toggle"} aria-pressed={showList} onClick={() => setShowList(!showList)} title={showList ? "Hide the section list beside the editor" : "Show the sections as a list beside the editor"}>
                 <Icon name="list" size={15} /> Section list
@@ -766,6 +767,7 @@ function Timeline({
   onTempo,
   onSignature,
   onEnergy,
+  onStops,
   tools,
 }: {
   /** Extra controls in the timeline's tool row (such as showing the section list). */
@@ -797,6 +799,8 @@ function Timeline({
   onPlaying: (id: string | null) => void;
   onMove: (a: number, b: number) => void;
   onResize: (id: string, bars: number) => void;
+  /** A section's stops changed by dragging them on the timeline. */
+  onStops?: (id: string, stops: SectionStop[]) => void;
   /** Link a section to the next (it goes straight into it, so one cue plays both), or unlink it. */
   onLink: (id: string, on: boolean) => void;
   onDelete: (s: Section) => void;
@@ -1145,6 +1149,49 @@ function Timeline({
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
+  /**
+   * Drag a stop on the timeline: its body moves it, its right edge sets its length. Both
+   * snap to sixteenths (Option/Alt for free), and the whole drag is one undo step.
+   */
+  const startStopDrag = (e: ReactPointerEvent<HTMLElement>, id: string, stopId: string, edge: boolean) => {
+    if (e.button !== 0 || !onStops) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const block = (e.currentTarget as HTMLElement).closest(".block") as HTMLElement | null;
+    const s0 = latest.current.song.sections.find((x) => x.id === id);
+    const st0 = s0?.stops?.find((x) => x.id === stopId);
+    if (!block || !s0 || !st0) return;
+    gesture.begin();
+    const total = s0.bars * s0.beatsPerBar;
+    const beatPx = block.getBoundingClientRect().width / total;
+    const x0 = e.clientX;
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      const d = (ev.clientX - x0) / beatPx;
+      if (Math.abs(ev.clientX - x0) > 2) moved = true;
+      const snap = (v: number) => (ev.altKey ? v : Math.round(v * 4) / 4);
+      const s = latest.current.song.sections.find((x) => x.id === id);
+      if (!s?.stops) return;
+      const next = s.stops.map((x) => {
+        if (x.id !== stopId) return x;
+        if (edge) return { ...x, length: Math.max(0.25, Math.min(total - x.at, snap(st0.length + d))) };
+        return { ...x, at: Math.max(0, Math.min(total - x.length, snap(st0.at + d))) };
+      });
+      onStops(id, next);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      gesture.end();
+      // A click without a drag opens the stop in the editor.
+      if (!moved) {
+        onSelect(id);
+        sendCommand({ type: "show-stop", id: stopId });
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   const startResize = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -1338,17 +1385,20 @@ function Timeline({
                         // Numbered as in the section editor: in the order they were added.
                         const n = (s.stops ?? []).findIndex((x) => x.id === st.id) + 1;
                         return (
-                          <span key={st.id} className={`block-stop ${st.style}`} style={{ left: `${(st.at / total) * 100}%`, width: `${(st.length / total) * 100}%` }} title={`Stop ${n}: ${stopLabel(st, song.sections)} at bar ${Math.floor(st.at / s.beatsPerBar) + 1}, beat ${Math.round(((st.at % s.beatsPerBar) + 1) * 100) / 100}, for ${beatsText(st.length)}`}>
+                          <span
+                            key={st.id}
+                            className={`block-stop ${st.style}`}
+                            style={{ left: `${(st.at / total) * 100}%`, width: `${(st.length / total) * 100}%` }}
+                            title={`Stop ${n}: ${stopLabel(st, song.sections)} for ${beatsText(st.length)}. Drag to move it, drag its right edge to change its length.`}
+                            onPointerDown={(e) => startStopDrag(e, s.id, st.id, false)}
+                          >
+                            <span className="stop-edge" onPointerDown={(e) => startStopDrag(e, s.id, st.id, true)} aria-hidden="true" />
                             <button
                               type="button"
                               className="stop-badge"
                               aria-label={`Stop ${n} in ${s.name}: edit it`}
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelect(s.id);
-                                sendCommand({ type: "show-stop", id: st.id });
-                              }}
+                              title={`Stop ${n}: click to edit it, drag to move it`}
+                              onPointerDown={(e) => startStopDrag(e, s.id, st.id, false)}
                             >
                               {n}
                             </button>
@@ -3259,6 +3309,12 @@ function SectionMenu({ name, items }: { name: string; items: { label: string; hi
 }
 
 
+/** A time as the transport shows it: 0:49.6. */
+const clockTenths = (ms: number) => {
+  const t = Math.max(0, Math.floor(ms / 100 + 1e-6));
+  return `${Math.floor(t / 600)}:${String(Math.floor((t % 600) / 10)).padStart(2, "0")}.${t % 10}`;
+};
+
 const beatsText = (b: number) => (b === 1 ? "1 beat" : `${Math.round(b * 100) / 100} beats`);
 
 type StopUnit = "beats" | "bars" | "seconds";
@@ -3323,12 +3379,13 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
         const unit = units[st.id] ?? "beats";
         const lenIn = unit === "beats" ? st.length : unit === "bars" ? st.length / s.beatsPerBar : (st.length * beatMs) / 1000;
         const toBeats = (v: number) => (unit === "beats" ? v : unit === "bars" ? v * s.beatsPerBar : (v * 1000) / beatMs);
-        const bar = Math.floor(st.at / s.beatsPerBar) + 1;
-        const beat = Math.round(((st.at % s.beatsPerBar) + 1) * 100) / 100;
-        // As the transport counts it: bar, beat, sixteenth.
-        const sixteenth = Math.floor(((st.at % 1) + 1e-6) * 4) + 1;
+        // As the transport counts it: bar, beat, sixteenth (a stop placed at the playhead can sit between sixteenths).
+        const bar = Math.floor(st.at / s.beatsPerBar + 1e-9) + 1;
+        const beatIn = st.at - (bar - 1) * s.beatsPerBar;
+        const beat = Math.floor(beatIn + 1e-9) + 1;
+        const sixteenth = Math.min(4, Math.floor((beatIn - (beat - 1)) * 4 + 1e-6) + 1);
         const shownBar = bar - 1 + firstBar;
-        const at = (barN: number, beatN: number) => Math.max(0, Math.min(total - 0.25, (barN - firstBar) * s.beatsPerBar + (beatN - 1)));
+        const at = (barN: number, beatN: number, six: number) => Math.max(0, Math.min(total - 0.25, (barN - firstBar) * s.beatsPerBar + (beatN - 1) + (six - 1) / 4));
         // Read the playhead at the moment of the click (the editor doesn't redraw as the playhead moves),
         // to the sixteenth the transport shows.
         const placeAtPlayhead = () => {
@@ -3337,8 +3394,8 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
             toast(`The playhead is in ${song[pos.section]?.name ?? "another section"}. Move it into ${s.name} first.`);
             return;
           }
-          const beats = (pos.bar - sectionBar) * s.beatsPerBar + (pos.beat - 1) + (pos.sixteenth - 1) / 4;
-          edit(st.id, { at: Math.max(0, Math.min(total - 0.25, beats)) });
+          // Exactly where the playhead is, so its time matches the transport's to the tenth of a second.
+          edit(st.id, { at: Math.max(0, Math.min(total - 0.25, (playhead.current - startMs) / beatMs)) });
         };
         const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
         return (
@@ -3350,10 +3407,11 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
               <strong>Stop {n + 1}</strong>
               <span className="muted">{stopLabel(st, song)}</span>
             </div>
-            <Field label="Starts at" hint={`${sectionBar - 1 + bar} ${Math.floor(beat)} ${sixteenth} on the transport · ` + (count === "song" ? `Bar ${bar} of this section, ${formatDuration(Math.round(startMs + st.at * beatMs))} into the song` : `Bar ${sectionBar - 1 + bar} of the song, ${formatDuration(Math.round(startMs + st.at * beatMs))} in`)}>
+            <Field label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
               <span className="stop-at">
-                <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat) })} />
-                <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar + 0.75} step={0.25} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, v) })} />
+                <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat, sixteenth) })} />
+                <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, Math.round(v), sixteenth) })} />
+                <NumberInput label="Sixteenth" value={sixteenth} min={1} max={4} suffix="16th" onChange={(v) => edit(st.id, { at: at(shownBar, beat, Math.round(v)) })} />
                 <button type="button" className="ghost small" onClick={placeAtPlayhead} title="Start the stop where the timeline's playhead is: the bar, beat and sixteenth the transport shows">
                   <Icon name="focus" size={14} /> At the playhead
                 </button>
