@@ -5622,15 +5622,25 @@ body.is-scrubbing * {
 .preview-playing {
   position: absolute;
   bottom: 0.7rem;
-  left: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
   pointer-events: none;
   z-index: 2;
-  padding: 0.15rem 0.55rem;
+  max-width: calc(100% - 1.2rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.15rem 0.6rem;
   border-radius: 999px;
   background: rgba(18, 16, 20, 0.8);
-  border: 1px solid var(--tungsten);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--text);
+  font-size: 0.78rem;
+}
+/* While the song plays, the preview follows the playhead. */
+.preview-playing.on {
+  border-color: var(--tungsten);
   color: var(--tungsten-hi);
-  font-size: 0.75rem;
 }
 
 /* "Fine-tune the shape" in the Moving heads tab: folded away until wanted. */
@@ -6197,10 +6207,22 @@ input.extra-slider:focus-visible {
 .mini-where {
   grid-area: where;
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 0.6rem;
+  gap: 0.25rem 0.45rem;
   min-width: 0;
+}
+.mini-where .mini-label {
+  color: var(--soft);
+  font-size: 0.75rem;
+}
+.mini-where > span {
+  margin-left: auto;
+}
+.mini-where .mini-jump {
+  flex-basis: 100%;
+  justify-content: center;
+  margin-top: 0.2rem;
 }
 .mini-where strong {
   overflow: hidden;

@@ -200,7 +200,12 @@ export function TransportBar({
  * A small transport for under the pinned preview: back to the previous
  * section, play/pause, on to the next, where you are, and a bar to seek on.
  */
-export function MiniTransport({ sections, posMs, totalMs, playing, onPlay, onSeek }: { sections: Section[]; posMs: number; totalMs: number; playing: boolean; onPlay: () => void; onSeek: (ms: number) => void }) {
+/**
+ * The small transport under the pinned preview. It names where the playhead is (not
+ * what the preview shows: stopped, the preview shows the section you're editing), and
+ * when those differ, offers to move the playhead to the section you're editing.
+ */
+export function MiniTransport({ sections, posMs, totalMs, playing, onPlay, onSeek, editing }: { sections: Section[]; posMs: number; totalMs: number; playing: boolean; onPlay: () => void; onSeek: (ms: number) => void; editing?: { name: string; index: number; startMs: number } }) {
   const p = musicalPosition(sections, posMs, 120);
   const section = sections[p.section];
   const toMarker = (dir: -1 | 1) => {
@@ -232,10 +237,16 @@ export function MiniTransport({ sections, posMs, totalMs, playing, onPlay, onSee
         </button>
       </div>
       <div className="mini-where">
+        <small className="mini-label">Playhead in</small>
         <strong>{section?.name ?? ""}</strong>
         <span>
           {clock(posMs)} / {clock(totalMs)}
         </span>
+        {editing && !playing && editing.index !== p.section && (
+          <button type="button" className="ghost small mini-jump" onClick={() => onSeek(editing.startMs)} title={`Move the playhead to the start of ${editing.name}, the section you're editing`}>
+            Jump to {editing.name}
+          </button>
+        )}
       </div>
       <div
         className="mini-bar"

@@ -1493,7 +1493,24 @@ function Timeline({
       </div>
       <div className="timeline-foot">
         {transportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} />, transportSlot)}
-        {!stageFullScreen && pinTransportSlot && createPortal(<MiniTransport sections={song.sections} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} />, pinTransportSlot)}
+        {!stageFullScreen &&
+          pinTransportSlot &&
+          createPortal(
+            <MiniTransport
+              sections={song.sections}
+              posMs={pos}
+              totalMs={totalMs}
+              playing={playing}
+              onPlay={togglePlay}
+              onSeek={seek}
+              // The section you're editing, so the playhead can jump to it.
+              editing={(() => {
+                const i = song.sections.findIndex((x) => x.id === selected);
+                return i < 0 ? undefined : { name: song.sections[i]!.name, index: i, startMs: song.sections.slice(0, i).reduce((t, x) => t + sectionMs(x), 0) };
+              })()}
+            />,
+            pinTransportSlot,
+          )}
         {stageFullScreen && stageTransportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} />, stageTransportSlot)}
         {recording({ playheadMs: pos, waveSize, onWaveSize: setWaveSize })}
         {!audio && <p className="hint">Drag a block to reorder it, or its right edge to change its length. Select one and press Delete to remove it.</p>}
@@ -2341,7 +2358,12 @@ function LookEditor({
                     Previewing: {hoverLook.label}
                   </span>
                 )}
-                {previewSection && previewSection.id !== s.id && <span className="preview-playing">{previewPlaying ? "Playing" : "Showing"}: {previewSection.name}</span>}
+                {/* What the preview shows, always: the section you're editing, or what's playing. */}
+                {!hoverLook && (
+                  <span className={previewPlaying ? "preview-playing on" : "preview-playing"}>
+                    {previewPlaying ? `▶ Playing: ${previewSection?.name ?? s.name}` : previewSection && previewSection.id !== s.id ? `Showing: ${previewSection.name}` : `${s.name} · editing`}
+                  </span>
+                )}
                 <div className="preview-views" role="radiogroup" aria-label="View the stage from">
                   {(
                     [
