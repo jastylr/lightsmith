@@ -2,7 +2,7 @@
 // look) with no cue of its own, then the section's look straight back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childElements, fixtureKey, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { childElements, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
@@ -58,6 +58,9 @@ test("squeezing a chaser to fit keeps its rhythm and lands on the length asked",
 test("a flash is full white for the stop's length, then the look comes back (no dark)", () => {
   const s = { ...intro([]), colors: ["red"] };
   assert.deepEqual(stopLook(s, { ...newStop(0), style: "flash" })!.colors, ["white"]);
+  assert.deepEqual(stopLook(s, { ...newStop(0), style: "flash", flashColor: "look" })!.colors, ["red"]);
+  // No colors of its own: the mood's main color.
+  assert.equal(stopLook({ ...s, colors: [] }, { ...newStop(0), style: "flash", flashColor: "look" })!.colors[0], moodById(s.mood).colors[0]);
   const defs = new Map<string, FixtureDef>();
   for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
     const d = parseFixtureDef(x);

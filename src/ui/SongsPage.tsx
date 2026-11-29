@@ -3,6 +3,7 @@ import { forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, use
 import {
   COLORS,
   LIBRARY,
+  mainColor,
   musicalPosition,
   newStop,
   STOP_STYLES,
@@ -1388,7 +1389,7 @@ function Timeline({
                           <span
                             key={st.id}
                             className={`block-stop ${st.style}`}
-                            style={{ left: `${(st.at / total) * 100}%`, width: `${(st.length / total) * 100}%` }}
+                            style={{ left: `${(st.at / total) * 100}%`, width: `${(st.length / total) * 100}%`, ...(st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)), boxShadow: `0 0 8px ${cssColor(mainColor(s))}` } : {}) }}
                             title={`Stop ${n}: ${stopLabel(st, song.sections)} for ${beatsText(st.length)}. Drag to move it, drag its right edge to change its length.`}
                             onPointerDown={(e) => startStopDrag(e, s.id, st.id, false)}
                           >
@@ -3444,6 +3445,19 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
                   })
                 } />
             </Field>
+            {st.style === "flash" && (
+              <Field label="Flash color">
+                <Segmented
+                  label="Flash color"
+                  value={st.flashColor ?? "white"}
+                  onChange={(v: "white" | "look") => edit(st.id, { flashColor: v === "look" ? "look" : undefined })}
+                  options={[
+                    { value: "white", label: "White" },
+                    { value: "look", label: `${s.name}'s color` },
+                  ]}
+                />
+              </Field>
+            )}
             {st.style === "look" && (
               <Field label="Which look">
                 <Dropdown

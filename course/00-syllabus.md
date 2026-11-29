@@ -857,3 +857,4 @@ Each has a definition of done and a risk list. Plus: bringing existing browser-s
 ---
 
 *Next: Chapter 1, once this outline is approved.*
+- **Flash in the part's color.** A Flash stop can flash white or in the part's main color (`flashColor: "look"`, `mainColor`: the section's first own color, else its mood's first). The flash is the same white solid look with its colors swapped, so the generator and the preview need no new code; the timeline draws the stop in that color. Test: the look-colored flash takes the section's color, or the mood's when the section has none.

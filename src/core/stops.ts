@@ -6,6 +6,7 @@
  */
 import { applyLibraryLook, LIBRARY } from "./library";
 import { LOOK_KEYS, newId, newSection, sectionMs, type Section } from "./model";
+import { moodById } from "./presets";
 
 export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "look";
 
@@ -18,6 +19,8 @@ export interface SectionStop {
   style: StopStyle;
   /** For "look": another section's look (its id in the same song), or a look from the library (its id). */
   look?: { section: string } | { library: string };
+  /** For "flash": white (the default), or the section's main color. */
+  flashColor?: "white" | "look";
 }
 
 export const STOP_STYLES: { id: StopStyle; label: string; description: string }[] = [
@@ -84,11 +87,12 @@ export function stopLook(s: Section, st: SectionStop, song: Section[] = []): Sec
       return undefined;
     case "freeze":
       return still(s);
-    case "hit":
     case "flash":
-      // Full white on every light. For a hit, the dark after it is the generator's (and the preview's) job;
-      // a flash lasts the whole stop, and the look comes back after it.
-      return { ...newSection("custom", s.bpm), bars: s.bars, beatsPerBar: s.beatsPerBar, mood: "aggressive", colors: ["white"], energy: 5, pattern: "solid", movement: "static", colorChange: "hold", transition: "snap" };
+      if (st.flashColor === "look") return { ...flashOf(s), colors: [mainColor(s)] };
+      return flashOf(s);
+    case "hit":
+      // A white hit; the dark after it is the generator's (and the preview's) job.
+      return flashOf(s);
     case "look": {
       const ref = st.look;
       if (ref && "section" in ref) {
@@ -105,6 +109,16 @@ export function stopLook(s: Section, st: SectionStop, song: Section[] = []): Sec
       return undefined;
     }
   }
+}
+
+/** Every light full on in one color (white unless given): a hit or a flash. */
+function flashOf(s: Section): Section {
+  return { ...newSection("custom", s.bpm), bars: s.bars, beatsPerBar: s.beatsPerBar, mood: "aggressive", colors: ["white"], energy: 5, pattern: "solid", movement: "static", colorChange: "hold", transition: "snap" };
+}
+
+/** A section's main color: its first own color, else its mood's. */
+export function mainColor(s: Pick<Section, "colors" | "mood">): string {
+  return s.colors[0] ?? moodById(s.mood).colors[0] ?? "white";
 }
 
 /** How long the white flash of a "hit" lasts before it goes dark. */
