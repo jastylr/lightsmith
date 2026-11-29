@@ -2101,12 +2101,14 @@ function LookEditor({
   const { level } = useLevel();
   const [peek, setPeek] = useState<Set<string>>(new Set());
   const sees = (id: string, min: Level) => atLeast(level, min) || peek.has(id);
-  const more = (id: string, items: [Level, boolean][]) => {
-    const hidden = items.filter(([min]) => !sees(id, min));
-    if (!hidden.length) return null;
-    const used = hidden.filter(([, set]) => set).length;
-    return <MoreOptions used={used} onShow={() => setPeek(new Set(peek).add(id))} />;
+  // One button per card, even when it reveals several groups of settings: [id, items] pairs.
+  const moreOf = (groups: [string, [Level, boolean][]][]) => {
+    const live = groups.map(([id, items]) => [id, items.filter(([min]) => !sees(id, min))] as const).filter(([, hidden]) => hidden.length);
+    if (!live.length) return null;
+    const used = live.reduce((n, [, hidden]) => n + hidden.filter(([, set]) => set).length, 0);
+    return <MoreOptions used={used} onShow={() => setPeek(new Set([...peek, ...live.map(([id]) => id)]))} />;
   };
+  const more = (id: string, items: [Level, boolean][]) => moreOf([[id, items]]);
   const cards: Record<string, { summary: string; changed: boolean }> = {
     mood: { summary: `${mood.label}, ${lower(energyOf(s.energy).label)} energy${Object.keys(s.brightness ?? {}).length ? ", own brightness" : ""}`, changed: Object.keys(s.brightness ?? {}).length > 0 },
     colors: {
@@ -2691,8 +2693,10 @@ function LookEditor({
                 )}
               </div>
             )}
-            {effectsOn.length > 0 && more("effects", [["full", Object.keys(s.effectTargets ?? {}).length > 0 || !!s.effects.lightningDelaySec || !!s.effects.strobeColor || !!s.effects.strobeOnly || !!s.effects.strobeRate]])}
-            {!showChasers && more("sequences", [["full", usedSequences.length > 0]])}
+            {moreOf([
+              ...(effectsOn.length > 0 ? [["effects", [["full", Object.keys(s.effectTargets ?? {}).length > 0 || !!s.effects.lightningDelaySec || !!s.effects.strobeColor || !!s.effects.strobeOnly || !!s.effects.strobeRate]]] as [string, [Level, boolean][]]] : []),
+              ...(!showChasers ? [["sequences", [["full", usedSequences.length > 0]]] as [string, [Level, boolean][]]] : []),
+            ])}
           </Group>
           {showChasers && (
             <Group card={card("chasers")} icon="list" title="Chasers" description="Step-by-step chasers you build or import from your show file. They run on top of this section's look, and become QLC+ chasers when you export.">
