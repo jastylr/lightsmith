@@ -3,6 +3,7 @@ import { createContext, forwardRef, useContext, useEffect, useId, useLayoutEffec
 import {
   COLORS,
   LIBRARY,
+  musicalPosition,
   newStop,
   STOP_STYLES,
   stopLabel,
@@ -3259,9 +3260,11 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
     }
   };
   const idx = song.findIndex((x) => x.id === s.id);
-  const barsBefore = song.slice(0, Math.max(0, idx)).reduce((t, x) => t + x.bars, 0);
+  // The song bar this section starts on, counted exactly as the transport counts it (a section
+  // that ends partway through a bar makes the next one start a new bar).
+  const sectionBar = musicalPosition(song, song.slice(0, Math.max(0, idx)).reduce((t, x) => t + sectionMs(x), 0) + 1).bar;
   const startMs = song.slice(0, Math.max(0, idx)).reduce((t, x) => t + sectionMs(x), 0);
-  const firstBar = count === "song" ? Math.floor(barsBefore) + 1 : 1;
+  const firstBar = count === "song" ? sectionBar : 1;
   const [units, setUnits] = useState<Record<string, StopUnit>>({});
   const total = s.bars * s.beatsPerBar;
   const save = (next: SectionStop[]) => onChange({ stops: next.length ? next : undefined });
@@ -3300,7 +3303,7 @@ function StopsEditor({ s, onChange }: { s: Section; onChange: (p: Partial<Sectio
         const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
         return (
           <div key={st.id} className="stop-row">
-            <Field label="Starts at" hint={`${shownBar} ${Math.floor(beat)} ${sixteenth} on the transport · ` + (count === "song" ? `Bar ${bar} of this section, ${formatDuration(Math.round(startMs + st.at * beatMs))} into the song` : `Bar ${Math.floor(barsBefore) + bar} of the song, ${formatDuration(Math.round(startMs + st.at * beatMs))} in`)}>
+            <Field label="Starts at" hint={`${sectionBar - 1 + bar} ${Math.floor(beat)} ${sixteenth} on the transport · ` + (count === "song" ? `Bar ${bar} of this section, ${formatDuration(Math.round(startMs + st.at * beatMs))} into the song` : `Bar ${sectionBar - 1 + bar} of the song, ${formatDuration(Math.round(startMs + st.at * beatMs))} in`)}>
               <span className="stop-at">
                 <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat) })} />
                 <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar + 0.75} step={0.25} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, v) })} />
