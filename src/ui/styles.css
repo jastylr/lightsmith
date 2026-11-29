@@ -9142,3 +9142,62 @@ dialog.shortcuts {
   border-radius: 0 0 var(--r-md) var(--r-md);
   background: none;
 }
+
+/* Events on chosen lights, or a chaser: a band along the foot of the block, not the whole of it. */
+.block-stop.some,
+.block-stop.chaser {
+  top: auto;
+  height: 38%;
+}
+.block-stop.level {
+  background: rgba(0, 0, 0, 0.5);
+}
+.block-stop.chaser {
+  background: repeating-linear-gradient(90deg, rgba(160, 140, 255, 0.85) 0 4px, rgba(60, 50, 110, 0.85) 4px 8px);
+}
+.block-stop.some .stop-badge,
+.block-stop.chaser .stop-badge {
+  top: auto;
+  bottom: 2px;
+  transform: none;
+}
+/* In the Events strip: lights' events thinner, a chaser striped. */
+.event-block.some {
+  top: 25%;
+  bottom: 25%;
+}
+.event-block.ev-level {
+  background: linear-gradient(90deg, #4a4550, #1a171e);
+}
+.event-block.ev-chaser {
+  top: 25%;
+  bottom: 25%;
+  background: repeating-linear-gradient(90deg, #a08cff 0 4px, #3c326e 4px 8px);
+}
+.event-lights {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.event-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-width: 22rem;
+}
+.event-swatch {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  padding: 0;
+}
+.event-swatch.on {
+  box-shadow: 0 0 0 2px var(--panel, #19161c), 0 0 0 4px var(--tungsten);
+}
+.event-swatch:focus-visible {
+  outline: 2px solid var(--tungsten);
+  outline-offset: 2px;
+}

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
-import { HIT_MS, isBlackout, LIGHTNING_BURST, lightningMs, newSection, sectionPhases, stopLook, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
+import { isBlackout, LIGHTNING_BURST, lightningMs, newSection, phaseLook, sectionPhases, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
 
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -104,8 +104,8 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
       const cycle = loop && totalMs > 0 ? Math.floor(elapsed / totalMs) : 0;
       const ms = loop && totalMs > 0 ? elapsed % totalMs : Math.min(elapsed, totalMs);
       setNow({ cycle, ms });
-      // The next edge: a phase boundary, or a hit's flash going dark.
-      const edges = phases.flatMap((p) => [p.startMs, p.endMs, ...(p.stop?.style === "hit" ? [p.startMs + HIT_MS] : [])]).filter((e) => e > ms + 1);
+      // The next edge: where something changes (a hit going dark is one too).
+      const edges = phases.flatMap((p) => [p.startMs, p.endMs]).filter((e) => e > ms + 1);
       const nextEdge = edges.length ? Math.min(...edges) : loop ? totalMs : undefined;
       if (nextEdge !== undefined) timer = window.setTimeout(tick, Math.max(16, nextEdge - ms));
     };
@@ -116,16 +116,11 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
   const ph = phases[k] ?? phases.at(-1)!;
   const into = now.ms - ph.startMs;
   const dark = { ...newSection("blackout", section.bpm), bars: section.bars, beatsPerBar: section.beatsPerBar };
-  const shown = !ph.stop
-    ? k === 0
-      ? section
-      : { ...section, transition: "snap" as const }
-    : ph.stop.style === "hit" && into >= HIT_MS
-      ? dark
-      : (stopLook(section, ph.stop, song, rest.rig) ?? dark);
-  // Picking the look up after an event: on the section's own clock, so a chaser carries on
-  // where it would be, and lightning or a blinder hit already past doesn't strike again.
-  const from = !ph.stop && k > 0 ? ph.startMs + Math.max(0, into) : Math.max(0, into);
+  // The same look the show plays for this stretch (`phaseLook`).
+  const shown = phaseLook(section, ph, k, song, rest.rig) ?? dark;
+  // Where no event takes over the whole look, the look carries on its own clock from the
+  // section's start (a chaser picks up where it would be, a hit already past doesn't repeat).
+  const from = ph.stop ? Math.max(0, into) : ph.startMs + Math.max(0, into);
   return <SectionLook {...rest} key={`${now.cycle}-${k}-${shown === dark ? "dark" : "lit"}`} section={{ ...shown, stops: undefined }} startAt={from / 1000} loop={false} progressSpan={{ from: Math.max(ph.startMs, now.ms) / totalMs, to: ph.endMs / totalMs, ms: ph.endMs - Math.max(ph.startMs, now.ms) }} />;
 }
 

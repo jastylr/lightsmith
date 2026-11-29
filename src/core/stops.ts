@@ -1,15 +1,17 @@
 /**
- * Stops inside a section: a hard stop in the music where the lights do
- * something else for a moment (go dark, freeze, flash, or take another look),
- * then the section's own look comes straight back. No cue of their own: the
- * section's cue plays them, in time.
+ * Events inside a section (called stops in the data, where they began): something
+ * that happens at a moment, on every light or on chosen ones (a blackout, a flash,
+ * a spotlight, a color, a chaser), then the section's look carries on. No cue of
+ * their own: the section's cue plays them, in time. Where events overlap, the one
+ * that started later wins for the lights they share, and when it ends the earlier
+ * one carries on.
  */
 import { applyLibraryLook, LIBRARY } from "./library";
 import { lightLevels, LOOK_KEYS, newId, newSection, sectionMs, type Rig, type Section, type Side } from "./model";
-import { moodById } from "./presets";
+import { colorById, moodById } from "./presets";
 import { focusLights } from "./rig";
 
-export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "focus" | "look";
+export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "focus" | "look" | "color" | "level" | "chaser";
 
 export interface SectionStop {
   id: string;
@@ -28,18 +30,39 @@ export interface SectionStop {
   focusRest?: "dark" | "dim";
   /** Switched off: kept, but not played (in the show or the preview) until switched back on. */
   off?: boolean;
+  /** The lights it affects (fixture IDs); unset means every light. */
+  lights?: number[];
+  /** For "color": the color the lights take (a color ID or "#rrggbb"). */
+  color?: string;
+  /** For "color" and "level": how bright, 0–1. */
+  level?: number;
+  /** For "chaser": which of the project's chasers runs for the event's length. */
+  chaser?: string;
+}
+
+/** Whether an event takes over the whole look (every light) rather than chosen lights or a layer on top. */
+export function isWhole(st: Pick<SectionStop, "lights" | "style">): boolean {
+  return st.style !== "chaser" && !st.lights;
 }
 
 /** How far a dimmed focus stop dims the backdrop: as far as a Focus dims the rest (FOCUS_DIM). */
 export const STOP_FOCUS_DIM = 0.5;
 
-export const STOP_STYLES: { id: StopStyle; label: string; description: string }[] = [
-  { id: "blackout", label: "Blackout", description: "Every light off" },
-  { id: "freeze", label: "Freeze", description: "Everything holds still: no movement, no patterns, no color changes" },
-  { id: "hit", label: "Hit, then dark", description: "A white flash as the event starts, then black for the rest of it" },
-  { id: "flash", label: "Flash", description: "Every light flashes full white for the event's length, then the look comes straight back: for drum hits and accents" },
-  { id: "focus", label: "Focus", description: "A spotlight on one place on stage, everything else dark: for a solo or a spoken bit while the band stops" },
-  { id: "look", label: "Another look", description: "Another part's look, or one from the look library" },
+/**
+ * What an event can do. `on`: whether it works on every light ("all"), on chosen
+ * lights ("some"), either ("both"), or neither (a chaser, whose own steps say which
+ * lights it lights).
+ */
+export const STOP_STYLES: { id: StopStyle; label: string; description: string; on: "all" | "some" | "both" | "layer" }[] = [
+  { id: "blackout", label: "Off", description: "The lights go dark", on: "both" },
+  { id: "flash", label: "Flash", description: "The lights flash full white (or the part's color) for the event's length, then carry on: for drum hits and accents", on: "both" },
+  { id: "hit", label: "Hit, then dark", description: "A white flash as the event starts, then dark for the rest of it", on: "both" },
+  { id: "color", label: "A color", description: "The lights turn one color, at the brightness you choose", on: "both" },
+  { id: "level", label: "Brightness", description: "The lights keep their color at the brightness you choose: dim them, or bring them up", on: "both" },
+  { id: "chaser", label: "A chaser", description: "One of your chasers runs for the event's length, on top of everything else; lights not in its steps carry on", on: "layer" },
+  { id: "freeze", label: "Freeze", description: "Everything holds still: no movement, no patterns, no color changes", on: "all" },
+  { id: "focus", label: "Focus", description: "A spotlight on one place on stage, everything else dark: for a solo or a spoken bit while the band stops", on: "all" },
+  { id: "look", label: "Another look", description: "Another part's look, or one from the look library", on: "all" },
 ];
 
 /** A new stop: a beat of blackout, at the given beat. */
@@ -48,23 +71,22 @@ export function newStop(at: number, length = 1): SectionStop {
 }
 
 /**
- * A section's stops, in order, inside the section and not overlapping. Where two
- * overlap, each keeps the start you gave it and the earlier one ends where the
- * next begins (`cut` says by how many beats).
+ * A section's events that play, in order of their start, kept inside the section.
+ * Overlapping events both play: where they share lights, the later one wins (see
+ * `sectionPhases`). (`cut` is no longer set; it stays in the type for older callers.)
  */
 export function stopsOf(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): (SectionStop & { cut?: number })[] {
   const total = s.bars * s.beatsPerBar;
-  // A stop that's switched off plays no part, and doesn't cut short the one before it.
-  const sorted = [...(s.stops ?? [])].filter((st) => !st.off).map((st) => ({ ...st, at: Math.max(0, Math.min(total, st.at)) })).sort((a, b) => a.at - b.at);
-  const out: (SectionStop & { cut?: number })[] = [];
-  sorted.forEach((st, i) => {
-    const room = Math.min(total, sorted[i + 1]?.at ?? total) - st.at;
-    const length = Math.max(0, Math.min(room, st.length));
-    if (length <= 0) return;
-    const cut = st.length - length;
-    out.push({ ...st, length, ...(cut > 1e-6 ? { cut } : {}) });
-  });
-  return out;
+  // An event that's switched off plays no part.
+  return (s.stops ?? [])
+    .map((st, i) => ({ st, i }))
+    .filter(({ st }) => !st.off)
+    .map(({ st, i }) => ({ st: { ...st, at: Math.max(0, Math.min(total, st.at)) }, i }))
+    .map(({ st, i }) => ({ st: { ...st, length: Math.max(0, Math.min(st.length, total - st.at)) }, i }))
+    .filter(({ st }) => st.length > 0)
+    // By start; at the same moment, the one added later counts as later.
+    .sort((a, b) => a.st.at - b.st.at || a.i - b.i)
+    .map(({ st }) => st);
 }
 
 /**
@@ -99,14 +121,19 @@ export function hasClock(s: Section): boolean {
   return !!s.effects.lightning || !!s.effects.blinder || (s.sequences ?? []).some((u) => !u.off);
 }
 
-/** One stretch of a section: its own look, or a stop. Times in ms from the section's start. */
+/**
+ * One stretch of a section between two moments where something changes. `active`:
+ * the events playing through it, in order of their start (later ones win), each
+ * with `afterHit` once a "hit, then dark" has gone dark. `stop`: the latest event
+ * taking over the whole look, if any.
+ */
 export interface SectionPhase {
   startMs: number;
   endMs: number;
+  active: { ev: SectionStop; afterHit: boolean }[];
   stop?: SectionStop;
 }
 
-/** The section's timeline: look, stop, look… (just the look when it has no stops). */
 /**
  * Another section's stops, for "Copy look to": each a fresh copy at the same
  * place, leaving out any that would start past the end of a shorter section and
@@ -119,21 +146,102 @@ export function copiedStops(from: Pick<Section, "stops">, to: Pick<Section, "bar
     .map((st) => ({ ...structuredClone(st), id: newId(), length: Math.min(st.length, beats - st.at) }));
 }
 
+/**
+ * The section cut at every moment an event starts or ends (and where a hit goes dark),
+ * each stretch with the events playing through it. Just the look when nothing plays.
+ */
 export function sectionPhases(s: Section): SectionPhase[] {
   const beatMs = 60000 / s.bpm;
   const total = sectionMs(s);
-  const out: SectionPhase[] = [];
-  let t = 0;
-  for (const st of stopsOf(s)) {
-    const a = st.at * beatMs;
-    const b = a + st.length * beatMs;
-    if (a > t) out.push({ startMs: t, endMs: a });
-    out.push({ startMs: a, endMs: b, stop: st });
-    t = b;
+  const evs = stopsOf(s).map((ev) => ({ ev, a: ev.at * beatMs, b: (ev.at + ev.length) * beatMs }));
+  const edges = new Set<number>([0, total]);
+  for (const x of evs) {
+    edges.add(x.a);
+    edges.add(Math.min(total, x.b));
+    if (x.ev.style === "hit" && x.a + HIT_MS < x.b) edges.add(x.a + HIT_MS);
   }
-  if (t < total || !out.length) out.push({ startMs: t, endMs: Math.max(t, total) });
+  const at = [...edges].filter((t) => t >= 0 && t <= total).sort((p, q) => p - q);
+  const out: SectionPhase[] = [];
+  for (let i = 0; i + 1 < at.length; i++) {
+    const a = at[i]!;
+    const b = at[i + 1]!;
+    if (b - a < 0.5) continue;
+    const active = evs.filter((x) => x.a <= a + 0.25 && x.b >= b - 0.25).map((x) => ({ ev: x.ev, afterHit: x.ev.style === "hit" && a >= x.a + HIT_MS - 0.25 }));
+    const key = active.map((x) => `${x.ev.id}${x.afterHit ? "!" : ""}`).join(",");
+    const prev = out.at(-1);
+    // Run on when nothing changes (a hit's dark carries straight on, say).
+    if (prev && prev.active.map((x) => `${x.ev.id}${x.afterHit ? "!" : ""}`).join(",") === key) prev.endMs = b;
+    else out.push({ startMs: a, endMs: b, active, stop: [...active].reverse().find((x) => isWhole(x.ev))?.ev });
+  }
+  if (!out.length) out.push({ startMs: 0, endMs: total, active: [] });
   return out;
 }
+
+/** Whether a stretch is the section's own look, untouched by any event. */
+export const plainPhase = (ph: SectionPhase) => ph.active.length === 0;
+
+/**
+ * The lights the section's events change, or "all" when some event takes over the
+ * whole look. The show runs the other lights' look straight through the section
+ * (patterns and movement never restart for them) and cuts only these at each event.
+ */
+export function touchedLights(s: Section): Set<number> | "all" {
+  const evs = stopsOf(s);
+  if (evs.some(isWhole)) return "all";
+  return new Set(evs.flatMap((ev) => (ev.style === "chaser" ? [] : (ev.lights ?? []))));
+}
+
+/**
+ * The look for one stretch of a section, from its events: the latest whole-look event
+ * (or the section's own look, picked up on its clock), then every later event on
+ * chosen lights over it, and chasers on top. Undefined: every light dark.
+ * `layersElsewhere`: the section's own chasers run separately, straight through (the
+ * show does that when events touch only some lights), so they're left out here.
+ */
+export function phaseLook(s: Section, ph: SectionPhase, k: number, song: Section[] = [], rig?: Rig, layersElsewhere = false): Section | undefined {
+  const beatMs = 60000 / s.bpm;
+  const topAt = ph.active.map((x) => isWhole(x.ev)).lastIndexOf(true);
+  const top = topAt >= 0 ? ph.active[topAt]! : undefined;
+  const own = k === 0 ? s : resumeAt(s, ph.startMs);
+  let base: Section | undefined = !top ? (layersElsewhere ? { ...own, sequences: [] } : own) : top.afterHit || top.ev.style === "blackout" ? undefined : stopLook(s, top.ev, song, rig);
+  const over = ph.active.slice(topAt + 1);
+  if (!over.length) return base;
+  // Something lights up over a dark stage: the stage with every light off, then that.
+  if (!base) {
+    if (!rig) return undefined;
+    base = darkStage(s, rig);
+  }
+  const lights: NonNullable<Section["lights"]> = { ...(base.lights ?? {}) };
+  const sequences = [...(base.sequences ?? [])];
+  const known = rig ? new Set(rig.fixtures.map((f) => f.fixtureId)) : undefined;
+  for (const { ev, afterHit } of over) {
+    if (ev.style === "chaser") {
+      // From the event's start: a negative delay picks it up partway, after an earlier change.
+      if (ev.chaser) sequences.push({ id: ev.chaser, delay: (ev.at * beatMs - ph.startMs) / 1000 });
+      continue;
+    }
+    const setting = (prev: NonNullable<Section["lights"]>[string] | undefined) => {
+      if (afterHit || ev.style === "blackout") return { off: true };
+      if (ev.style === "flash" || ev.style === "hit") return { color: ev.flashColor === "look" ? mainColor(s) : "white", level: 1 };
+      if (ev.style === "color") return { color: ev.color ?? "white", level: ev.level ?? 1 };
+      if (ev.style === "level") return { ...(prev?.off ? {} : prev), off: undefined, level: ev.level ?? 0.5 };
+      return prev ?? {};
+    };
+    for (const id of ev.lights ?? []) {
+      if (known && !known.has(id)) continue;
+      lights[String(id)] = setting(lights[String(id)]);
+    }
+  }
+  return { ...base, lights, sequences, transition: k === 0 && !top ? base.transition : "snap" };
+}
+
+/** The stage with every light off and nothing running, to light chosen lights over. */
+export function darkStage(s: Section, rig: Rig): Section {
+  const lights: NonNullable<Section["lights"]> = {};
+  for (const f of rig.fixtures) lights[String(f.fixtureId)] = { off: true };
+  return { ...s, pattern: "solid", movement: "static", colorChange: "hold", colorFade: false, effects: {}, sequences: [], transition: "snap", focus: "all", lights, stops: undefined };
+}
+
 
 /**
  * The section's look during a stop, as a section of its own; undefined means all lights off.
@@ -168,6 +276,20 @@ export function stopLook(s: Section, st: SectionStop, song: Section[] = [], rig?
     case "hit":
       // A white hit; the dark after it is the generator's (and the preview's) job.
       return flashOf(s);
+    case "color": {
+      // Every light one color, held still.
+      const lights: NonNullable<Section["lights"]> = {};
+      if (rig) for (const f of rig.fixtures) lights[String(f.fixtureId)] = { color: st.color ?? "white", level: st.level ?? 1 };
+      return rig ? { ...still(s), focus: "all", lights } : { ...still(s), colors: [st.color ?? "white"], colorLayout: undefined };
+    }
+    case "level": {
+      // The look carries on, every kind of light at this brightness.
+      const L = Math.max(0, Math.min(1, st.level ?? 0.5));
+      return { ...s, brightness: { backdrop: L, side: L, mover: L, front: L }, transition: "snap", sequences: [], effects: {} };
+    }
+    case "chaser":
+      // A layer, not a look of its own (see `phaseLook`).
+      return { ...s, transition: "snap" };
     case "look": {
       const ref = st.look;
       if (ref && "section" in ref) {
@@ -201,6 +323,10 @@ export const HIT_MS = 180;
 
 /** What a stop's look is, in words. */
 export function stopLabel(st: SectionStop, song: Section[] = []): string {
+  // Every light off is a blackout.
+  if (st.style === "blackout" && isWhole(st)) return "Blackout";
+  if (st.style === "color") return st.color ? `${colorById(st.color).label}${st.level !== undefined && st.level < 1 ? ` at ${Math.round(st.level * 100)}%` : ""}` : "A color";
+  if (st.style === "level") return `Brightness ${Math.round((st.level ?? 0.5) * 100)}%`;
   if (st.style !== "look") return STOP_STYLES.find((x) => x.id === st.style)!.label;
   const ref = st.look;
   if (ref && "section" in ref) return `${song.find((x) => x.id === ref.section)?.name ?? "another part"}'s look`;

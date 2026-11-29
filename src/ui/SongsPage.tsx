@@ -6,6 +6,7 @@ import {
   mainColor,
   musicalPosition,
   newStop,
+  isWhole,
   STOP_STYLES,
   stopLabel,
   stopsOf,
@@ -104,7 +105,7 @@ import { ChoiceCards, Dropdown, DurationInput, EnergyMeter, Field, NumberInput, 
 import { Icon, type IconName } from "./icons";
 import { askConfirm } from "./ConfirmDialog";
 import { IndividualLights } from "./IndividualLights";
-import { LightPicker, type Light } from "./LightPicker";
+import { describeLights, LightPicker, type Light } from "./LightPicker";
 import { ExtraChannelsEditor } from "./ExtraChannels";
 import { CoachPanel, VariationsDialog } from "./Coach";
 import { SongBuilder, type BuilderResult } from "./SongBuilder";
@@ -1390,8 +1391,8 @@ function Timeline({
                         return (
                           <span
                             key={st.id}
-                            className={`block-stop ${st.style}${st.off ? " off" : ""}`}
-                            style={{ left: `${(st.at / total) * 100}%`, width: `${(Math.min(st.length, total - st.at) / total) * 100}%`, ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)), boxShadow: `0 0 8px ${cssColor(mainColor(s))}` } : {}) }}
+                            className={`block-stop ${st.style}${st.off ? " off" : ""}${isWhole(st) ? "" : " some"}`}
+                            style={{ left: `${(st.at / total) * 100}%`, width: `${(Math.min(st.length, total - st.at) / total) * 100}%`, ...(!st.off && st.style === "color" && st.color ? { background: cssColor(st.color) } : {}), ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)), boxShadow: `0 0 8px ${cssColor(mainColor(s))}` } : {}) }}
                             title={st.off ? `Event ${n} is switched off (${stopLabel(st, song.sections)}): it doesn't play. Switch it on in the section's Events tab.` : `Event ${n}: ${stopLabel(st, song.sections)} for ${beatsText(st.length)}. Drag to move it, drag its right edge to change its length.`}
                             onPointerDown={(e) => startStopDrag(e, s.id, st.id, false)}
                           >
@@ -2769,7 +2770,7 @@ function LookEditor({
 
           {!blackout && (
             <Group card={card("events")} icon="clock" title="Events" description="Things that happen at a moment in this section: a blackout, a flash, a spotlight on someone. Each plays exactly in time from the section's own cue, with no cue of its own.">
-              <EventsEditor s={s} onChange={onChange} ask={askEvent} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />
+              <EventsEditor s={s} onChange={onChange} ask={askEvent} lights={lights} sequences={sequences} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />
             </Group>
           )}
 
@@ -3397,7 +3398,7 @@ const listOf = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -
  * edit, so a section with many events stays readable. `spots`: the lights a focus lands
  * on at each place on stage, by name.
  */
-function EventsEditor({ s, onChange, spots, ask }: { s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]>; ask: { id: string; n: number } | null }) {
+function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]>; ask: { id: string; n: number } | null; lights: Light[]; sequences: Sequence[] }) {
   const song = useContext(SongSectionsContext);
   const playhead = useContext(PlayheadContext);
   // The events as you set them, in the order you added them (so each keeps its number while you
@@ -3448,6 +3449,11 @@ function EventsEditor({ s, onChange, spots, ask }: { s: Section; onChange: (p: P
   const edit = (id: string, patch: Partial<SectionStop>) => save(stops.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const beatMs = 60000 / s.bpm;
   const others = song.filter((x) => x.id !== s.id && !isBlackout(x));
+  // What an event does, and on which lights: "Flash on Backdrop · 2".
+  const whatOf = (st: SectionStop) => {
+    const what = st.style === "chaser" ? (sequences.find((q) => q.id === st.chaser)?.name ?? "A chaser") : stopLabel(st, song);
+    return st.lights ? `${what} on ${describeLights(new Set(st.lights), lights, false)}` : what;
+  };
   const add = () => {
     // The first free beat from the middle of the section on.
     let at = Math.floor(total / 2);
@@ -3498,9 +3504,9 @@ function EventsEditor({ s, onChange, spots, ask }: { s: Section; onChange: (p: P
                   <span className="event-lane-num">{n + 1}</span>
                   <span className="event-lane-track">
                     <span
-                      className={`event-block ev-${st.style}${st.off ? " off" : ""}`}
-                      style={{ left: pct(st.at), width: `max(4px, ${pct(len)})`, ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)) } : {}) }}
-                      title={`Event ${n + 1}: ${stopLabel(st, song)}`}
+                      className={`event-block ev-${st.style}${st.off ? " off" : ""}${isWhole(st) ? "" : " some"}`}
+                      style={{ left: pct(st.at), width: `max(4px, ${pct(len)})`, ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)) } : !st.off && st.style === "color" && st.color ? { background: cssColor(st.color) } : {}) }}
+                      title={`Event ${n + 1}: ${whatOf(st)}`}
                     />
                   </span>
                 </div>
@@ -3535,7 +3541,7 @@ function EventsEditor({ s, onChange, spots, ask }: { s: Section; onChange: (p: P
                         {n + 1}
                       </span>
                       <span className="event-what">
-                        <strong>{stopLabel(st, song)}</strong>
+                        <strong>{whatOf(st)}</strong>
                         <small>
                           {st.off ? "Off: kept, but not played · " : ""}Bar {shownBar}, beat {beat}
                           {sixteenth > 1 ? ` (16th ${sixteenth})` : ""} · {beatsText(played.get(st.id)?.length ?? st.length)}
@@ -3579,21 +3585,70 @@ function EventsEditor({ s, onChange, spots, ask }: { s: Section; onChange: (p: P
                           <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
                         </span>
                       </Field>
+                      {st.style !== "chaser" && (
+                        <Field label="Lights" hint={isWhole(st) ? undefined : (st.lights ?? []).length ? "Every other light carries on with the section's look, without a break" : "Pick the lights this event changes"}>
+                          <span className="event-lights">
+                            <Segmented
+                              label="Which lights"
+                              value={isWhole(st) ? "all" : "some"}
+                              onChange={(v: "all" | "some") => {
+                                if (v === "all") return edit(st.id, { lights: undefined });
+                                // Freeze, Focus and another look take the whole stage: start chosen lights with a flash.
+                                const fits = STOP_STYLES.find((x) => x.id === st.style)!.on !== "all";
+                                edit(st.id, { lights: lights.filter((l) => l.role === "backdrop").map((l) => l.id), ...(fits ? {} : { style: "flash", length: Math.min(st.length, 1) }) });
+                              }}
+                              options={[
+                                { value: "all", label: "Every light" },
+                                { value: "some", label: "Chosen lights" },
+                              ]}
+                            />
+                            {!isWhole(st) && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom lights={lights} needsRgb={false} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
+                          </span>
+                        </Field>
+                      )}
                       <Field label="What happens">
                         <Dropdown
                           label="What the lights do during the event"
                           value={st.style}
-                          options={STOP_STYLES.map((x) => ({ value: x.id, label: x.label, description: x.description }))}
+                          options={STOP_STYLES.filter((x) => (isWhole(st) || st.style === "chaser" ? true : x.on !== "all")).map((x) => ({ value: x.id, label: x.id === "blackout" && isWhole(st) ? "Blackout" : x.label, description: x.description }))}
                           onChange={(style: StopStyle) =>
                             edit(st.id, {
                               style,
                               ...(style === "look" && !st.look && others[0] ? { look: { section: others[0].id } } : {}),
                               // A flash is short: start it at a sixteenth (lengthen it if you like).
                               ...(style === "flash" && st.length > 1 ? { length: 0.25 } : {}),
+                              ...(style === "color" && !st.color ? { color: "white", level: 1 } : {}),
+                              ...(style === "level" && st.level === undefined ? { level: 0.3 } : {}),
+                              ...(style === "chaser" && !st.chaser && sequences[0] ? { chaser: sequences[0].id } : {}),
+                              // A chaser's own steps say which lights it lights.
+                              ...(style === "chaser" ? { lights: undefined } : {}),
                             })
                           }
                         />
                       </Field>
+                      {st.style === "color" && (
+                        <Field label="Color" hint={colorById(st.color ?? "white").label}>
+                          <span className="event-colors" role="radiogroup" aria-label="Color">
+                            {COLORS.map((c) => (
+                              <button key={c.id} type="button" role="radio" aria-checked={(st.color ?? "white") === c.id} aria-label={c.label} title={c.label} className={(st.color ?? "white") === c.id ? "event-swatch on" : "event-swatch"} style={{ background: cssColor(c.id) }} onClick={() => edit(st.id, { color: c.id })} />
+                            ))}
+                          </span>
+                        </Field>
+                      )}
+                      {(st.style === "color" || st.style === "level") && (
+                        <Field label="Brightness" hint={st.style === "level" ? "0% is off; the lights keep their colors" : undefined}>
+                          <NumberInput label="Brightness" value={Math.round((st.level ?? (st.style === "level" ? 0.5 : 1)) * 100)} min={0} max={100} step={5} suffix="%" onChange={(v) => edit(st.id, { level: Math.max(0, Math.min(100, v)) / 100 })} />
+                        </Field>
+                      )}
+                      {st.style === "chaser" && (
+                        <Field label="Which chaser" hint={sequences.length ? "It runs from the event's start for its length; lights not in its steps carry on underneath" : "You have no chasers yet: build one in a section's Accents tab (under Chasers), then pick it here"}>
+                          {sequences.length ? (
+                            <Dropdown label="Which chaser the event runs" value={st.chaser ?? ""} placeholder="Choose…" options={sequences.map((q) => ({ value: q.id, label: q.name }))} onChange={(v: string) => edit(st.id, { chaser: v })} />
+                          ) : (
+                            <span className="muted">No chasers yet</span>
+                          )}
+                        </Field>
+                      )}
                       {st.style === "flash" && (
                         <Field label="Flash color">
                           <Segmented

@@ -17,7 +17,7 @@ import { capabilityNamed, extraChannels, restingValue, openGobo, prismRange, str
 import { newSection, stepLightColor, qlcInputChannel, stepCuesFor, triggerFor, triggerLabel, type SafeLookStyle, type Section, type ShowControl, type Trigger } from "./model";
 import { aimOf, moverTiming, moverShapeAt, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
 import { toMs } from "./sequences";
-import { HIT_MS, hasClock, resumeAt, sectionPhases, stopLook } from "./stops";
+import { hasClock, phaseLook, sectionPhases, touchedLights, type SectionPhase } from "./stops";
 import { fadeInMs, LOOK_COLOR, strobeRateOf, isBlackout, patternSpeedOf, sectionMs } from "./model";
 import { colorById, moodById, MOVEMENTS, patternById, SPREADS, type EffectId, type RGB } from "./presets";
 import { cornerOf, effectTargets, fixturesWithRole, focusLights, patternTargets, stageOrder, strobeOnlyLights } from "./rig";
@@ -517,7 +517,13 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
 
   const sectionIds: number[] = [];
   // One look, as a Collection: a section's own, or the look during one of its stops.
-  const lookOf = (s: Section, idx: number, label: string, path: string): number => {
+  // `only` / `except`: build it for just these lights, or for every light but these (a
+  // section's events cut only the lights they touch; the rest run straight through).
+  // Each light keeps its place among its kind, so colors spread across them don't shift.
+  const lookOf = (s: Section, idx: number, label: string, path: string, opts?: { only?: Set<number>; except?: Set<number> }): number => {
+    const inSet = (id: number) => (!opts?.only || opts.only.has(id)) && !opts?.except?.has(id);
+    const any = (rs: RigFixture[]) => rs.some((r) => inSet(r.fixtureId));
+    const targetsIn = (x: Section, e: EffectId) => targetsFor(x, e).filter((r) => inSet(r.fixtureId));
     // A blackout is just an empty look: starting it stops the section before
     // (in the solo frame and the song cue list), so every light goes out.
     if (isBlackout(s)) return b.collection(label, path, [blank()]);
@@ -556,7 +562,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     };
     const patternLights = (() => {
       const ids = new Set(patternTargets(s, rig));
-      return usedLights.filter((r) => ids.has(r.fixtureId)).sort(stageOrder);
+      return usedLights.filter((r) => ids.has(r.fixtureId) && inSet(r.fixtureId)).sort(stageOrder);
     })();
     const patternGroup = pattern.algorithm ? groupFor(patternLights) : undefined;
 
@@ -588,11 +594,12 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
       const main = p0;
       const accent = pal[1] ?? p0;
 
-      if (backdrop.length && jobs.has("backdrop")) {
+      if (any(backdrop) && jobs.has("backdrop")) {
         const v: Vals = new Map();
         // With "mix", spread the palette across the bars, keeping the pattern's color for the pattern.
         const under = pal.length > 2 ? pal.filter((_, k) => k !== 1) : [p0];
         backdrop.forEach((r, i) => {
+          if (!inSet(r.fixtureId)) return;
           const p = prof(r);
           const o = own(r);
           const sc = fixtureLevel(v, r.fixtureId, p, o.off ? 0 : (o.level ?? levels.backdrop.level));
@@ -616,6 +623,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
       const floorLook = (rs: RigFixture[], job: ColorJob, hot: "SL" | "SR" | null): Vals => {
         const v: Vals = new Map();
         for (const [k, r] of rs.entries()) {
+          if (!inSet(r.fixtureId)) continue;
           const p = prof(r);
           const o = own(r);
           const focused = focusSet.has(r.fixtureId);
@@ -635,7 +643,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
         }
         return v;
       };
-      if (sides.length && jobs.has("side")) {
+      if (any(sides) && jobs.has("side")) {
         if (focusing || mood.side === "static") {
           out.push(b.scene(named("Side lights"), path, floorLook(sides, "side", null), fi, fo));
         } else {
@@ -646,14 +654,15 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
           out.push(b.chaser(named("Side lights swap"), path, [{ id: a, fadeIn: sf, hold: swap - sf }, { id: c, fadeIn: sf, hold: swap - sf }]));
         }
       }
-      if (fronts.length && jobs.has("front")) out.push(b.scene(named("Front light"), path, floorLook(fronts, "front", null), fi, fo));
-      if (movers.length && jobs.has("mover")) {
+      if (any(fronts) && jobs.has("front")) out.push(b.scene(named("Front light"), path, floorLook(fronts, "front", null), fi, fo));
+      if (any(movers) && jobs.has("mover")) {
         const v: Vals = new Map();
         // Where the heads point goes in its own scene with no fade, at full
         // pan/tilt speed: a scene's fade (or a slow motor) would make the heads
         // crawl into position instead of being there when the section starts.
         const aimVals: Vals = new Map();
         for (const [k, r] of movers.entries()) {
+          if (!inSet(r.fixtureId)) continue;
           const p = prof(r);
           const o = own(r);
           const focused = focusSet.has(r.fixtureId);
@@ -677,6 +686,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
       if (strobeInLook && lookColor.size) {
         const byColor = new Map<string, RigFixture[]>();
         for (const r of usedLights) {
+          if (!inSet(r.fixtureId)) continue;
           const c = lookColor.get(r.fixtureId);
           if (!c) continue;
           const key = c.join(",");
@@ -712,10 +722,11 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     }
 
     // ---- movement
-    if (movers.length && mv.algorithm) {
+    if (any(movers) && mv.algorithm) {
       const spread = SPREADS.find((x) => x.id === s.moverSpread) ?? SPREADS[0]!;
       const byHome = new Map<string, RigFixture[]>();
       for (const r of movers) {
+        if (!inSet(r.fixtureId)) continue;
         const h = aimOf(s, rig, r);
         // Heads with different ranges need different sizes for the same sweep.
         const k = `${h.pan},${h.tilt},${r.panRange ?? ""},${r.tiltRange ?? ""}`;
@@ -745,21 +756,21 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
 
     // ---- effects layered on top, each on its chosen lights
     // Matrix effects blend additively, so they sit on top of the pattern.
-    const matrixOn = (e: EffectId) => (s.effects[e] ? groupFor(targetsFor(s, e)) : undefined);
+    const matrixOn = (e: EffectId) => (s.effects[e] ? groupFor(targetsIn(s, e)) : undefined);
     const sparkleGroup = matrixOn("sparkle");
     if (sparkleGroup !== undefined) parts.push(b.matrix("Sparkle", path, { algorithm: "Random Single", colors: [WHITE], stepMs: beat / 8, group: sparkleGroup, blend: "Additive" }));
     const strobeGroup = strobeInLook ? undefined : matrixOn("strobe");
     if (strobeGroup !== undefined) parts.push(b.matrix("Strobe hits", path, { algorithm: "Strobe", colors: [s.effects.strobeColor ? colorById(s.effects.strobeColor).rgb : WHITE], stepMs: strobeStepMs, group: strobeGroup, props: { frequency: 2 }, blend: "Additive" }));
     if (s.effects.blinder) {
-      const t = targetsFor(s, "blinder");
+      const t = targetsIn(s, "blinder");
       if (t.length) parts.push(b.chaser("Blinder hit", path, [{ id: sharedScene("Blinder flash", t, WHITE), hold: beat, fadeOut: 1500 }, { id: blank(), hold: 1500 }], "SingleShot"));
     }
     if (s.effects.beatPulse) {
-      const t = targetsFor(s, "beatPulse");
+      const t = targetsIn(s, "beatPulse");
       if (t.length) parts.push(b.chaser("Beat pulse", path, [{ id: sharedScene("Beat pulse", t, WARM_WHITE), hold: beat * 0.2, fadeOut: beat * 0.5 }, { id: blank(), hold: beat * 0.8 }]));
     }
     if (s.effects.lightning) {
-      const t = targetsFor(s, "lightning");
+      const t = targetsIn(s, "lightning");
       if (t.length) {
         const delay = Math.max(0, (s.effects.lightningDelaySec ?? 0) * 1000);
         const st = strikes(t);
@@ -780,6 +791,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     // a section that doesn't set one that's used elsewhere puts it back to rest.
     const extraVals: Vals = new Map();
     for (const [id, chans] of extrasInUse) {
+      if (!inSet(id)) continue;
       const own = s.extras?.[id] ?? {};
       for (const [ch, rest] of chans) {
         const val = own[ch];
@@ -792,39 +804,43 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
   song.sections.forEach((s, idx) => {
     const label = `${idx + 1}. ${safeName(s.name)}`;
     const path = `${songPath}/${label}`;
-    const own = lookOf(s, idx, label, path);
     const phases = isBlackout(s) ? [] : sectionPhases(s);
-    if (phases.length < 2) {
-      sectionIds.push(own);
+    if (phases.length < 2 && !phases[0]?.active.length) {
+      sectionIds.push(lookOf(s, idx, label, path));
       return;
     }
-    // Stops: the section's cue plays a chaser of its look, each stop, and its look
-    // again (cut straight back in, no fade), the last part holding until the next cue.
-    // Picking the look up again after an event: one look will do unless something in the
-    // section runs on a clock from its start (a chaser, lightning, a blinder hit), which
-    // has to carry on from where it would be, so each pick-up then gets its own.
-    const plain = s.transition === "snap" && !hasClock(s) ? own : undefined;
-    let shared: number | undefined;
-    const resume = (atMs: number) => plain ?? (hasClock(s) ? lookOf(resumeAt(s, atMs), idx, `${label} (after an event, ${Math.round(atMs / 100) / 10}s in)`, `${path}/Stops`) : (shared ??= lookOf(resumeAt(s, atMs), idx, `${label} (after an event)`, `${path}/Stops`)));
-    const steps: { id: number; hold: number }[] = [];
-    phases.forEach((ph, k) => {
-      const last = k === phases.length - 1;
-      const hold = last ? INFINITE : Math.max(1, Math.round(ph.endMs - ph.startMs));
-      if (!ph.stop) {
-        steps.push({ id: k === 0 ? own : resume(ph.startMs), hold });
-        return;
-      }
-      const name = `Stop at beat ${Math.round(ph.stop.at * 100) / 100 + 1}`;
-      if (ph.stop.style === "hit") {
-        const flash = lookOf(stopLook(s, ph.stop, song.sections)!, idx, `${name}: flash`, `${path}/Stops`);
-        const flashMs = Math.min(HIT_MS, Math.max(1, hold - 1));
-        steps.push({ id: flash, hold: flashMs }, { id: blank(), hold: last ? INFINITE : Math.max(1, hold - flashMs) });
-        return;
-      }
-      const look = stopLook(s, ph.stop, song.sections, rig);
-      steps.push({ id: look ? lookOf(look, idx, name, `${path}/Stops`) : blank(), hold });
+    // Events: the section's cue plays its look cut at every moment an event starts or
+    // ends, each stretch built from the events playing through it (`phaseLook`), the
+    // last holding until the next cue.
+    const evPath = `${path}/Stops`;
+    const beatMs = 60000 / s.bpm;
+    const nameOf = (ph: SectionPhase, k: number) =>
+      ph.active.length ? `Event at beat ${Math.round((ph.startMs / beatMs) * 100) / 100 + 1}` : k === 0 ? label : `${label} (after an event, ${Math.round(ph.startMs / 100) / 10}s in)`;
+    // When events touch only some lights, the others' look runs straight through the
+    // section (its patterns and movement never restart) alongside the cut-up part;
+    // when one takes over the whole look, everything is cut.
+    const touched = touchedLights(s);
+    const only = touched === "all" ? undefined : touched;
+    // A stretch of the plain look after an event is the same every time unless
+    // something in it runs on a clock from the section's start (it picks up where it
+    // would be), so one will do.
+    const clock = only ? !!s.effects.lightning || !!s.effects.blinder : hasClock(s);
+    let plainAgain: number | undefined;
+    const steps = phases.map((ph, k) => {
+      const hold = k === phases.length - 1 ? INFINITE : Math.max(1, Math.round(ph.endMs - ph.startMs));
+      const reuse = k > 0 && !ph.active.length && !clock;
+      if (reuse && plainAgain !== undefined) return { id: plainAgain, hold };
+      const look = phaseLook(s, ph, k, song.sections, rig, !!only);
+      const id = look ? lookOf(look, idx, nameOf(ph, k), k === 0 && !ph.active.length && !only ? path : evPath, only ? { only } : undefined) : blank();
+      if (reuse) plainAgain = id;
+      return { id, hold };
     });
-    sectionIds.push(b.chaser(`${label} with stops`, `${path}/Stops`, steps, "SingleShot"));
+    if (!only) {
+      sectionIds.push(b.chaser(`${label} with events`, evPath, steps, "SingleShot"));
+      return;
+    }
+    const through = lookOf(s, idx, `${label} (lights no event touches)`, path, { except: only });
+    sectionIds.push(b.collection(label, path, [through, b.chaser(`${label}: events`, evPath, steps, "SingleShot")]));
   });
 
   // Linked sections: a section set to go straight into the next one plays it,

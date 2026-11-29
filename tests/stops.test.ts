@@ -2,17 +2,20 @@
 // look) with no cue of its own, then the section's look straight back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, phaseLook, touchedLights, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
 
-test("stops sit inside the section, in order; each keeps its start, an overlapping one is cut short", () => {
+test("events sit inside the section, in order; where they overlap, the later one wins and the earlier carries on", () => {
   const s = intro([{ ...newStop(14, 4), id: "b" }, { ...newStop(6, 1), id: "a" }, { ...newStop(15, 2), id: "c" }]);
-  // b (beat 14, 4 long) runs into c (beat 15): b keeps its start and stops where c starts; c runs to the section's end.
-  assert.deepEqual(stopsOf(s).map((x) => [x.id, x.at, x.length, x.cut ?? 0]), [["a", 6, 1, 0], ["b", 14, 1, 3], ["c", 15, 1, 1]]);
-  // 120 BPM: a beat is 500 ms. Look 0–3 s, stop 3–3.5 s, look, stop 7–7.5 s, stop 7.5–8 s.
-  assert.deepEqual(sectionPhases(s).map((p) => [p.startMs, p.endMs, !!p.stop]), [[0, 3000, false], [3000, 3500, true], [3500, 7000, false], [7000, 7500, true], [7500, 8000, true]]);
+  // b (beat 14, 4 long) would run past the section's end (16 beats): it stops there. c overlaps it.
+  assert.deepEqual(stopsOf(s).map((x) => [x.id, x.at, x.length]), [["a", 6, 1], ["b", 14, 2], ["c", 15, 1]]);
+  // 120 BPM: a beat is 500 ms. Look 0–3 s, a 3–3.5 s, look, b 7–7.5 s, then c over b 7.5–8 s.
+  assert.deepEqual(sectionPhases(s).map((p) => [p.startMs, p.endMs, p.stop?.id ?? null]), [[0, 3000, null], [3000, 3500, "a"], [3500, 7000, null], [7000, 7500, "b"], [7500, 8000, "c"]]);
+  // A short event inside a long one: the long one carries on after it.
+  const t = intro([{ ...newStop(4, 8), id: "long" }, { ...newStop(6, 1), id: "short" }]);
+  assert.deepEqual(sectionPhases(t).map((p) => [p.startMs, p.endMs, p.stop?.id ?? null]), [[0, 2000, null], [2000, 3000, "long"], [3000, 3500, "short"], [3500, 6000, "long"], [6000, 8000, null]]);
 });
 
 test("each kind of stop has the look it says", () => {
@@ -161,4 +164,87 @@ test("after an event, the look picks up where it would be: chasers carry on, one
   const tail = xml.match(/Name="Sequence: Chase across \(picking up\)"[\s\S]*?<\/Function>/)?.[0] ?? "";
   assert.equal((tail.match(/<Step /g) ?? []).length, left, "the rest of the run from where it was");
   assert.match(xml, /Name="Sequence: Chase across \(carrying on\)"/);
+});
+
+test("events on chosen lights: over a Focus, flashes on others; the rest of the rig untouched", () => {
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const used = rig.fixtures.filter((f) => f.role !== "ignore");
+  const side = (["SR", "SL", "C"] as const).find((x) => focusLights({ fixtures: used }, x).length)!;
+  const spot = new Set(focusLights({ fixtures: used }, side));
+  const bars = used.filter((f) => f.role === "backdrop").map((f) => f.fixtureId);
+  assert.ok(bars.length >= 2);
+  // Chorus 3: a Focus (dark) for 8 beats, flashes on two bars inside it, one bar off for a beat.
+  const s: Section = {
+    ...intro([
+      { ...newStop(4, 8), id: "focus", style: "focus", focus: side },
+      { ...newStop(5, 0.5), id: "flash", style: "flash", lights: [bars[0]!, bars[1]!] },
+      { ...newStop(7, 1), id: "off", style: "blackout", lights: [bars[0]!] },
+    ]),
+    mood: "energetic",
+  };
+  const ph = sectionPhases(s);
+  const at = (ms: number) => ph.findIndex((p) => p.startMs <= ms && ms < p.endMs);
+  const look = (ms: number) => phaseLook(s, ph[at(ms)]!, at(ms), [], rig)!;
+  // During the flash: the spot on, the two bars flashing white, everything else off.
+  const during = look(2600);
+  for (const f of used) {
+    const l = during.lights?.[String(f.fixtureId)];
+    if (spot.has(f.fixtureId)) assert.ok(!l?.off, `spot ${f.fixtureId} on`);
+    else if (f.fixtureId === bars[0] || f.fixtureId === bars[1]) assert.deepEqual([l?.color, l?.level], ["white", 1]);
+    else assert.equal(l?.off, true, `${f.fixtureId} dark`);
+  }
+  // After the flash, still in the Focus: the bars dark again, the spot still on.
+  const after = look(3200);
+  assert.equal(after.lights?.[String(bars[0]!)]?.off, true);
+  assert.equal(after.focus, side);
+  // And after it all, the section's own look.
+  assert.equal(ph.at(-1)!.active.length, 0);
+});
+
+test("an event on one light: the other lights' look runs straight through, only that light is cut", () => {
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const bar = rig.fixtures.find((f) => f.role === "backdrop")!.fixtureId;
+  const s: Section = { ...intro([{ ...newStop(4, 2), style: "color", color: "red", lights: [bar] }]), mood: "dreamy", pattern: "waves" };
+  assert.deepEqual([...(touchedLights(s) as Set<number>)], [bar]);
+  const r = generateSong({ ws, profiles, rig, song: { id: "x", title: "One light", bpm: 120, sections: [s] } });
+  const re = parseWorkspace(serializeWorkspace(ws));
+  const fn = (id: number) => childElements(re.engine, "Function").find((f) => Number(getAttr(f, "ID")) === id)!;
+  const cue = fn(r.sectionIds[0]!);
+  assert.equal(getAttr(cue, "Type"), "Collection");
+  const kids = childElements(cue, "Step").map((x) => fn(Number(textOf(x))));
+  assert.deepEqual(kids.map((k) => getAttr(k, "Type")), ["Collection", "Chaser"]);
+  // The straight-through look never sets the cut light; the events' steps set only it.
+  const fixturesIn = (f: ReturnType<typeof fn>, seen = new Set<number>()): Set<number> => {
+    for (const v of childElements(f, "FixtureVal")) seen.add(Number(getAttr(v, "ID")));
+    for (const st of childElements(f, "Step")) {
+      const c = fn(Number(textOf(st)));
+      if (c) fixturesIn(c, seen);
+    }
+    return seen;
+  };
+  assert.ok(!fixturesIn(kids[0]!).has(bar), "the straight-through look leaves the cut light alone");
+  assert.deepEqual([...fixturesIn(kids[1]!)].filter((id) => id !== bar), [], "the events' steps touch only that light");
+  assert.deepEqual(childElements(kids[1]!, "Step").map((x) => Number(getAttr(x, "Hold"))), [2000, 1000, INFINITE]);
+});
+
+test("a chaser event runs the chaser for the event's length, from its start", () => {
+  const s: Section = { ...intro([{ ...newStop(4, 4), id: "ch", style: "chaser", chaser: "q1" }]) };
+  const ph = sectionPhases(s);
+  assert.deepEqual(ph.map((p) => [p.startMs, p.endMs]), [[0, 2000], [2000, 4000], [4000, 8000]]);
+  assert.deepEqual(phaseLook(s, ph[1]!, 1)!.sequences, [{ id: "q1", delay: 0 }]);
+  assert.equal(touchedLights(s) instanceof Set && (touchedLights(s) as Set<number>).size, 0, "a chaser changes no light's look");
 });
