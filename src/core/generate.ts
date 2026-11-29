@@ -739,7 +739,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     }
 
     // Sequences the user built (or imported), each started after its delay.
-    for (const use of s.sequences ?? []) {
+    for (const use of (s.sequences ?? []).filter((u) => !u.off)) {
       const q = sequences.find((x) => x.id === use.id);
       const id = q ? sequenceChaser(q, use.delay, s.bpm, path) : undefined;
       if (id !== undefined) parts.push(id);

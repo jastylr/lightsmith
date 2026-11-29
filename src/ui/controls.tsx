@@ -217,6 +217,22 @@ export function Toggle({ checked, onChange, label, hint }: { checked: boolean; o
   );
 }
 
+/**
+ * A small on/off switch for a row's header (a stop, a chaser): switched off, the
+ * thing is kept as it is but plays no part, so you can try a show with and without it.
+ */
+export function OnOff({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
+  return (
+    <label className="toggle on-off" title={on ? `${label}: on. Switch off to try the show without it (it's kept)` : `${label}: off. Switch on to play it again`}>
+      <input type="checkbox" role="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span className="toggle-track" aria-hidden="true">
+        <span className="toggle-thumb" />
+      </span>
+      <span className="toggle-text" aria-hidden="true">{on ? "On" : "Off"}</span>
+    </label>
+  );
+}
+
 /** Energy 1-5 as a lit meter, like the level LEDs on a console. */
 export function EnergyMeter({ value, onChange, labels }: { value: number; onChange: (v: number) => void; labels: readonly { label: string }[] }) {
   return (

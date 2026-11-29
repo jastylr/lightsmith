@@ -27,7 +27,7 @@ import {
   type Workspace,
 } from "../core";
 import { AddColor, cssColor } from "./ColorPicker";
-import { Dropdown, DurationInput, Field, NumberInput, Segmented, type Option } from "./controls";
+import { Dropdown, DurationInput, Field, NumberInput, OnOff, Segmented, type Option } from "./controls";
 import { Icon } from "./icons";
 import { MiniStage, type Light } from "./LightPicker";
 
@@ -148,7 +148,7 @@ export function SequencesCard({
         const q = sequences.find((x) => x.id === u.id)!;
         const isOpen = open === q.id;
         return (
-          <div key={u.id} className={isOpen ? "seq-use open" : "seq-use"}>
+          <div key={u.id} className={`seq-use${isOpen ? " open" : ""}${u.off ? " off" : ""}`}>
             <div className="seq-use-row">
               <button type="button" className="seq-use-name" onClick={() => setOpen(isOpen ? null : q.id)} aria-expanded={isOpen}>
                 <Icon name={isOpen ? "chevronUp" : "chevronDown"} size={16} />
@@ -158,6 +158,7 @@ export function SequencesCard({
                   {q.order === "loop" ? " · loops" : q.order === "bounce" ? " · back and forth" : ""}
                 </small>
               </button>
+              <OnOff label={q.name} on={!u.off} onChange={(on) => onSection({ sequences: (s.sequences ?? []).map((x) => (x.id === u.id ? { ...x, off: on ? undefined : true } : x)) })} />
               <label className="seq-delay">
                 <span>Starts after</span>
                 <DurationInput label={`${q.name} starts after`} valueMs={u.delay * 1000} maxMs={600_000} stepMs={100} onChange={(ms) => setDelay(u.id, ms / 1000)} />
@@ -169,7 +170,7 @@ export function SequencesCard({
                 <Icon name="x" size={15} />
               </button>
             </div>
-            <ChaserTiming
+            {!u.off && <ChaserTiming
               q={q}
               delay={u.delay}
               s={s}
@@ -177,7 +178,7 @@ export function SequencesCard({
               onFitMode={(fit) => onSection({ sequences: (s.sequences ?? []).map((x) => (x.id === u.id ? { ...x, fit: fit || undefined } : x)) })}
               onFit={(bars) => onSection({ bars })}
               onSqueeze={(ms) => replace(scaleToFit(q, ms, s.bpm))}
-            />
+            />}
             {elsewhere(q.id).length > 0 && (
               <div className="seq-shared">
                 <Icon name="link" size={14} />

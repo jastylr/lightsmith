@@ -100,7 +100,7 @@ import { TriggerField, triggerText } from "./TriggerField";
 const reduceMotionPref = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 type Replay = { n: number; skip: boolean; at?: number; section?: string };
-import { ChoiceCards, Dropdown, DurationInput, EnergyMeter, Field, NumberInput, Segmented, TapTempo, Toggle, useDismiss, type Option } from "./controls";
+import { ChoiceCards, Dropdown, DurationInput, EnergyMeter, Field, NumberInput, OnOff, Segmented, TapTempo, Toggle, useDismiss, type Option } from "./controls";
 import { Icon, type IconName } from "./icons";
 import { askConfirm } from "./ConfirmDialog";
 import { IndividualLights } from "./IndividualLights";
@@ -1375,23 +1375,24 @@ function Timeline({
                       const fit = chaserFit(q, u.delay, s);
                       const pct = (v: number) => `${Math.min(100, (v / Math.max(1, fit.sectionMs)) * 100)}%`;
                       return (
-                        <span key={u.id} className={fit.overMs > 0 ? "block-chaser over" : "block-chaser"} style={{ left: pct(fit.startMs), width: `calc(${pct(fit.repeats ? fit.sectionMs : fit.endMs)} - ${pct(fit.startMs)})`, bottom: `${3 + k * 5}px` }} title={`${q.name}: ${formatDuration(fit.startMs)} to ${formatDuration(fit.endMs)}${fit.repeats ? ", repeating" : ""}`}>
+                        <span key={u.id} className={u.off ? "block-chaser off" : fit.overMs > 0 ? "block-chaser over" : "block-chaser"} style={{ left: pct(fit.startMs), width: `calc(${pct(fit.repeats ? fit.sectionMs : fit.endMs)} - ${pct(fit.startMs)})`, bottom: `${3 + k * 5}px` }} title={u.off ? `${q.name} is switched off: it doesn't play` : `${q.name}: ${formatDuration(fit.startMs)} to ${formatDuration(fit.endMs)}${fit.repeats ? ", repeating" : ""}`}>
                           <i style={{ width: fit.repeats ? `${Math.min(100, (fit.runMs / Math.max(1, fit.sectionMs - fit.startMs)) * 100)}%` : "100%" }} />
                         </span>
                       );
                     })}
-                    {/* Stops inside the section: dark slices where the lights stop for a moment. */}
+                    {/* Stops inside the section: dark slices where the lights stop for a moment
+                        (and outlines where a stop is switched off). */}
                     {!isBlackout(s) &&
-                      stopsOf(s).map((st) => {
+                      [...stopsOf(s), ...(s.stops ?? []).filter((x) => x.off)].map((st) => {
                         const total = s.bars * s.beatsPerBar;
                         // Numbered as in the section editor: in the order they were added.
                         const n = (s.stops ?? []).findIndex((x) => x.id === st.id) + 1;
                         return (
                           <span
                             key={st.id}
-                            className={`block-stop ${st.style}`}
-                            style={{ left: `${(st.at / total) * 100}%`, width: `${(st.length / total) * 100}%`, ...(st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)), boxShadow: `0 0 8px ${cssColor(mainColor(s))}` } : {}) }}
-                            title={`Stop ${n}: ${stopLabel(st, song.sections)} for ${beatsText(st.length)}. Drag to move it, drag its right edge to change its length.`}
+                            className={`block-stop ${st.style}${st.off ? " off" : ""}`}
+                            style={{ left: `${(st.at / total) * 100}%`, width: `${(Math.min(st.length, total - st.at) / total) * 100}%`, ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)), boxShadow: `0 0 8px ${cssColor(mainColor(s))}` } : {}) }}
+                            title={st.off ? `Stop ${n} is switched off (${stopLabel(st, song.sections)}): it doesn't play. Switch it on in the section's Timing tab.` : `Stop ${n}: ${stopLabel(st, song.sections)} for ${beatsText(st.length)}. Drag to move it, drag its right edge to change its length.`}
                             onPointerDown={(e) => startStopDrag(e, s.id, st.id, false)}
                           >
                             <span className="stop-edge" onPointerDown={(e) => startStopDrag(e, s.id, st.id, true)} aria-hidden="true" />
@@ -3457,13 +3458,14 @@ function StopsEditor({ s, onChange, spots }: { s: Section; onChange: (p: Partial
         };
         const lookValue = st.look && "section" in st.look ? `s:${st.look.section}` : st.look && "library" in st.look ? `l:${st.look.library}` : "";
         return (
-          <div key={st.id} id={`stop-${st.id}`} className="stop-row">
+          <div key={st.id} id={`stop-${st.id}`} className={st.off ? "stop-row off" : "stop-row"}>
             <div className="stop-head">
               <span className="stop-num" aria-hidden="true">
                 {n + 1}
               </span>
               <strong>Stop {n + 1}</strong>
-              <span className="muted">{stopLabel(st, song)}</span>
+              <span className="muted">{st.off ? "Off: kept, but not played" : stopLabel(st, song)}</span>
+              <OnOff label={`Stop ${n + 1}`} on={!st.off} onChange={(on) => edit(st.id, { off: on ? undefined : true })} />
             </div>
             <Field label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
               <span className="stop-at">
@@ -3478,7 +3480,9 @@ function StopsEditor({ s, onChange, spots }: { s: Section; onChange: (p: Partial
             <Field
               label="Lasts"
               hint={
-                played.get(st.id)?.cut
+                st.off
+                  ? undefined
+                  : played.get(st.id)?.cut
                   ? `Plays for ${beatsText(played.get(st.id)!.length)}: the next stop starts then`
                   : !played.has(st.id)
                     ? "Doesn't play: another stop starts at the same moment"

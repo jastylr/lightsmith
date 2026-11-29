@@ -8919,3 +8919,42 @@ dialog.shortcuts {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ------------------------------------------------------------- switched off */
+/* A small on/off switch in a stop's or chaser's header. */
+.toggle.on-off {
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+}
+.stop-head .on-off {
+  margin-left: auto;
+}
+.on-off .toggle-text {
+  color: var(--muted);
+  font-size: 0.82rem;
+  min-width: 1.6em;
+}
+/* Switched off: still there to edit, but quiet. */
+.stop-row.off > :not(.stop-head):not(.stop-remove),
+.stop-row.off .stop-head > :not(.on-off),
+.seq-use.off .seq-use-row > :not(.on-off):not(.cue-action),
+.seq-use.off > :not(.seq-use-row) {
+  opacity: 0.45;
+}
+.stop-row.off {
+  border-style: dashed;
+}
+/* On the timeline: an outline where the stop would be. */
+.block-stop.off {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed rgba(255, 255, 255, 0.6);
+  outline-offset: -1px;
+}
+.block-stop.off .stop-badge {
+  opacity: 0.6;
+}
+.block-chaser.off {
+  opacity: 0.3;
+}

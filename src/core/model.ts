@@ -617,6 +617,8 @@ export interface SequenceUse {
   delay: number;
   /** Keep it inside the section: the section's length is the budget, and steps that run past it are flagged (the section never grows). */
   fit?: boolean;
+  /** Switched off: kept in the section, but not played (in the show or the preview) until switched back on. */
+  off?: boolean;
 }
 
 /** The parts of a section a preset keeps: its whole look, but not its name, length or tempo. */

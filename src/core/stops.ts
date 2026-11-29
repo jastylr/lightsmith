@@ -26,6 +26,8 @@ export interface SectionStop {
   focus?: Side;
   /** For "focus": everything else dark (the default), or the look held still and dimmed. */
   focusRest?: "dark" | "dim";
+  /** Switched off: kept, but not played (in the show or the preview) until switched back on. */
+  off?: boolean;
 }
 
 /** How far a dimmed focus stop dims the backdrop: as far as a Focus dims the rest (FOCUS_DIM). */
@@ -52,7 +54,8 @@ export function newStop(at: number, length = 1): SectionStop {
  */
 export function stopsOf(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): (SectionStop & { cut?: number })[] {
   const total = s.bars * s.beatsPerBar;
-  const sorted = [...(s.stops ?? [])].map((st) => ({ ...st, at: Math.max(0, Math.min(total, st.at)) })).sort((a, b) => a.at - b.at);
+  // A stop that's switched off plays no part, and doesn't cut short the one before it.
+  const sorted = [...(s.stops ?? [])].filter((st) => !st.off).map((st) => ({ ...st, at: Math.max(0, Math.min(total, st.at)) })).sort((a, b) => a.at - b.at);
   const out: (SectionStop & { cut?: number })[] = [];
   sorted.forEach((st, i) => {
     const room = Math.min(total, sorted[i + 1]?.at ?? total) - st.at;

@@ -741,6 +741,16 @@ test("sequences: quick starts, beats at the section's tempo, and a delayed loop"
   assert.match(xml, /Name="Sequence: Chase across"[^>]*>[\s\S]*?<RunOrder>Loop<\/RunOrder>[\s\S]*?Hold="500"/);
 });
 
+test("a chaser switched off stays in its section but isn't in the show", () => {
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs());
+  const rig = guessRig(ws.fixtures, profiles);
+  const chase = quickStart("chase", rig, profiles);
+  const sec = { ...newSection("verse", 120), sequences: [{ id: chase.id, delay: 2, off: true }] };
+  generateSong({ ws, profiles, rig, song: { id: "s", title: "Chase", bpm: 120, sections: [sec] }, sequences: [chase] });
+  assert.doesNotMatch(serializeWorkspace(ws), /Sequence: Chase across/);
+});
+
 test("a backdrop set to one color runs its pattern in that color too", () => {
   const ws = parseWorkspace(WORKSPACE_QXW);
   const { profiles } = matchProfiles(ws.fixtures, defs());

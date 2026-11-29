@@ -139,7 +139,7 @@ export function coachSong(song: Song, opts: { hasMovers: boolean }): CoachTip[] 
   // A long section where nothing changes.
   for (const s of lit) {
     const look = effectiveLook(s);
-    const busy = look.pattern !== "solid" || look.movement !== "static" || look.colorChange !== "hold" || Object.values(s.effects).some(Boolean) || (s.sequences ?? []).length > 0;
+    const busy = look.pattern !== "solid" || look.movement !== "static" || look.colorChange !== "hold" || Object.values(s.effects).some(Boolean) || (s.sequences ?? []).some((u) => !u.off);
     if (s.bars >= 24 && !busy) {
       tips.push({
         id: `still:${s.id}`,

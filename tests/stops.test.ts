@@ -117,3 +117,16 @@ test("a focus stop: the focus lights alone, held still (or the rest dimmed, if a
   const ch = childElements(re.engine, "Function").find((f) => Number(getAttr(f, "ID")) === r.sectionIds[0])!;
   assert.deepEqual(childElements(ch, "Step").map((x) => Number(getAttr(x, "Hold"))), [2000, 2000, INFINITE]);
 });
+
+test("a stop switched off is kept but plays no part, and doesn't cut short the one before it", () => {
+  const s = intro([{ ...newStop(4, 4), id: "a" }, { ...newStop(6, 2), id: "b", off: true }]);
+  assert.equal(s.stops!.length, 2);
+  // a runs its full 4 beats: b, switched off, doesn't cut it short.
+  assert.deepEqual(stopsOf(s).map((x) => [x.id, x.length, x.cut]), [["a", 4, undefined]]);
+  assert.equal(sectionPhases(s).filter((p) => p.stop).length, 1);
+  // Every stop off: the section plays as if it had none.
+  const none = intro([{ ...newStop(4, 4), off: true }]);
+  assert.equal(sectionPhases(none).length, 1);
+  // Copied with a look, it stays off.
+  assert.equal(copiedStops(s, s)[1]!.off, true);
+});

@@ -238,6 +238,7 @@ function SectionLook({
   // also get the layers in their beams, so the beam changes color with the head.
   const chaserLights: { id: number; layers: { key: string; color: string; anim: ReactElement }[] }[] = [];
   for (const [k, use] of (section.sequences ?? []).entries()) {
+    if (use.off) continue;
     const q = sequences.find((x) => x.id === use.id);
     if (!q || !q.steps.length) continue;
     const order = q.order === "bounce" && q.steps.length > 2 ? [...q.steps, ...q.steps.slice(1, -1).reverse()] : q.steps;
