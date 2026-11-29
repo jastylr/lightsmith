@@ -3843,6 +3843,7 @@ input.zoom-slider::-moz-range-thumb {
 [data-card="motion"], [data-card="pattern"], [data-card="movers"] { --accent: #b49cff; }
 [data-card="accents"], [data-card="effects"], [data-card="chasers"], [data-card="sequences"] { --accent: #ff8f66; }
 [data-card="lights"], [data-card="focus"] { --accent: #7cbcff; }
+[data-card="events"] { --accent: #f27bb8; }
 [data-card="timing"] { --accent: #4fd1bf; }
 [data-card="all"] { --accent: #e8e2d6; }
 .group[data-card] {
