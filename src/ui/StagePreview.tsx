@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement } from "react";
-import { HIT_MS, newSection, sectionPhases, stopLook, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
+import { HIT_MS, isBlackout, newSection, sectionPhases, stopLook, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
 
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -127,7 +127,7 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
 }
 
 function SectionLook({
-  section,
+  section: given,
   rig,
   compact = false,
   sequences = [],
@@ -155,6 +155,9 @@ function SectionLook({
   /** Part of a section with stops: the progress line covers just this stretch of it. */
   progressSpan?: { from: number; to: number; ms: number };
 }) {
+  // A blackout is every light off: the stage, dark. (Its mood, "Dark", is a dim blue
+  // that only matters for its fade to black in QLC+; drawing it would light the stage.)
+  const section = useMemo(() => (isBlackout(given) ? darkStage(given, rig) : given), [given, rig]);
   const svgRef = useRef<SVGSVGElement>(null);
   const lengthSec = sectionMs(section) / 1000;
   useEffect(() => {
@@ -568,7 +571,8 @@ function SectionLook({
           <stop offset="1" stopColor="#25212a" />
         </linearGradient>
         <radialGradient id={u("haze")} cx="50%" cy="35%" r="65%">
-          <stop offset="0" stopColor={p0} stopOpacity={0.16 * level} />
+          {/* Haze only glows where light hits it: with every light off, there's none. */}
+          <stop offset="0" stopColor={p0} stopOpacity={rig.fixtures.some((f) => !lightSetting(section, f.fixtureId)?.off) ? 0.16 * level : 0} />
           <stop offset="1" stopColor={p0} stopOpacity="0" />
         </radialGradient>
         <linearGradient id={u("fade")} x1="0" y1="1" x2="0" y2="0">
@@ -959,4 +963,11 @@ function erf(x: number): number {
   const t = 1 / (1 + 0.3275911 * Math.abs(x));
   const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496735) * t + 0.254829592) * t * Math.exp(-x * x);
   return x < 0 ? -y : y;
+}
+
+/** A section with every light off and nothing running: how a blackout looks on stage. */
+function darkStage(s: Section, rig: Rig): Section {
+  const lights: NonNullable<Section["lights"]> = {};
+  for (const f of rig.fixtures) lights[String(f.fixtureId)] = { off: true };
+  return { ...s, lights, effects: {}, sequences: [] };
 }
