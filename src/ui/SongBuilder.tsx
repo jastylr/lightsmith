@@ -33,6 +33,7 @@ import { cssColor } from "./ColorPicker";
 import { Dropdown, DurationInput, Field, NumberInput, Segmented, TapTempo } from "./controls";
 import { Icon } from "./icons";
 import { StagePreview } from "./StagePreview";
+import { playerFor, type SongPlayer } from "./songAudio";
 
 const STEPS = ["The song", "Structure", "Style", "Energy", "Moments", "On stage", "Your song"] as const;
 const SHOW = STEPS.length - 1;
@@ -796,10 +797,21 @@ const startOf = (sections: Section[], i: number) => sections.slice(0, Math.max(0
 function useSongPlayer(sections: Section[], recording: BuilderRecording | null, offsetMs: number) {
   const [at, setAt] = useState<{ index: number; ms: number } | null>(null);
   const [token, setToken] = useState(0);
-  const audio = useRef<HTMLAudioElement | null>(null);
+  const audio = useRef<SongPlayer | null>(null);
   const raf = useRef(0);
   const latest = useRef({ sections, offsetMs });
   latest.current = { sections, offsetMs };
+  // One player per recording, decoded once and kept while the builder is open.
+  const player = useRef<SongPlayer | null>(null);
+  useEffect(() => {
+    if (!recording) return;
+    const p = playerFor(recording.url);
+    player.current = p;
+    return () => {
+      p.dispose();
+      if (player.current === p) player.current = null;
+    };
+  }, [recording?.url]); // eslint-disable-line react-hooks/exhaustive-deps
   const stop = () => {
     cancelAnimationFrame(raf.current);
     audio.current?.pause();
@@ -810,12 +822,12 @@ function useSongPlayer(sections: Section[], recording: BuilderRecording | null, 
     stop();
     setToken((t) => t + 1);
     const t0 = performance.now() - fromMs;
-    let a: HTMLAudioElement | null = null;
-    if (recording) {
-      const el = new Audio(recording.url);
+    let a: SongPlayer | null = null;
+    if (recording && player.current) {
+      const el = player.current;
       a = el;
       audio.current = el;
-      // Seek once the browser knows the file; until it plays, the wall clock keeps time.
+      // Until it plays, the wall clock keeps time.
       const start = () => {
         if (audio.current !== el) return;
         const pos = latest.current.offsetMs + (performance.now() - t0);
@@ -827,8 +839,7 @@ function useSongPlayer(sections: Section[], recording: BuilderRecording | null, 
         el.currentTime = pos / 1000;
         void el.play().catch(() => undefined);
       };
-      if (el.readyState >= 1) start();
-      else el.addEventListener("loadedmetadata", start, { once: true });
+      start();
     }
     // Within one play the song only moves forward: a clock that blips back (a
     // recording catching up as it starts) mustn't flick the stage back a part.
@@ -955,39 +966,50 @@ function PlanList({ sections, bpm, beatsPerBar, recordingMs, onChange }: { secti
 
 /** Play the recording and mark where each new section starts (the M key, or the button). */
 function Marker({ recording, marks, onMarks }: { recording: { url: string; durationMs: number }; marks: number[]; onMarks: (m: number[]) => void }) {
-  const audio = useRef<HTMLAudioElement | null>(null);
+  const audio = useRef<SongPlayer | null>(null);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
   const marksRef = useRef(marks);
   marksRef.current = marks;
   useEffect(() => {
-    const a = new Audio(recording.url);
+    const a = playerFor(recording.url);
     audio.current = a;
-    let raf = 0;
-    const tick = () => {
-      setPos(a.currentTime * 1000);
-      raf = requestAnimationFrame(tick);
-    };
-    const onPlay = () => {
-      setPlaying(true);
-      raf = requestAnimationFrame(tick);
-    };
-    const onStop = () => {
-      setPlaying(false);
-      cancelAnimationFrame(raf);
-      setPos(a.currentTime * 1000);
-    };
-    a.addEventListener("play", onPlay);
-    a.addEventListener("pause", onStop);
-    a.addEventListener("ended", onStop);
     return () => {
-      a.pause();
-      cancelAnimationFrame(raf);
-      a.removeEventListener("play", onPlay);
-      a.removeEventListener("pause", onStop);
-      a.removeEventListener("ended", onStop);
+      a.dispose();
+      if (audio.current === a) audio.current = null;
     };
   }, [recording.url]);
+  // While playing, follow the music; at the end, stop.
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    const tick = () => {
+      const a = audio.current;
+      if (!a) return;
+      setPos(a.currentTime * 1000);
+      if (a.ended) {
+        a.pause();
+        setPlaying(false);
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+  const toggle = () => {
+    const a = audio.current;
+    if (!a) return;
+    if (playing) {
+      a.pause();
+      setPos(a.currentTime * 1000);
+      setPlaying(false);
+    } else {
+      if (a.ended) a.currentTime = 0;
+      void a.play();
+      setPlaying(true);
+    }
+  };
   const mark = () => {
     const a = audio.current;
     if (a) onMarks([...marksRef.current, a.currentTime * 1000].sort((x, y) => x - y));
@@ -1005,7 +1027,7 @@ function Marker({ recording, marks, onMarks }: { recording: { url: string; durat
   return (
     <div className="marker">
       <div className="marker-controls">
-        <button type="button" className={playing ? "transport-btn play on" : "transport-btn play"} onClick={() => (playing ? audio.current?.pause() : void audio.current?.play())} aria-label={playing ? "Pause" : "Play the recording"}>
+        <button type="button" className={playing ? "transport-btn play on" : "transport-btn play"} onClick={toggle} aria-label={playing ? "Pause" : "Play the recording"}>
           <Icon name={playing ? "pause" : "play"} size={16} />
         </button>
         <span className="marker-time">

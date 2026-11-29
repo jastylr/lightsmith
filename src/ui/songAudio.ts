@@ -85,11 +85,165 @@ async function getCurrent(key: string): Promise<StoredAudio | undefined> {
   return fresh;
 }
 
+/**
+ * Plays a recording from its decoded sound, through the Web Audio API.
+ *
+ * An <audio> element seeks a compressed file by estimating, and in a
+ * variable-bitrate MP3 (a very common kind) it lands up to a third of a second
+ * from where it was asked to, while still reporting the time it was asked for.
+ * The playhead follows that number, so stops placed on the music hit early or
+ * late, by a different amount at each spot you jump to. Decoded sound has every
+ * sample in place: starting from any point is exact, and the clock is the
+ * sound card's, corrected for the delay before you hear it.
+ *
+ * It answers to the parts of an audio element the app uses (paused, ended,
+ * currentTime, play, pause, muted, src), so the timeline can treat it as one.
+ */
+export class SongPlayer {
+  readonly src: string;
+  paused = true;
+  muted = false;
+  private buffer: AudioBuffer | null = null;
+  private decoding: Promise<void>;
+  private node: AudioBufferSourceNode | null = null;
+  private gain: GainNode | null = null;
+  /** Where in the recording (seconds) the sound starts, and when (on the context's clock) it does. */
+  private from = 0;
+  private startedAt = 0;
+  private dead = false;
+
+  constructor(blob: Blob | Promise<Blob>, src: string) {
+    this.src = src;
+    this.decoding = Promise.resolve(blob)
+      .then((b) => b.arrayBuffer())
+      .then((bytes) => context().decodeAudioData(bytes))
+      .then((b) => {
+        if (this.dead) return;
+        this.buffer = b;
+        if (!this.paused) this.begin();
+      })
+      .catch(() => undefined);
+  }
+
+  get currentSrc() {
+    return this.src;
+  }
+  get duration() {
+    return this.buffer?.duration ?? NaN;
+  }
+  get ended() {
+    return !!this.buffer && this.position() >= this.buffer.duration;
+  }
+
+  /** Where you are in the recording (seconds), as heard. */
+  get currentTime() {
+    return this.position();
+  }
+  set currentTime(t: number) {
+    this.from = Math.max(0, t);
+    if (!this.paused) this.begin();
+  }
+
+  play(): Promise<void> {
+    if (!this.paused) return Promise.resolve();
+    this.paused = false;
+    const ctx = context();
+    const resumed = ctx.state === "suspended" ? ctx.resume().catch(() => undefined) : Promise.resolve();
+    if (this.buffer) this.begin();
+    return resumed.then(() => this.decoding);
+  }
+
+  pause() {
+    if (this.paused) return;
+    this.from = this.position();
+    this.paused = true;
+    this.halt();
+  }
+
+  setMuted(m: boolean) {
+    this.muted = m;
+    if (this.gain) this.gain.gain.value = m ? 0 : 1;
+  }
+
+  dispose() {
+    this.dead = true;
+    this.pause();
+    this.buffer = null;
+  }
+
+  private position(): number {
+    if (this.paused || !this.node) return this.from;
+    // Until the first sound comes out of the speakers, it stays where it started.
+    const t = this.from + Math.max(0, heardTime() - this.startedAt);
+    return this.buffer ? Math.min(t, this.buffer.duration) : t;
+  }
+
+  private begin() {
+    this.halt();
+    const b = this.buffer;
+    if (!b) return;
+    const ctx = context();
+    if (this.from >= b.duration) {
+      this.from = b.duration;
+      return;
+    }
+    const gain = ctx.createGain();
+    gain.gain.value = this.muted ? 0 : 1;
+    gain.connect(ctx.destination);
+    const node = ctx.createBufferSource();
+    node.buffer = b;
+    node.connect(gain);
+    // Start a moment ahead, on the context's clock, so the time it starts is known exactly.
+    const at = ctx.currentTime + 0.02;
+    node.start(at, this.from);
+    this.node = node;
+    this.gain = gain;
+    this.startedAt = at;
+  }
+
+  private halt() {
+    try {
+      this.node?.stop();
+    } catch {
+      /* not started */
+    }
+    this.node?.disconnect();
+    this.gain?.disconnect();
+    this.node = null;
+    this.gain = null;
+  }
+}
+
+/** A player for a recording the page already has a URL for (a file just picked, or the song's own). */
+export function playerFor(url: string): SongPlayer {
+  return new SongPlayer(fetch(url).then((r) => r.blob()), url);
+}
+
+let shared: AudioContext | null = null;
+function context(): AudioContext {
+  if (!shared) shared = new AudioContext({ latencyHint: "interactive" });
+  return shared;
+}
+
+/**
+ * The context time of the sound coming out of the speakers right now: the
+ * context's clock runs ahead of what you hear by the output delay (large on
+ * Bluetooth headphones), and the output timestamp accounts for it.
+ */
+function heardTime(): number {
+  const ctx = context();
+  const ts = ctx.getOutputTimestamp?.();
+  if (ts && ts.contextTime !== undefined && ts.performanceTime !== undefined && ts.performanceTime > 0) {
+    return ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
+  }
+  return ctx.currentTime - (ctx.baseLatency ?? 0) - (ctx.outputLatency ?? 0);
+}
+
 export type AudioTrack =
   | { status: "none" }
   | { status: "loading" }
   | { status: "missing" }
-  | { status: "ready"; peaks: Uint8Array; el: HTMLAudioElement };
+  | { status: "ready"; peaks: Uint8Array; el: SongPlayer };
 
 /** A song's recording from the browser's store: its waveform, and an audio element to play it. */
 /**
@@ -106,26 +260,25 @@ export function useSongAudio(audio: SongAudio | undefined, muted: boolean, versi
     }
     let live = true;
     let url = "";
-    let el: HTMLAudioElement | null = null;
+    let el: SongPlayer | null = null;
     setTrack({ status: "loading" });
     getCurrent(key)
       .then((a) => {
         if (!live) return;
         if (!a) return setTrack({ status: "missing" });
         url = URL.createObjectURL(a.blob);
-        el = new Audio(url);
-        el.preload = "auto";
+        el = new SongPlayer(a.blob, url);
         setTrack({ status: "ready", peaks: a.peaks, el });
       })
       .catch(() => live && setTrack({ status: "missing" }));
     return () => {
       live = false;
-      el?.pause();
+      el?.dispose();
       if (url) URL.revokeObjectURL(url);
     };
   }, [key, version]);
   useEffect(() => {
-    if (track.status === "ready") track.el.muted = muted;
+    if (track.status === "ready") track.el.setMuted(muted);
   }, [track, muted]);
   return track;
 }

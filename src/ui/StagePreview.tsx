@@ -431,7 +431,33 @@ function SectionLook({
     return `url(#${id})`;
   };
   const soft = (cx: number, cy: number, rx: number, ry: number) => blur(6, cx - rx, cy - ry, cx + rx, cy + ry);
-  const glow = (cx: number, cy: number, rx: number, ry: number) => blur(16, cx - rx, cy - ry, cx + rx, cy + ry);
+  // A light's halo: the shape, grown to where a blur would reach and faded out to its
+  // edge by a soft mask. It looks like a blurred shape, but a wide blur is costly at full
+  // screen (its cost grows with the pixels it covers), and at full screen on a Retina
+  // display the halos alone held the preview to about 20 frames a second, so stops and
+  // changes showed late. A mask is a cheap multiply, whatever the size.
+  const glowDefs: ReactElement[] = [];
+  const glow = (rx: number, ry: number) => {
+    const pad = 16 * 2.5;
+    const R = Math.sqrt((rx + pad) * (ry + pad));
+    const e = Math.sqrt(rx * ry) / R; // where the shape's own edge falls, from the center (0) to the halo's edge (1)
+    // A blur spreads a thin shape out, so its middle is dimmer than the shape was.
+    const peak = erf(rx / (16 * Math.SQRT2)) * erf(ry / (16 * Math.SQRT2));
+    const id = u(`g${glowDefs.length}`);
+    glowDefs.push(
+      <radialGradient key={`${id}r`} id={`${id}r`}>
+        <stop offset="0" stopColor="#fff" stopOpacity={peak} />
+        <stop offset={e * 0.55} stopColor="#fff" stopOpacity={0.92 * peak} />
+        <stop offset={e} stopColor="#fff" stopOpacity={0.5 * peak} />
+        <stop offset={e + (1 - e) * 0.45} stopColor="#fff" stopOpacity={0.14 * peak} />
+        <stop offset="1" stopColor="#fff" stopOpacity="0" />
+      </radialGradient>,
+      <mask key={id} id={id} maskContentUnits="objectBoundingBox" x="0" y="0" width="1" height="1">
+        <rect width="1" height="1" fill={`url(#${id}r)`} />
+      </mask>,
+    );
+    return { rx: rx + pad, ry: ry + pad, mask: `url(#${id})` };
+  };
 
   if (viewMode === "above") {
     // ---- the view from above: every light where it sits, and where the heads point.
@@ -656,7 +682,7 @@ function SectionLook({
             {swap}
             <g opacity={o.off ? 0 : 0.2 + 0.8 * sideLevel}>
               {pulse}
-              <ellipse cx={tx} cy={BACK - 60} rx="80" ry="55" fill={paint} opacity="0.35" filter={glow(tx, BACK - 60, 80, 55)}>
+              <ellipse cx={tx} cy={BACK - 60} {...glow(80, 55)} fill={paint} opacity="0.35">
                 {anim}
               </ellipse>
               <path d={`M${fx - 4 * sc} ${fy - 6 * sc} L${tx - 85} 30 L${tx + 85} 30 L${fx + 4 * sc} ${fy - 6 * sc} Z`} fill={paint} opacity="0.42" mask={url("beam")} filter={blur(6, Math.min(fx - 4 * sc, tx - 85), 30, Math.max(fx + 4 * sc, tx + 85), fy - 6 * sc)}>
@@ -690,7 +716,7 @@ function SectionLook({
         const frontLevel = o.off ? 0 : focused ? 1 : (o.level ?? lv.front.level) * (focusing ? FOCUS_DIM : 1);
         return (
           <g key={f.fixtureId}>
-            {!o.off && <ellipse cx={fx} cy={LIP - 14} rx="110" ry="18" fill={color} opacity={0.06 + 0.3 * frontLevel} filter={glow(fx, LIP - 14, 110, 18)} />}
+            {!o.off && <ellipse cx={fx} cy={LIP - 14} {...glow(110, 18)} fill={color} opacity={0.06 + 0.3 * frontLevel} />}
             <rect x={fx - 7} y={LIP + 3} width="14" height="7" rx="2" fill="#26222b" stroke="#3d3844" strokeWidth="0.6" />
             <rect x={fx - 4.5} y={LIP + 3} width="9" height="1.6" rx="0.8" fill={o.off ? DARK_LENS : color} />
           </g>
@@ -713,7 +739,7 @@ function SectionLook({
           const flat = bar.upright ? undefined : `translate(0 ${(bar.hung ? HANG_Y + 12 : BACK - 10) - midY}) rotate(90 ${x + barW / 2} ${midY})`;
           return (
             <g key={i} transform={flat}>
-              <ellipse cx={x + barW / 2} cy={topY + (cells * cellH) / 2} rx="34" ry="62" fill={base.fill} opacity={0.32 * floorLevel} filter={glow(x + barW / 2, topY + (cells * cellH) / 2, 34, 62)}>
+              <ellipse cx={x + barW / 2} cy={topY + (cells * cellH) / 2} {...glow(34, 62)} fill={base.fill} opacity={0.32 * floorLevel}>
                 {base.anim}
               </ellipse>
               <ellipse cx={x + barW / 2} cy={BACK + 4} rx="20" ry="4" fill={base.fill} opacity={0.4 * floorLevel} filter={soft(x + barW / 2, BACK + 4, 20, 4)}>
@@ -895,7 +921,7 @@ function SectionLook({
               return (
                 <g key={key} opacity="0" pointerEvents="none">
                   {anim}
-                  <ellipse cx={x + barW / 2} cy={topY + (cells * cellH) / 2} rx="44" ry="80" fill={color} opacity="0.55" filter={glow(x + barW / 2, topY + (cells * cellH) / 2, 44, 80)} />
+                  <ellipse cx={x + barW / 2} cy={topY + (cells * cellH) / 2} {...glow(44, 80)} fill={color} opacity="0.55" />
                   <rect x={x - 0.5} y={topY} width={barW + 1} height={cells * cellH} rx="1.5" fill={color} />
                 </g>
               );
@@ -906,7 +932,7 @@ function SectionLook({
             return (
               <g key={key} opacity="0" pointerEvents="none">
                 {anim}
-                <ellipse cx={cx} cy={cy} rx="46" ry="30" fill={color} opacity="0.5" filter={glow(cx, cy, 46, 30)} />
+                <ellipse cx={cx} cy={cy} {...glow(46, 30)} fill={color} opacity="0.5" />
                 <circle cx={cx} cy={cy} r="6" fill={color} />
               </g>
             );
@@ -920,7 +946,17 @@ function SectionLook({
         </rect>
       )}
       {progress}
-      <defs>{blurDefs}</defs>
+      <defs>
+        {blurDefs}
+        {glowDefs}
+      </defs>
     </svg>
   );
+}
+
+/** The error function (Abramowitz and Stegun 7.1.26, to about 1e-7): how much of a blur's spread a shape's half-width covers. */
+function erf(x: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496735) * t + 0.254829592) * t * Math.exp(-x * x);
+  return x < 0 ? -y : y;
 }
