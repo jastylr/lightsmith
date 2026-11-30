@@ -2173,7 +2173,6 @@ function LookEditor({
     const used = live.reduce((n, [, hidden]) => n + hidden.filter(([, set]) => set).length, 0);
     return <MoreOptions used={used} onShow={() => setPeek(new Set([...peek, ...live.map(([id]) => id)]))} />;
   };
-  const more = (id: string, items: [Level, boolean][]) => moreOf([[id, items]]);
   // What each card hides in Simple (the same lists its "More options" uses),
   // so its header can say there's more there in Full.
   const hiddenIn = (groups: [string, [Level, boolean][]][]) => groups.reduce((n, [id, items]) => n + items.filter(([min]) => !sees(id, min)).length, 0);
@@ -2249,7 +2248,7 @@ function LookEditor({
   const card = (id: string) => ({
     ...cards[id]!,
     id,
-    more: hiddenIn(hides[id] ?? []) > 0,
+    more: hiddenIn((hides as Record<string, Hidden | undefined>)[id] ?? []) > 0,
     hidden: tab !== "all" && !STEPS.find((st) => st.id === shownTab)?.cards.includes(id),
     closed: foldable(id) && closed.has(id),
     onToggle:
@@ -2276,7 +2275,7 @@ function LookEditor({
   };
   const showOwnLights = sees("lights", "full") || ownLights > 0;
   type Hidden = [string, [Level, boolean][]][];
-  const hides: Record<string, Hidden> = {
+  const hides: Record<"mood" | "colors" | "pattern" | "movers" | "effects" | "lights", Hidden> = {
     mood: [["mood", [["full", Object.keys(s.brightness ?? {}).length > 0]]]],
     colors: [["colors", [["full", s.colorFade || Object.keys(s.colorLayout ?? {}).length > 0 || Object.keys(s.colorSwitch ?? {}).length > 0 || Object.keys(s.colorRates ?? {}).length > 0]]]],
     pattern: pattern.algorithm ? [["pattern", [["full", !!s.patternTargets]]]] : [],
