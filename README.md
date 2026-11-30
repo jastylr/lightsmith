@@ -127,7 +127,7 @@ docs/          Notes on QLC+ behavior the generator relies on, and screenshots
 
 ## Contributing
 
-Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). New
+Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and, if you're new to Git and GitHub, [Start here: working on Lightsmith yourself](course/start-here-working-on-lightsmith.md). New
 looks for the library, moods, colors and movements make great first contributions: they live
 in `src/core/library.ts` and `src/core/presets.ts`.
 

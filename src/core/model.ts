@@ -473,7 +473,7 @@ export interface ShowControl {
   slots: (Trigger | null)[];
   nextSong?: Trigger;
   previousSong?: Trigger;
-  /** Stops everything and brings up a plain warm look, on every song page. */
+  /** Stops everything and brings up a plain warm look: one button for the whole set. */
   safeLook?: Trigger;
   /** What the safe look looks like; it doubles as the look between songs. */
   safeLookStyle?: SafeLookStyle;

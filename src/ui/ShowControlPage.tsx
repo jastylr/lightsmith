@@ -253,7 +253,7 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
 
       <section className="control-card no-print">
         <h2>Safe look and blackout</h2>
-        <p className="hint">On every song's page. Safe look stops whatever is running and brings up a steady wash with the moving heads at home: use it while you talk between songs, or to get out of trouble. After it, the next cue carries on from where the song was. Blackout switches QLC+'s blackout on, and off again.</p>
+        <p className="hint">One of each for the whole set, beside the song pages. Safe look stops whatever is running and brings up a steady wash with the moving heads at home: use it while you talk between songs, or to get out of trouble. After it, the next cue carries on from where the song was. Blackout switches QLC+'s blackout on, and off again.</p>
         <div className="control-pairs">
           <Field label="Safe look">
             <TriggerField label="Safe look" value={control.safeLook} control={control} inputs={inputs} onChange={setTrigger("safeLook")} />
