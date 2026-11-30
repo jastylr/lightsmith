@@ -2398,6 +2398,14 @@ function LookEditor({
                 {/* While the song plays it moves from section to section itself: looping a
                     section would start it over at its end, a moment before the next one takes over. */}
                 <SectionPreview s={previewSection ?? (hoverLook ? { ...s, ...hoverLook.patch } : s)} rig={rig} sequences={sequences} replay={replay} view={view} names={names} loop={loop && !previewPlaying} follow={!!previewPlaying} />
+                {/* Replay, where the eye already is: over the stage, on hover. Not while the
+                    song plays (it moves on by itself) or while a look is being previewed. */}
+                {!previewPlaying && !hoverLook && (
+                  <button type="button" className="preview-replay" onClick={() => onReplay(false)} aria-label="Replay this section from its start" title="Replay this section from its start">
+                    <Icon name="reset" size={22} />
+                    <span>Replay section</span>
+                  </button>
+                )}
                 {hoverLook && !previewSection && (
                   <span className="preview-peek" role="status">
                     Previewing: {hoverLook.label}
@@ -2424,8 +2432,8 @@ function LookEditor({
                     <Icon name="repeat" size={13} /> Loop
                   </button>
                   {!previewPlaying && (
-                    <button type="button" className="replay" onClick={() => onReplay(false)} aria-label="Play this section from its start" title={s.transition !== "snap" && !blackout ? "Play this section from its start, fading in from the section before it (or from dark)" : "Play this section from its start"}>
-                      <Icon name="reset" size={13} />
+                    <button type="button" className="replay" onClick={() => onReplay(false)} title={s.transition !== "snap" && !blackout ? "Play this section from its start, fading in from the section before it (or from dark)" : "Play this section from its start"}>
+                      <Icon name="reset" size={13} /> Replay
                     </button>
                   )}
                 </div>

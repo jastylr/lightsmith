@@ -202,19 +202,20 @@ export function RecordingControls({
         <span>{busy ? "Reading the file…" : audio.name}</span>
       </button>
       <label className="recording-start" title="Where the recording begins on the timeline. Type 13s if the music comes in 13 seconds into the song (after a sample you play live, say), or a minus time such as -4s to skip a count-in at the start of the recording. You can also just drag the waveform.">
-        <span>Starts at</span>
+        <span>Recording starts at</span>
         <DurationInput signed label="Where the recording starts on the song's timeline" valueMs={recordingStartMs(audio)} minMs={-Math.max(0, audio.durationMs - 1000)} maxMs={600_000} onChange={(ms) => onOffset(clampOffset(-ms, audio))} />
       </label>
       {/* Lining the recording up with the playhead, either way round. */}
       <ActionMenu
         small
-        label="Line up"
-        title="Line the recording up with the playhead"
-        menuLabel="Line the recording up with the playhead"
+        icon="focus"
+        label="Set from the playhead"
+        title="Put the playhead on a moment in the music, then choose what happens there"
+        menuLabel="Set from the playhead"
         items={[
           {
-            label: "Song starts here",
-            hint: "The music under the playhead becomes bar 1, beat 1: for a count-in, silence or an intro before the song",
+            label: "Song starts at the playhead",
+            hint: "The music under the playhead becomes bar 1, beat 1: skips a count-in, silence or an intro in the recording",
             icon: "skipBack",
             onPick: () => {
               onOffset(clampOffset(-(recordingStartMs(audio) - Math.round(playheadMs)), audio));
@@ -223,8 +224,8 @@ export function RecordingControls({
             },
           },
           {
-            label: "Recording starts here",
-            hint: "The recording begins where the playhead is: for music that comes in partway through the song",
+            label: "Recording starts at the playhead",
+            hint: "The recording begins where the playhead is on the timeline: for music that comes in partway through the song, after a sample you play live, say",
             icon: "music",
             onPick: () => onOffset(clampOffset(-Math.round(playheadMs), audio)),
           },
@@ -234,8 +235,8 @@ export function RecordingControls({
       <button type="button" className={muted ? "ghost small icon-only mute-on" : "ghost small icon-only"} onClick={() => onMute(!muted)} disabled={track.status !== "ready"} aria-pressed={muted} aria-label={muted ? "Unmute the recording" : "Mute the recording"} title={muted ? "Unmute the recording" : "Mute the recording"}>
         <Icon name={muted ? "volumeOff" : "volume"} size={15} />
       </button>
-      <button type="button" className="ghost small icon-only" onClick={onRemove} aria-label="Remove the recording from this song" title="Remove the recording from this song">
-        <Icon name="x" size={15} />
+      <button type="button" className="ghost small icon-only danger recording-remove" onClick={onRemove} aria-label="Remove the recording from this song" title="Remove the recording from this song (the file on your computer stays)">
+        <Icon name="trash" size={15} />
       </button>
       {error && (
         <span className="recording-error" role="alert">
@@ -256,7 +257,6 @@ const WAVE_SIZES: { value: WaveSize; label: string; bars: number[] }[] = [
 function WaveSizePicker({ value, onChange }: { value: WaveSize; onChange: (w: WaveSize) => void }) {
   return (
     <div className="wave-size" role="radiogroup" aria-label="Waveform height" title="How tall the waveform is drawn">
-      <span className="wave-size-label">Waveform</span>
       {WAVE_SIZES.map((w) => (
         <button key={w.value} type="button" role="radio" aria-checked={value === w.value} aria-label={w.label} title={`${w.label} waveform`} className={value === w.value ? "on" : ""} onClick={() => onChange(w.value)}>
           <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true">

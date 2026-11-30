@@ -9336,3 +9336,48 @@ dialog.shortcuts {
   color: var(--muted);
   vertical-align: middle;
 }
+
+/* Removing the recording: red on hover, like the other deletes. */
+.recording .recording-remove:hover,
+.recording .recording-remove:focus-visible {
+  color: #ff8a7a;
+  border-color: rgba(255, 110, 90, 0.55);
+  background: rgba(255, 90, 70, 0.14);
+}
+
+/* Replay the section, over the stage on hover: where the eye already is. */
+.preview-replay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.05rem 0.6rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(18, 16, 20, 0.72);
+  backdrop-filter: blur(3px);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+.preview-frame:hover .preview-replay,
+.preview-replay:focus-visible {
+  opacity: 1;
+}
+.preview-replay:hover {
+  border-color: var(--tungsten);
+  color: var(--tungsten-hi);
+}
+@media (hover: none) {
+  .preview-replay {
+    display: none;
+  }
+}
