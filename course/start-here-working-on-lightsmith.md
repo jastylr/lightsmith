@@ -1,10 +1,19 @@
-# Start here: working on Lightsmith yourself
+# Level 0: Your first commit
 
-*Make a change, see it on your Mac, and put it live, without any risk to the site that's already running.*
+*Start here: working on Lightsmith yourself.*
 
-This guide is for your first changes: fixing a word, rewording a hint, renaming a button. It uses **GitHub Desktop** and **VS Code**, and shows the **Terminal** command for every step, so you can learn either way. No programming is needed for text changes.
+**By the end of this level** you'll have changed Lightsmith, seen the change on your Mac, and put it live, without any risk to the site that's already running.
 
-The rest of the course (from Chapter 2) teaches how the code works. Come back to this page whenever you need the steps.
+| | |
+|---|---|
+| **Quests** | 4 main quests and 1 side quest, at the end of this page |
+| **Badges** | 🧰 Toolbox · ✍️ First Commit · ✅ Green Check · 🚀 Shipped · 🛟 Safety Net · ⚔️ Conflict Tamer (side quest) |
+| **Time** | About an hour for setup, then 20 minutes a quest |
+| **Your progress** | Tick things off in [progress.md](progress.md) |
+
+This level is for your first changes: fixing a word, rewording a hint, renaming a button. It uses **GitHub Desktop** and **VS Code**, and shows the **Terminal** command for every step, so you can learn either way. No programming is needed for text changes.
+
+The levels after this one (Level 1 is Chapter 1, and so on) teach how the code works. Come back to this page whenever you need the steps.
 
 ---
 
@@ -232,9 +241,74 @@ I push to `main` directly when you ask me to change something. Two habits keep u
 - **Start every change with step 1**, so your branch begins from what I've pushed.
 - **Tell me when you have a branch open** on files I might change, or merge yours first. If we both changed the same lines, the **Update from main** row above sorts it out.
 
-## Check yourself
+## Quests
+
+Each quest is a real change, made the real way: on a branch, through a pull request. When you finish one, tick it in [progress.md](progress.md). Ticking it is a change too, so commit it on your next branch.
+
+### Quest 0.1: Pack your toolbox 🧰
+
+Do the [one-time setup](#one-time-setup). You've won when `npm run dev` shows Lightsmith at http://localhost:5173 and `npm test` ends with `fail 0`.
+
+**Badge: 🧰 Toolbox**
+
+### Quest 0.2: Sign the guest book ✍️ ✅
+
+Make your first change somewhere it can't affect anything: the course's own progress page.
+
+1. Start a branch called `player-one` (step 2).
+2. Open `course/progress.md` and replace `(your name)` on the **Player** line with your name.
+3. Commit ("Sign the guest book"), push, open a pull request, and wait for the green check (steps 7 to 9).
+4. Merge it (step 10), and go back to main (step 11).
+
+**Badges: ✍️ First Commit** (step 7) **and ✅ Green Check** (step 9)
+
+### Quest 0.3: Fix something you've been meaning to 🚀
+
+Pick one piece of text in the app that you've always found unclear: a label, a hint, a button. Find it (step 4), reword it (step 5), check it in your local copy, and take it all the way to the live site. Open jastylr.github.io/lightsmith afterwards and find your words.
+
+If nothing comes to mind, try this: on the Show control page, the hint under **Devices** begins "Plug in your devices". Rewrite it in your own voice.
+
+**Badge: 🚀 Shipped**
+
+### Quest 0.4: Break it on purpose 🛟
+
+Learn to undo before you need to.
+
+1. On a new branch, delete a whole line in `src/ui/ShowFile.tsx` and save. Watch the app in Chrome complain.
+2. Put it back with **Discard Changes** (or `git restore`). The app recovers.
+3. Now make a harmless change (add a blank line to `README.md`), commit it, and undo the commit with **Undo** (or `git reset --soft HEAD~1`). Then discard the change too.
+4. Delete the branch: nothing from this quest should ever reach main.
+
+**Badge: 🛟 Safety Net**
+
+### Side quest: Tame a conflict ⚔️
+
+A conflict happens when two changes touch the same line. Make one, so a real one never scares you.
+
+1. On GitHub, open `course/progress.md`, click the pencil, change the **Player** line to add a nickname, and commit it straight to main. (This once, on a file no one else uses, editing main on the website is fine.)
+2. On your Mac, *without pulling first*, start a branch and change the same line differently. Commit it.
+3. **Branch → Update from main** (or `git fetch` then `git merge origin/main`). Git reports a conflict.
+4. In VS Code, choose one version (or write a new one), save, commit, push and open a pull request.
+
+**Badge: ⚔️ Conflict Tamer**
+
+## Quiz
+
+Answer each one in your head, then open the answer.
 
 1. Why does a branch make it safe to try things?
+   <details><summary>Answer</summary>Your commits stay on the branch. <code>main</code>, which is what the live site is built from, only changes when you merge a pull request, so nothing on the branch can reach the site by accident.</details>
+
 2. What has to happen for a change to reach jastylr.github.io/lightsmith?
-3. You changed a mood's name in `presets.ts`. Which part of the entry can you change, and which must stay the same?
+   <details><summary>Answer</summary>It's committed on a branch, pushed, opened as a pull request, passes the Test and deploy check, and is merged into <code>main</code>. GitHub Actions then builds and publishes the site, about a minute later.</details>
+
+3. You want to rename a mood in <code>presets.ts</code>. Which part of the entry can you change, and which must stay the same?
+   <details><summary>Answer</summary>Change the <code>label</code> (what people see). Keep the <code>id</code>: saved projects refer to it, so changing it would break people's songs.</details>
+
 4. Your pull request shows a red cross. Where do you look first?
+   <details><summary>Answer</summary>Click <strong>Details</strong> beside it. The log names the step that failed, and usually the file and line. Fix it on your Mac, commit and push again: the pull request runs the checks again by itself.</details>
+
+5. You've just noticed you've been editing on <code>main</code>. What now?
+   <details><summary>Answer</summary>Nothing is lost and nothing is live yet. Make a new branch: GitHub Desktop offers to bring your changes with you (<code>git switch -c</code> does it in the Terminal). Commit there.</details>
+
+**Level 0 complete** when you have 🧰, ✍️, ✅, 🚀 and 🛟. Tick it off in [progress.md](progress.md), then on to [Level 1: What we're building](01-what-were-building.md).
