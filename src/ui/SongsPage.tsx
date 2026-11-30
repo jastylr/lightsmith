@@ -3721,17 +3721,20 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                                 ? `The other lights carry on with ${s.name}'s look; only the focus ${st.lights?.length === 1 ? "light" : "lights"} change, to full warm white`
                                 : restOf(st) === "dark"
                                   ? "Every other light goes dark, the stage held still"
-                                  : "The rest of the look stays on at half, held still"
+                                  : restOf(st) === "dim-moving"
+                                    ? "The rest of the look carries on at half, still moving; its effects and chasers wait until the event ends"
+                                    : "The rest of the look stays on at half, held still"
                             }
                           >
                             <Segmented
                               label="Everything else"
                               value={restOf(st)}
-                              onChange={(v: "as-is" | "dark" | "dim") => edit(st.id, { focusRest: v })}
+                              onChange={(v: "as-is" | "dark" | "dim" | "dim-moving") => edit(st.id, { focusRest: v })}
                               options={[
                                 { value: "as-is", label: "As it is" },
-                                { value: "dark", label: "Dark" },
+                                { value: "dim-moving", label: "Dimmed" },
                                 { value: "dim", label: "Dimmed, held still" },
+                                { value: "dark", label: "Dark" },
                               ]}
                             />
                           </Field>

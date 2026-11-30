@@ -310,3 +310,25 @@ test("a focus on chosen lights, or leaving everything else as it is", () => {
   // An older focus (by place, no choice made) still darkens the rest.
   assert.equal(isWhole({ style: "focus" }), true);
 });
+
+test("a focus with everything else dimmed but still moving", () => {
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const wash = rig.fixtures.find((f) => f.role === "side")!.fixtureId;
+  const s: Section = { ...intro([{ ...newStop(4, 4), style: "focus", lights: [wash], focusRest: "dim-moving" }]), mood: "energetic", pattern: "waves", movement: "sweep", effects: { beatPulse: true } };
+  assert.equal(isWhole(s.stops![0]!), true, "dimming the rest takes the whole stage");
+  const ph = sectionPhases(s);
+  const l = phaseLook(s, ph[1]!, 1, [], rig)!;
+  assert.deepEqual([l.pattern, l.movement], ["waves", "sweep"], "still moving");
+  assert.deepEqual(l.lights?.[String(wash)], { color: "warmWhite", level: 1 });
+  const lv = lightLevels(s);
+  assert.deepEqual(l.brightness, { backdrop: lv.backdrop.level * FOCUS_DIM, side: lv.side.level * FOCUS_DIM, mover: lv.mover.level * FOCUS_DIM, front: lv.front.level * FOCUS_DIM });
+  assert.deepEqual(l.effects, {}, "effects wait");
+  assert.ok(!Object.values(l.lights ?? {}).some((x) => x.off), "nothing switched off");
+});

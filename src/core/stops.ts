@@ -27,10 +27,11 @@ export interface SectionStop {
   /** For "focus": where the spotlight is (stage right when unset). */
   focus?: Side;
   /**
-   * For "focus": everything else dark, held still and dimmed, or carrying on as it is.
-   * Unset: dark when the focus picks its lights by place, as it is when you chose them.
+   * For "focus": everything else dark, dimmed and held still ("dim"), dimmed but still
+   * moving ("dim-moving"), or carrying on as it is. Unset: dark when the focus picks its
+   * lights by place, as it is when you chose them.
    */
-  focusRest?: "dark" | "dim" | "as-is";
+  focusRest?: "dark" | "dim" | "dim-moving" | "as-is";
   /** Switched off: kept, but not played (in the show or the preview) until switched back on. */
   off?: boolean;
   /** The lights it affects (fixture IDs); unset means every light. */
@@ -306,11 +307,13 @@ export function stopLook(s: Section, st: SectionStop, song: Section[] = [], rig?
       // Focus there. Held still, with the rest off (by default) or dimmed.
       const side = st.focus ?? "SR";
       const rest = restOf(st);
-      const look: Section = { ...still(s), focus: st.lights ? "all" : side };
+      // Dimmed but moving: the look carries on (its patterns, movement and color changes),
+      // at half; its effects and chasers wait, since they'd strike through at full.
+      const look: Section = rest === "dim-moving" ? { ...s, transition: "snap", effects: {}, sequences: [], focus: st.lights ? "all" : side } : { ...still(s), focus: st.lights ? "all" : side };
       const keep = new Set(eventLights(st, rig));
       const lights: NonNullable<Section["lights"]> = {};
       if (st.lights) for (const id of keep) lights[String(id)] = { color: "warmWhite", level: 1 };
-      if (rest === "dim" || !rig) {
+      if (rest === "dim" || rest === "dim-moving" || !rig) {
         // A section's Focus dims the floor, front and moving lights; a dimmed focus event
         // dims the backdrop too (and, with lights chosen, every kind), so the spot stands out.
         const back = lightLevels(s).backdrop.level;
