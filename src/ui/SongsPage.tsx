@@ -3484,7 +3484,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
   // What an event does, and on which lights: "Flash on Backdrop · 2".
   const whatOf = (st: SectionStop) => {
     const what = st.style === "chaser" ? (sequences.find((q) => q.id === st.chaser)?.name ?? "A chaser") : stopLabel(st, song);
-    return st.lights ? `${what} on ${describeLights(new Set(st.lights), lights, false)}` : what;
+    return !st.lights ? what : st.lights.length ? `${what} on ${describeLights(new Set(st.lights), lights, false)}` : `${what}, on no lights yet`;
   };
   const add = () => {
     // The first free beat from the middle of the section on.

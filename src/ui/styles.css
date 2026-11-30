@@ -1983,7 +1983,7 @@ input.zoom-slider::-moz-range-thumb {
   border-color: var(--tungsten);
   color: var(--tungsten-hi);
 }
-.lights-chip.empty {
+.lights-chip.none-chosen {
   border-style: dashed;
   color: var(--muted);
 }

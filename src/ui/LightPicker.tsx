@@ -18,7 +18,7 @@ const ROLE_ORDER: Role[] = ["backdrop", "mover", "side", "front"];
 
 /** Names a set of lights briefly: "Backdrop · 4", "Backdrop + Moving heads · 6", "All lights · 8". */
 export function describeLights(ids: Set<number>, lights: Light[], custom: boolean): string {
-  if (ids.size === 0) return "No lights";
+  if (ids.size === 0) return "No lights chosen";
   const roles = ROLE_ORDER.filter((r) => lights.some((l) => l.role === r && ids.has(l.id)));
   const allRoles = ROLE_ORDER.filter((r) => lights.some((l) => l.role === r));
   const name = roles.length === allRoles.length && roles.length > 1 ? "All lights" : roles.length <= 2 ? roles.map((r) => ROLE_LABEL[r]).join(" + ") : `${roles.length} kinds`;
@@ -39,7 +39,7 @@ export function LightPicker({ title, chosen, custom, lights, needsRgb, onChange 
   const set = new Set(chosen.filter((id) => lights.some((l) => l.id === id && (!needsRgb || l.hasRgb))));
   return (
     <>
-      <button ref={chip} type="button" className={`lights-chip${open ? " open" : ""}${set.size ? "" : " empty"}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog" title="Choose which lights run this">
+      <button ref={chip} type="button" className={`lights-chip${open ? " open" : ""}${set.size ? "" : " none-chosen"}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog" title="Choose which lights run this">
         <Icon name="stage" size={14} />
         <span>{describeLights(set, lights, custom)}</span>
         <Icon name="chevronDown" size={13} />
