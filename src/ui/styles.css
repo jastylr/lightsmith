@@ -9270,3 +9270,20 @@ dialog.shortcuts {
   justify-self: start;
   width: auto;
 }
+/* In an open event, one setting per line: a note growing or shrinking under one (say,
+   "As it is" against "Dark") never moves the others. Controls keep their own width
+   rather than stretching to their note's, and notes wrap at a readable measure. */
+.event-item .stop-row.event-edit {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+}
+.event-edit > .field {
+  max-width: 100%;
+}
+.event-edit .field > :not(.field-label):not(.field-hint) {
+  align-self: flex-start;
+}
+.event-edit .field-hint {
+  max-width: 34rem;
+}
