@@ -305,7 +305,11 @@ function SectionLook({
     const color = fixed ? `rgb(${fixed.join(",")})` : lookFillOf(id);
     return { key: `strobe-${id}`, color, anim: <animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.05;0.14;1" dur={`${beat / strobeRateOf(section.effects)}s`} repeatCount="indefinite" /> };
   };
-  const chaserOf = (id: number) => (animate ? [...chaserLights.filter((c) => c.id === id).flatMap((c) => c.layers), ...(strobing.has(id) ? [strobeLayer(id)] : [])] : []);
+  // Beat pulse, on the lights chosen for it, as the show plays it: warm white on each beat
+  // for a fifth of it, fading out over the next half.
+  const pulsing = new Set(section.effects.beatPulse ? effectTargets(section, "beatPulse", rig) : []);
+  const pulseLayer = (id: number) => ({ key: `pulse-${id}`, color: "#ffd7a0", anim: <animate attributeName="opacity" values="0.9;0.9;0;0" keyTimes="0;0.2;0.7;1" dur={`${beat}s`} repeatCount="indefinite" /> });
+  const chaserOf = (id: number) => (animate ? [...chaserLights.filter((c) => c.id === id).flatMap((c) => c.layers), ...(strobing.has(id) ? [strobeLayer(id)] : []), ...(pulsing.has(id) ? [pulseLayer(id)] : [])] : []);
   const fronts = byRole("front");
   // Colors are handed out stage left first, the same way the export does it.
   const stageIndex = (list: { pos?: { x: number } }[], i: number) =>
@@ -657,7 +661,7 @@ function SectionLook({
         const paint = o.off ? DARK_LENS : steady ? color : c.fill;
         const anim = steady || o.off ? null : c.anim;
         const sideLevel = o.off ? 0 : focused ? 1 : (o.level ?? lv.side.level) * (focusing ? FOCUS_DIM : 1);
-        // Beat pulse, or the pattern when it runs on this light (rigs without a backdrop).
+        // The pattern, when it runs on this light (rigs without a backdrop). (Beat pulse is a layer of its own, on the lights chosen for it.)
         const onPattern = !!pattern.algorithm && family !== "solid" && patternOn.has(f.fixtureId);
         // A side-to-side swap (from the mood): each side bright in turn, the other at about a third.
         const swapSec = view.mood.side === "swapBeat" ? beat : view.mood.side === "swapBar" ? beat * section.beatsPerBar : 0;
@@ -666,9 +670,7 @@ function SectionLook({
           <animate attributeName="opacity" values={f.side === "SL" ? "1;0.35" : "0.35;1"} keyTimes="0;0.5" calcMode="discrete" dur={`${2 * swapSec}s`} repeatCount="indefinite" />
         ) : null;
         const pulse =
-          animate && section.effects.beatPulse ? (
-            <animate attributeName="opacity" values="1;0.35;0.35" keyTimes="0;0.4;1" dur={`${beat}s`} repeatCount="indefinite" />
-          ) : animate && onPattern ? (
+          animate && onPattern ? (
             <animate attributeName="opacity" values="0.35;1;0.35" dur={`${cycle}s`} begin={`${-rnd(f.fixtureId * 7) * cycle}s`} repeatCount="indefinite" />
           ) : null;
         if (mountOf(f) === "truss") {
@@ -982,9 +984,10 @@ function SectionLook({
 
       {/* Chasers: each step lights its lights, on top of the look */}
       {animate &&
-        [...chaserLights, ...[...strobing].map((id) => ({ id, layers: [strobeLayer(id)] }))].map(({ id, layers }) => {
+        [...chaserLights, ...[...strobing].map((id) => ({ id, layers: [strobeLayer(id)] })), ...[...pulsing].map((id) => ({ id, layers: [pulseLayer(id)] }))].map(({ id, layers }) => {
           const f = rig.fixtures.find((x) => x.fixtureId === id);
-          if (!f?.pos || f.role === "ignore") return null;
+          // Moving heads draw theirs in their beams.
+          if (!f?.pos || f.role === "ignore" || (f.role === "mover" && pulsing.has(id) && layers.some((l) => l.key === `pulse-${id}`))) return null;
           return layers.map(({ color, anim, key }) => {
             if (f.role === "backdrop") {
               const x = xAt(f.pos!.x, 0) - barW / 2;

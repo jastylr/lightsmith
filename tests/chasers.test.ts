@@ -88,3 +88,23 @@ test("a chaser step can point the moving heads: the builder takes the places in 
   assert.equal(val(p.pan!), 42);
   assert.equal(val(p.tilt!), 70);
 });
+
+test("beat pulse runs on the lights chosen for it, in the show", async () => {
+  const core = await import("../src/core/index");
+  const { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } = await import("./fixtures");
+  const defs = new Map<string, import("../src/core/index").FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = core.parseFixtureDef(x);
+    defs.set(core.fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = core.parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = core.matchProfiles(ws.fixtures, defs);
+  const real = core.guessRig(ws.fixtures, profiles);
+  const bars = real.fixtures.filter((f) => f.role === "backdrop").map((f) => f.fixtureId);
+  const sec = { ...core.newSection("chorus", 120), effects: { beatPulse: true }, effectTargets: { beatPulse: bars } };
+  core.generateSong({ ws, profiles, rig: real, song: { id: "s", title: "Pulse", bpm: 120, sections: [sec] } });
+  const re = core.parseWorkspace(core.serializeWorkspace(ws));
+  const scene = core.childElements(re.engine, "Function").find((f) => core.getAttr(f, "Name")?.startsWith("Beat pulse") && core.getAttr(f, "Type") === "Scene")!;
+  const lit = core.childElements(scene, "FixtureVal").map((v) => Number(core.getAttr(v, "ID"))).sort();
+  assert.deepEqual(lit, [...bars].sort());
+});
