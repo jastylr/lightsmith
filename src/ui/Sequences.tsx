@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   colorName,
   stepLightColor,
@@ -31,6 +31,8 @@ import { AddColor, cssColor } from "./ColorPicker";
 import { Dropdown, DurationInput, Field, NumberInput, OnOff, Segmented, type Option } from "./controls";
 import { ChaserBuilderDialog } from "./ChaserBuilder";
 import { Icon } from "./icons";
+import { PlayheadContext, SongSectionsContext } from "./StagePreview";
+import { toast } from "./Toast";
 import { MiniStage, type Light } from "./LightPicker";
 
 const secs = (ms: number) => (ms >= 10000 ? `${Math.round(ms / 100) / 10} s` : ms >= 1000 ? `${(ms / 1000).toFixed(2).replace(/0$/, "")} s` : `${Math.round(ms)} ms`);
@@ -87,6 +89,19 @@ export function SequencesCard({
     setOpen(q.id);
   };
   const [building, setBuilding] = useState(false);
+  // "At the playhead": how far into this section the playhead is (read at the click).
+  const playhead = useContext(PlayheadContext);
+  const songSections = useContext(SongSectionsContext);
+  const delayAtPlayhead = (id: string) => {
+    const i = songSections.findIndex((x) => x.id === s.id);
+    const start = songSections.slice(0, i).reduce((t, x) => t + sectionMs(x), 0);
+    const ms = playhead.current - start;
+    if (i < 0 || ms < 0 || ms >= sectionMs(s)) {
+      toast(`Put the playhead inside ${s.name}, where the chaser should start.`);
+      return;
+    }
+    setDelay(id, Math.round(ms) / 1000);
+  };
   const addOptions: Option<string>[] = [
     { value: "build", label: "Build one…", description: "Answer a few questions (which lights, how it moves, colors, speed) and watch it on your stage as you go", group: "Make one" },
     ...QUICK_STARTS.map((q) => ({ value: `quick:${q.id}`, label: q.label, description: q.description, group: "Start from" })),
@@ -170,6 +185,9 @@ export function SequencesCard({
                 <span>Starts after</span>
                 <DurationInput label={`${q.name} starts after`} valueMs={u.delay * 1000} maxMs={600_000} stepMs={100} onChange={(ms) => setDelay(u.id, ms / 1000)} />
               </label>
+              <button type="button" className="cue-action" onClick={() => delayAtPlayhead(u.id)} title="Start the chaser where the timeline's playhead is: put the playhead where it should start, then click this" aria-label={`Start ${q.name} at the playhead`}>
+                <Icon name="focus" size={15} />
+              </button>
               <button type="button" className="cue-action" onClick={() => onPlay(false)} title="Play this section in the preview from the start, delay included" aria-label="Play from the start">
                 <Icon name="play" size={15} />
               </button>

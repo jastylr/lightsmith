@@ -8,6 +8,7 @@ import {
   newStop,
   canFade,
   isWhole,
+  splitStops,
   restOf,
   STOP_STYLES,
   stopLabel,
@@ -331,14 +332,27 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
    * still plays both. Chasers and lightning stay with the first half, since
    * they're timed from the start; the second half can then get its own look.
    */
-  const split = (s: Section) => {
+  const splitInto = (s: Section, firstBars: number) => {
     const i = song.sections.findIndex((x) => x.id === s.id);
-    const half = s.bars / 2;
     const base = s.name.replace(/ \(1 of 2\)$/, "");
-    const first: Section = { ...s, bars: half, name: `${base} (1 of 2)`, autoAdvance: true };
-    const second: Section = { ...s, id: newId("sec"), bars: half, name: `${base} (2 of 2)`, trigger: undefined, sequences: [], effects: { ...s.effects, lightning: false }, colors: [...s.colors], transition: "snap", autoAdvance: s.autoAdvance };
+    // Each half keeps the events in its own part (one running across the cut carries on into the second).
+    const [firstStops, secondStops] = splitStops(s.stops, firstBars * s.beatsPerBar);
+    const first: Section = { ...s, bars: firstBars, name: `${base} (1 of 2)`, autoAdvance: true, stops: firstStops };
+    const second: Section = { ...s, id: newId("sec"), bars: s.bars - firstBars, name: `${base} (2 of 2)`, trigger: undefined, sequences: [], effects: { ...s.effects, lightning: false }, colors: [...s.colors], transition: "snap", autoAdvance: s.autoAdvance, stops: secondStops };
     set({ sections: [...song.sections.slice(0, i), first, second, ...song.sections.slice(i + 1)] });
     setSelected(second.id);
+  };
+  const split = (s: Section) => splitInto(s, s.bars / 2);
+  /** Split on the beat nearest the playhead, which has to be inside the section. */
+  const splitAtPlayhead = (s: Section) => {
+    const i = song.sections.findIndex((x) => x.id === s.id);
+    const start = song.sections.slice(0, i).reduce((t, x) => t + sectionMs(x), 0);
+    const beats = Math.round((playheadAt.current - start) / (60000 / s.bpm));
+    if (beats <= 0 || beats >= s.bars * s.beatsPerBar) {
+      toast(`Put the playhead inside ${s.name} (not right at its start or end) to split it there.`);
+      return;
+    }
+    splitInto(s, beats / s.beatsPerBar);
   };
   /** Copy a section's individual light settings to every section of its type, or the whole song. */
   const copyLights = (from: Section, scope: "type" | "song") => {
@@ -542,6 +556,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
                     name={current.name}
                     items={[
                       { label: "Split into two linked halves", hint: "Same look, one cue plays both", icon: "split", onPick: () => split(current) },
+                      { label: "Split at the playhead", hint: "Two linked parts, cut on the beat nearest the playhead", icon: "split", onPick: () => splitAtPlayhead(current) },
                       { label: "Duplicate", hint: "Add a copy after this section", icon: "copy", onPick: () => duplicate(current) },
                       { label: "Delete", hint: "Undo brings it back", icon: "trash", danger: true, onPick: () => remove(current) },
                     ]}
@@ -551,7 +566,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
                   set({ sections: song.sections.map((x) => (ids.includes(x.id) ? (withStops ? { ...copyLook(current, x), stops: copiedStops(current, x) } : copyLook(current, x)) : x)) });
                   sendCommand({ type: "flash", ids });
                   toast(`Copied the look${withStops ? " and events" : ""} of ${current.name} to ${ids.length} ${ids.length === 1 ? "section" : "sections"}`);
-                }} previewSection={playingId || stageId ? song.sections.find((x) => x.id === (playingId ?? stageId)) : undefined} previewPlaying={!!playingId} profiles={store.profiles} onRigChange={store.setRig} sequences={store.project.sequences ?? []} onSequences={store.setSequences} presets={store.project.presets ?? []} onPresets={store.setPresets} control={store.project.control} onControl={store.setControl} view={pview} onView={setPview} names={fixtureNames} chaserUses={chaserUses} showFile={store.showFile} replay={replay} onReplay={(skip) => setReplay((r) => ({ n: r.n + 1, skip }))} s={current} songBpm={song.bpm} gesture={gesture} popped={popped} onPopOut={() => setPopped(true)} onPopIn={() => setPopped(false)} onCopyLights={(scope) => copyLights(current, scope)} rig={store.project.rig} lights={lights} onChange={(p) => setSection(current.id, p)} index={song.sections.indexOf(current)} prevSection={song.sections[song.sections.indexOf(current) - 1]} nextSection={song.sections[song.sections.indexOf(current) + 1]} />
+                }} previewSection={playingId || stageId ? song.sections.find((x) => x.id === (playingId ?? stageId)) : undefined} previewPlaying={!!playingId} profiles={store.profiles} onRigChange={store.setRig} sequences={store.project.sequences ?? []} onSequences={store.setSequences} presets={store.project.presets ?? []} onPresets={store.setPresets} control={store.project.control} onControl={store.setControl} view={pview} onView={setPview} names={fixtureNames} chaserUses={chaserUses} showFile={store.showFile} replay={replay} onReplay={(skip) => setReplay((r) => ({ n: r.n + 1, skip }))} s={current} songBpm={song.bpm} gesture={gesture} popped={popped} onPopOut={() => setPopped(true)} onPopIn={() => setPopped(false)} onCopyLights={(scope) => copyLights(current, scope)} rig={store.project.rig} lights={lights} onChange={(p) => setSection(current.id, p)} onChangeSection={setSection} index={song.sections.indexOf(current)} prevSection={song.sections[song.sections.indexOf(current) - 1]} nextSection={song.sections[song.sections.indexOf(current) + 1]} />
             )}
             {libraryFor && song.sections.some((x) => x.id === libraryFor) && (
               <LookLibraryDialog
@@ -1937,6 +1952,7 @@ function LookEditor({
   lights,
   index,
   onChange,
+  onChangeSection,
   gesture,
   popped,
   onPopOut,
@@ -2013,6 +2029,8 @@ function LookEditor({
   lights: Light[];
   index: number;
   onChange: (p: Partial<Section>) => void;
+  /** Changes another section (the one before, for "Starts at the playhead"). */
+  onChangeSection: (id: string, p: Partial<Section>) => void;
   gesture: Gesture;
   popped: boolean;
   onPopOut: () => void;
@@ -2151,6 +2169,7 @@ function LookEditor({
   };
   const more = (id: string, items: [Level, boolean][]) => moreOf([[id, items]]);
   const songSections = useContext(SongSectionsContext);
+  const playhead = useContext(PlayheadContext);
   const cards: Record<string, { summary: string; changed: boolean }> = {
     mood: { summary: `${mood.label}, ${lower(energyOf(s.energy).label)} energy${Object.keys(s.brightness ?? {}).length ? ", own brightness" : ""}`, changed: Object.keys(s.brightness ?? {}).length > 0 },
     colors: {
@@ -2816,7 +2835,47 @@ function LookEditor({
                 )}
               </Field>
               <Field label="Length" hint={lengthLabel(s).includes("+") ? lengthLabel(s).slice(lengthLabel(s).indexOf("+")) : undefined}>
-                <NumberInput label="Length in whole bars" value={Math.max(1, Math.floor(s.bars + 1e-6))} min={1} max={256} suffix="bars" onChange={(bars) => onChange({ bars: Math.max(1, Math.round(bars)) + Math.max(0, s.bars - Math.floor(s.bars + 1e-6)) })} />
+                <span className="stop-len">
+                  <NumberInput label="Length in whole bars" value={Math.max(1, Math.floor(s.bars + 1e-6))} min={1} max={256} suffix="bars" onChange={(bars) => onChange({ bars: Math.max(1, Math.round(bars)) + Math.max(0, s.bars - Math.floor(s.bars + 1e-6)) })} />
+                  {index > 0 && (
+                    <button
+                      type="button"
+                      className="ghost small"
+                      onClick={() => {
+                        // The section before ends (and so this one starts) on the beat nearest the playhead.
+                        const prev = songSections[index - 1]!;
+                        const prevStart = songSections.slice(0, index - 1).reduce((t, x) => t + sectionMs(x), 0);
+                        const ms = playhead.current - prevStart;
+                        if (ms < 60000 / prev.bpm / 2) {
+                          toast(`The playhead is before ${prev.name} starts. Move it to where ${s.name} should start.`);
+                          return;
+                        }
+                        onChangeSection(prev.id, { bars: barsForLength(ms, prev, "beat") });
+                      }}
+                      title={`Start this section on the beat nearest the playhead: put the playhead where ${s.name} begins in the music, then click this. ${songSections[index - 1]?.name ?? "The section before"} gets longer or shorter to meet it, and this section and the ones after move to follow.`}
+                    >
+                      <Icon name="focus" size={14} /> Starts at the playhead
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ghost small"
+                    onClick={() => {
+                      // The section ends on the beat nearest the playhead (read at the click).
+                      const i = songSections.findIndex((x) => x.id === s.id);
+                      const start = songSections.slice(0, i).reduce((t, x) => t + sectionMs(x), 0);
+                      const ms = playhead.current - start;
+                      if (ms < 60000 / s.bpm / 2) {
+                        toast(`The playhead is before ${s.name} starts. Move it to where ${s.name} should end.`);
+                        return;
+                      }
+                      onChange({ bars: barsForLength(ms, s, "beat") });
+                    }}
+                    title="End this section on the beat nearest the playhead: put the playhead where the next part of the song begins, then click this. (The sections after it move to follow.)"
+                  >
+                    <Icon name="focus" size={14} /> Ends at the playhead
+                  </button>
+                </span>
               </Field>
               <Field label="In time" hint="Written the way QLC+ writes times, such as 1m05s200ms, to the nearest 10 ms.">
                 <DurationInput label="Length as a time" valueMs={sectionMs(s)} minMs={100} maxMs={3_600_000} stepMs={(60000 / s.bpm) * s.beatsPerBar} onChange={(ms) => onChange({ bars: barsForLength(ms, s, "off") })} />
@@ -3437,6 +3496,20 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
     save([...stops, st]);
     show(st.id);
   };
+  // The event ends exactly where the playhead is (read at the click), which has to be after its start, in this section.
+  const endAtPlayhead = (st: SectionStop) => {
+    const pos = musicalPosition(song, playhead.current);
+    const end = (playhead.current - startMs) / beatMs;
+    if (pos.section !== idx && end > total + 1e-6) {
+      toast(`The playhead is past the end of ${s.name}. Move it to where the event should end.`);
+      return;
+    }
+    if (end <= st.at + 0.01) {
+      toast("The playhead is before the event starts. Move it to where the event should end.");
+      return;
+    }
+    edit(st.id, { length: Math.min(end, total) - st.at });
+  };
   // Where an event falls, as the transport counts it: bar, beat, sixteenth.
   const placeOf = (st: SectionStop) => {
     const bar = Math.floor(st.at / s.beatsPerBar + 1e-9) + 1;
@@ -3558,6 +3631,9 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                         <span className="stop-len">
                           <NumberInput label="Length" value={Math.round(lenIn * 100) / 100} min={unit === "seconds" ? 0.05 : 0.25} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} onChange={(v) => edit(st.id, { length: Math.max(0.1, toBeats(v)) })} />
                           <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
+                          <button type="button" className="ghost small" onClick={() => endAtPlayhead(st)} title="End the event exactly where the timeline's playhead is: put the playhead where it should end, then click this">
+                            <Icon name="focus" size={14} /> Ends at the playhead
+                          </button>
                         </span>
                       </Field>
                       {st.style !== "chaser" && (

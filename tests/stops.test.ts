@@ -2,7 +2,7 @@
 // look) with no cue of its own, then the section's look straight back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, isWhole, phaseLook, touchedLights, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, splitStops, isWhole, phaseLook, touchedLights, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
@@ -331,4 +331,16 @@ test("a focus with everything else dimmed but still moving", () => {
   assert.deepEqual(l.brightness, { backdrop: lv.backdrop.level * FOCUS_DIM, side: lv.side.level * FOCUS_DIM, mover: lv.mover.level * FOCUS_DIM, front: lv.front.level * FOCUS_DIM });
   assert.deepEqual(l.effects, {}, "effects wait");
   assert.ok(!Object.values(l.lights ?? {}).some((x) => x.off), "nothing switched off");
+});
+
+test("splitting a section shares its events between the halves", () => {
+  const evs = [{ ...newStop(2, 1), id: "a" }, { ...newStop(6, 4), id: "b", fadeIn: 1 }, { ...newStop(12, 2), id: "c" }];
+  const [first, second] = splitStops(evs, 8);
+  assert.deepEqual(first!.map((x) => [x.id, x.at, x.length]), [["a", 2, 1], ["b", 6, 2]]);
+  // b ran across the cut: its last 2 beats carry on at the start of the second half (no fade again).
+  assert.deepEqual(second!.map((x) => [x.at, x.length]), [[0, 2], [4, 2]]);
+  assert.equal(second![0]!.fadeIn, undefined);
+  assert.notEqual(second![0]!.id, "b");
+  assert.equal(second![1]!.id, "c");
+  assert.deepEqual(splitStops(undefined, 4), [undefined, undefined]);
 });

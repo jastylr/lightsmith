@@ -164,6 +164,26 @@ export interface SectionPhase {
 }
 
 /**
+ * A section's events shared between its two halves when it's split `cut` beats in: those
+ * before the cut stay in the first, those after move to the second (counted from its
+ * start), and one that runs across the cut carries on into the second for the rest of it.
+ */
+export function splitStops(stops: SectionStop[] | undefined, cut: number): [SectionStop[] | undefined, SectionStop[] | undefined] {
+  const first: SectionStop[] = [];
+  const second: SectionStop[] = [];
+  for (const st of stops ?? []) {
+    if (st.at >= cut - 1e-9) second.push({ ...st, at: st.at - cut });
+    else {
+      first.push({ ...st, length: Math.min(st.length, cut - st.at) });
+      const rest = st.at + st.length - cut;
+      // Its fade in played in the first half; the rest picks up at once.
+      if (rest > 1e-9) second.push({ ...st, id: newId(), at: 0, length: rest, fadeIn: undefined });
+    }
+  }
+  return [first.length ? first : undefined, second.length ? second : undefined];
+}
+
+/**
  * Another section's stops, for "Copy look to": each a fresh copy at the same
  * place, leaving out any that would start past the end of a shorter section and
  * shortening one that would run past it.
