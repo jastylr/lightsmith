@@ -162,11 +162,14 @@ export function RecordingControls({
   busy,
   error,
   playheadMs,
+  onSeek,
   waveSize,
   onWaveSize,
 }: {
-  /** Where the playhead is, for "Start at the playhead". */
+  /** Where the playhead is, for lining the recording up with it. */
   playheadMs: number;
+  /** Moves the playhead (after "Song starts here", to keep it on the same moment of the music). */
+  onSeek: (ms: number) => void;
   waveSize: WaveSize;
   onWaveSize: (w: WaveSize) => void;
   audio?: SongAudio;
@@ -202,8 +205,21 @@ export function RecordingControls({
         <span>Starts at</span>
         <DurationInput signed label="Where the recording starts on the song's timeline" valueMs={recordingStartMs(audio)} minMs={-Math.max(0, audio.durationMs - 1000)} maxMs={600_000} onChange={(ms) => onOffset(clampOffset(-ms, audio))} />
       </label>
-      <button type="button" className="ghost small" onClick={() => onOffset(clampOffset(-Math.round(playheadMs), audio))} title="Start the recording where the playhead is: drag the playhead to where the music should come in, then click this.">
-        Use playhead
+      {/* Lining the recording up with the playhead, either way round. */}
+      <button
+        type="button"
+        className="ghost small"
+        onClick={() => {
+          // The music under the playhead becomes bar 1, beat 1; the playhead follows it there.
+          onOffset(clampOffset(-(recordingStartMs(audio) - Math.round(playheadMs)), audio));
+          onSeek(0);
+        }}
+        title="Make the music under the playhead the start of the song (bar 1, beat 1): for a recording with a count-in, silence or an intro before the song begins. Put the playhead where the song starts, then click this."
+      >
+        Song starts here
+      </button>
+      <button type="button" className="ghost small" onClick={() => onOffset(clampOffset(-Math.round(playheadMs), audio))} title="Begin the recording where the playhead is: for music that comes in partway through the song (after a sample you play live, say). Put the playhead where the music should come in, then click this.">
+        Recording starts here
       </button>
       <WaveSizePicker value={waveSize} onChange={onWaveSize} />
       <button type="button" className={muted ? "ghost small icon-only mute-on" : "ghost small icon-only"} onClick={() => onMute(!muted)} disabled={track.status !== "ready"} aria-pressed={muted} aria-label={muted ? "Unmute the recording" : "Mute the recording"} title={muted ? "Unmute the recording" : "Mute the recording"}>

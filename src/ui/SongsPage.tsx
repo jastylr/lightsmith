@@ -793,7 +793,7 @@ function Timeline({
   onPickAudio: () => void;
   onDropAudio: (f: File) => void;
   /** The recording's controls, shown under the timeline. */
-  recording: (ctx: { playheadMs: number; waveSize: WaveSize; onWaveSize: (w: WaveSize) => void }) => ReactNode;
+  recording: (ctx: { playheadMs: number; onSeek: (ms: number) => void; waveSize: WaveSize; onWaveSize: (w: WaveSize) => void }) => ReactNode;
   sequences: Sequence[];
   /** Playback started (or jumped) to `at` seconds into a section: restart the preview there. */
   onPlayFrom: (section: string, at: number) => void;
@@ -1514,7 +1514,7 @@ function Timeline({
             pinTransportSlot,
           )}
         {stageFullScreen && stageTransportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} />, stageTransportSlot)}
-        {recording({ playheadMs: pos, waveSize, onWaveSize: setWaveSize })}
+        {recording({ playheadMs: pos, onSeek: seek, waveSize, onWaveSize: setWaveSize })}
         {!audio && <p className="hint">Drag a block to reorder it, or its right edge to change its length. Select one and press Delete to remove it.</p>}
         {tools}
         <div className="snap-pick" title="How a section's length snaps when you drag its edge. Hold Option (Alt) for one step finer, or Option and Shift to not snap at all.">
