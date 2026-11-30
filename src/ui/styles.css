@@ -3751,28 +3751,28 @@ input.zoom-slider::-moz-range-thumb {
   min-width: 15rem;
 }
 
-/* Rail: Simple / Standard / Pro */
+/* View mode: Simple / Full, at the top right of the Songs page */
 .level-switch {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0.2rem 0 0.9rem;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
 }
 .level-label {
-  font-size: 0.75rem;
-  color: var(--faint);
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 .level-options {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(4.2rem, 1fr));
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   overflow: hidden;
 }
 .level-options button {
   font: inherit;
-  font-size: 0.8rem;
-  padding: 0.35rem 0.2rem;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.7rem;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -5225,8 +5225,7 @@ body.is-scrubbing * {
 .rail-collapsed .rail-hide,
 .rail-collapsed .rail-text,
 .rail-collapsed .rail-songs,
-.rail-collapsed .rail-foot,
-.rail-collapsed .level-switch {
+.rail-collapsed .rail-foot {
   display: none;
 }
 .rail-collapsed .logo-mark {
@@ -9303,4 +9302,19 @@ dialog.shortcuts {
 }
 .event-edit .field-hint {
   max-width: 34rem;
+}
+
+/* A card's header marker: it has more settings in Full view. */
+.group-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.6rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 550;
+  color: var(--muted);
+  vertical-align: middle;
 }

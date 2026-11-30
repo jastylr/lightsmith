@@ -6,8 +6,8 @@ import { createContext, useContext, useState, type ReactNode } from "react";
  */
 export type Level = "simple" | "full";
 export const LEVELS: { value: Level; label: string; title: string }[] = [
-  { value: "simple", label: "Simple", title: "The essentials: mood, colors, pattern, where the heads point, effects" },
-  { value: "full", label: "Full", title: "Every setting" },
+  { value: "simple", label: "Simple", title: "The essentials: mood, colors, pattern, where the heads point, effects. Cards with more settings say \"More in Full\"." },
+  { value: "full", label: "Full", title: "Every setting in the section editor" },
 ];
 const RANK: Record<Level, number> = { simple: 0, full: 1 };
 export const atLeast = (level: Level, min: Level) => RANK[level] >= RANK[min];
@@ -43,3 +43,24 @@ export function LevelProvider({ children }: { children: ReactNode }) {
 }
 
 export const useLevel = () => useContext(LevelContext);
+
+/**
+ * View mode: Simple or Full. Only changes how many settings the section
+ * editor shows; the show is the same either way. Sits at the top right of
+ * the Songs page, the only page it changes.
+ */
+export function ViewModeSwitch() {
+  const { level, setLevel } = useLevel();
+  return (
+    <div className="level-switch" role="radiogroup" aria-label="View mode">
+      <span className="level-label">View mode</span>
+      <div className="level-options">
+        {LEVELS.map((l) => (
+          <button key={l.value} type="button" role="radio" aria-checked={level === l.value} className={level === l.value ? "on" : ""} title={l.title} onClick={() => setLevel(l.value)}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

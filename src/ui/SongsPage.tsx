@@ -93,7 +93,7 @@ import {
 import { AddColor, cssColor, MAX_COLORS, PaletteEditor } from "./ColorPicker";
 import { makePosition, PositionEditor, unusedSuggestions } from "./PositionsCard";
 import { SequencesCard } from "./Sequences";
-import { atLeast, useLevel, type Level } from "./level";
+import { atLeast, useLevel, ViewModeSwitch, type Level } from "./level";
 import { CopyLook, PresetBar } from "./PresetBar";
 import { TriggerField, triggerText } from "./TriggerField";
 
@@ -478,6 +478,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
               <Icon name="trash" size={16} />
             </button>
           </div>
+          <ViewModeSwitch />
           {/* The transport sits here, drawn by the timeline (or, before a song has sections, by the page). */}
           <div className="transport-slot" ref={setTransportSlot}>
             {song.sections.length === 0 && <TransportBar sections={[]} songBpm={song.bpm} posMs={0} totalMs={0} playing={false} onPlay={() => undefined} onSeek={() => undefined} onTempo={setTempo} onSignature={setSignature} />}
@@ -1668,7 +1669,7 @@ function Group({
   description: string;
   children: ReactNode;
   aside?: ReactNode;
-  card?: { id: string; closed: boolean; onToggle?: () => void; summary: string; changed: boolean; hidden?: boolean };
+  card?: { id: string; closed: boolean; onToggle?: () => void; summary: string; changed: boolean; hidden?: boolean; more?: boolean };
 }) {
   const bodyId = useId();
   if (card?.hidden) return null;
@@ -1684,6 +1685,11 @@ function Group({
           {closed && card?.changed && (
             <span className="group-changed" title="This card has settings of its own">
               Changed
+            </span>
+          )}
+          {card?.more && (
+            <span className="group-more" title="This card has more settings in Full view. Switch View mode to Full at the top right, or use More options at the bottom of the card.">
+              <Icon name="hidden" size={12} /> More in Full
             </span>
           )}
         </h3>
@@ -2168,6 +2174,9 @@ function LookEditor({
     return <MoreOptions used={used} onShow={() => setPeek(new Set([...peek, ...live.map(([id]) => id)]))} />;
   };
   const more = (id: string, items: [Level, boolean][]) => moreOf([[id, items]]);
+  // What each card hides in Simple (the same lists its "More options" uses),
+  // so its header can say there's more there in Full.
+  const hiddenIn = (groups: [string, [Level, boolean][]][]) => groups.reduce((n, [id, items]) => n + items.filter(([min]) => !sees(id, min)).length, 0);
   const songSections = useContext(SongSectionsContext);
   const playhead = useContext(PlayheadContext);
   const cards: Record<string, { summary: string; changed: boolean }> = {
@@ -2240,6 +2249,7 @@ function LookEditor({
   const card = (id: string) => ({
     ...cards[id]!,
     id,
+    more: hiddenIn(hides[id] ?? []) > 0,
     hidden: tab !== "all" && !STEPS.find((st) => st.id === shownTab)?.cards.includes(id),
     closed: foldable(id) && closed.has(id),
     onToggle:
@@ -2265,6 +2275,18 @@ function LookEditor({
     onChange({ moverShape: Object.keys(next).length ? next : undefined });
   };
   const showOwnLights = sees("lights", "full") || ownLights > 0;
+  type Hidden = [string, [Level, boolean][]][];
+  const hides: Record<string, Hidden> = {
+    mood: [["mood", [["full", Object.keys(s.brightness ?? {}).length > 0]]]],
+    colors: [["colors", [["full", s.colorFade || Object.keys(s.colorLayout ?? {}).length > 0 || Object.keys(s.colorSwitch ?? {}).length > 0 || Object.keys(s.colorRates ?? {}).length > 0]]]],
+    pattern: pattern.algorithm ? [["pattern", [["full", !!s.patternTargets]]]] : [],
+    movers: hasMovers ? [["movers", [["full", s.moverSpread !== "together" || !!s.moverBeats || !!s.beam], ...(moveId !== "static" ? ([["full", proShapeSet]] as [Level, boolean][]) : [])]]] : [],
+    effects: [
+      ...(effectsOn.length > 0 ? ([["effects", [["full", Object.keys(s.effectTargets ?? {}).length > 0 || !!s.effects.lightningDelaySec || !!s.effects.strobeColor || !!s.effects.strobeOnly || !!s.effects.strobeRate]]]] as Hidden) : []),
+      ...(!showChasers ? ([["sequences", [["full", usedSequences.length > 0]]]] as Hidden) : []),
+    ],
+    lights: !showOwnLights ? [["lights", [["full", ownLights > 0 || hasExtras]]]] : [],
+  };
 
   // ---- the bar that stays at the top: jump to a card, see which one you're in,
   // and a small copy of the preview once the big one has scrolled away.
@@ -2528,7 +2550,7 @@ function LookEditor({
             })()}
             <EnergyMeter value={s.energy} onChange={(energy) => onChange({ energy })} labels={ENERGY} />
             {sees("mood", "full") && <BrightnessEditor s={s} rig={rig} onChange={onChange} gesture={gesture} />}
-            {more("mood", [["full", Object.keys(s.brightness ?? {}).length > 0]])}
+            {moreOf(hides.mood)}
           </Group>
 
           <Group card={card("colors")} icon="palette" title="Colors" description={`The section's colors (up to ${MAX_COLORS}), then which ones each kind of light uses and whether they change over time. A + on a row adds a color for those lights only; the other rows show it faded, in case you want it there too.`}>
@@ -2540,7 +2562,7 @@ function LookEditor({
               {changeId !== "hold" && sees("colors", "full") && <Toggle checked={s.colorFade} onChange={(colorFade) => onChange({ colorFade })} label="Crossfade" hint="Blend into the next color" />}
             </div>
             {sees("colors", "full") && <ColorLayoutEditor s={s} rig={rig} palette={palette} changing={changeId !== "hold"} onChange={onChange} onAddToJob={addToJob} />}
-            {more("colors", [["full", s.colorFade || Object.keys(s.colorLayout ?? {}).length > 0 || Object.keys(s.colorSwitch ?? {}).length > 0 || Object.keys(s.colorRates ?? {}).length > 0]])}
+            {moreOf(hides.colors)}
           </Group>
 
 
@@ -2570,7 +2592,7 @@ function LookEditor({
               </div>
             )}
             {pattern.algorithm && patternTargets(s, rig).length === 0 && <p className="hint warn-text">Choose some lights for the pattern to run on; you have no backdrop lights.</p>}
-            {pattern.algorithm && more("pattern", [["full", !!s.patternTargets]])}
+            {moreOf(hides.pattern)}
           </Group>
 
           <Group card={card("movers")} icon="mover" title="Moving heads" description="Where the moving heads point in this section, and how they move. Any movement runs around the place they point.">
@@ -2664,10 +2686,7 @@ function LookEditor({
                   </details>
                 )}
                 {sees("movers", "full") && <BeamControls beam={s.beam ?? {}} heads={moverProfiles} onChange={(beam) => onChange({ beam })} />}
-                {more("movers", [
-                  ["full", s.moverSpread !== "together" || !!s.moverBeats || !!s.beam],
-                  ...(moveId !== "static" ? ([["full", proShapeSet]] as [Level, boolean][]) : []),
-                ])}
+                {moreOf(hides.movers)}
               </>
             ) : (
               <p className="hint">You have no moving heads on your stage. Give a light the Moving head job on the Stage step to use these settings.</p>
@@ -2764,10 +2783,7 @@ function LookEditor({
                 )}
               </div>
             )}
-            {moreOf([
-              ...(effectsOn.length > 0 ? [["effects", [["full", Object.keys(s.effectTargets ?? {}).length > 0 || !!s.effects.lightningDelaySec || !!s.effects.strobeColor || !!s.effects.strobeOnly || !!s.effects.strobeRate]]] as [string, [Level, boolean][]]] : []),
-              ...(!showChasers ? [["sequences", [["full", usedSequences.length > 0]]] as [string, [Level, boolean][]]] : []),
-            ])}
+            {moreOf(hides.effects)}
           </Group>
           {showChasers && (
             <Group card={card("chasers")} icon="list" title="Chasers" description="Step-by-step chasers you build or import from your show file. They run on top of this section's look, and become QLC+ chasers when you export.">
@@ -2800,7 +2816,7 @@ function LookEditor({
                 <IndividualLights s={s} rig={rig} lights={lights} palette={s.colors.length ? s.colors : mood.colors} onChange={onChange} onCopy={onCopyLights} gesture={gesture} />
               </>
             ) : (
-              more("lights", [["full", ownLights > 0 || hasExtras]])
+              moreOf(hides.lights)
             )}
             {(sees("lights", "full") || hasExtras) && (
               <>

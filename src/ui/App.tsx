@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { REPO_URL } from "../config";
 import { ConfirmHost } from "./ConfirmDialog";
-import { LEVELS, useLevel, type Level } from "./level";
+import { useLevel } from "./level";
 import { Logo } from "./Logo";
 import { Icon, type IconName } from "./icons";
 import { download, useLightsmith } from "./store";
@@ -150,7 +150,7 @@ export function App() {
         { id: "save", group: "Actions", label: "Save project", hint: "a .lightsmith file", icon: "download", keywords: "backup export file", run: () => { const f = store.projectFile(); download(f.name, f.text, "application/json"); } },
         { id: "undo", group: "Actions", label: "Undo", icon: "undo", shortcut: `${mod}Z`, run: undo },
         { id: "redo", group: "Actions", label: "Redo", icon: "redo", shortcut: mac ? "⇧⌘Z" : "Ctrl+Y", run: redo },
-        { id: "level", group: "View", label: level === "simple" ? "Show every setting (Full)" : "Show the essentials (Simple)", icon: "list", keywords: "simple full mode level", run: () => setLevel(level === "simple" ? "full" : "simple") },
+        { id: "level", group: "View", label: level === "simple" ? "View mode: Full (every setting)" : "View mode: Simple (the essentials)", icon: "list", keywords: "view mode simple full level show settings", run: () => setLevel(level === "simple" ? "full" : "simple") },
         { id: "rail", group: "View", label: collapsed ? "Expand the sidebar" : "Collapse the sidebar", icon: collapsed ? "chevronsRight" : "chevronsLeft", shortcut: `${mod}\\`, run: () => setCollapsed(!collapsed) },
         { id: "keys", group: "Help", label: "Keyboard shortcuts", icon: "keyboard", shortcut: "?", run: () => setShortcuts(true) },
         { id: "manual", group: "Help", label: "Open the user manual", icon: "book", run: () => window.open("manual.html", "_blank") },
@@ -201,7 +201,6 @@ export function App() {
           <span className="rail-hide">Search and commands</span>
           <kbd className="rail-hide">{mod}K</kbd>
         </button>
-        <LevelSwitch />
         <nav aria-label="Steps">
           <ol className="rail-steps">
             {steps.map((s, i) => (
@@ -313,23 +312,6 @@ function rememberRail(c: boolean) {
   } catch {
     /* not remembered */
   }
-}
-
-/** How much of the app shows: Simple or Full. Only hides controls; the show never changes. */
-function LevelSwitch() {
-  const { level, setLevel } = useLevel();
-  return (
-    <div className="level-switch" role="radiogroup" aria-label="How much to show">
-      <span className="level-label">Show</span>
-      <div className="level-options">
-        {LEVELS.map((l) => (
-          <button key={l.value} type="button" role="radio" aria-checked={level === l.value} className={level === l.value ? "on" : ""} title={l.title} onClick={() => setLevel(l.value as Level)}>
-            {l.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 const SONG_KEY = "lightsmith.song.v1";
