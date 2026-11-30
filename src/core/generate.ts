@@ -829,7 +829,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     // When events touch only some lights, the others' look runs straight through the
     // section (its patterns and movement never restart) alongside the cut-up part;
     // when one takes over the whole look, everything is cut.
-    const touched = touchedLights(s);
+    const touched = touchedLights(s, rig);
     const only = touched === "all" ? undefined : touched;
     // A stretch of the plain look after an event is the same every time unless
     // something in it runs on a clock from the section's start (it picks up where it

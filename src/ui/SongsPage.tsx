@@ -8,6 +8,7 @@ import {
   newStop,
   canFade,
   isWhole,
+  restOf,
   STOP_STYLES,
   stopLabel,
   stopsOf,
@@ -3618,11 +3619,11 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                         </span>
                       </Field>
                       {st.style !== "chaser" && (
-                        <Field label="Lights" hint={isWhole(st) ? undefined : (st.lights ?? []).length ? "Every other light carries on with the section's look, without a break" : "Pick the lights this event changes"}>
+                        <Field label="Lights" hint={!st.lights ? undefined : st.lights.length ? (isWhole(st) ? undefined : "Every other light carries on with the section's look, without a break") : "Pick the lights this event changes"}>
                           <span className="event-lights">
                             <Segmented
                               label="Which lights"
-                              value={isWhole(st) ? "all" : "some"}
+                              value={st.lights ? "some" : "all"}
                               onChange={(v: "all" | "some") => {
                                 if (v === "all") return edit(st.id, { lights: undefined });
                                 // Freeze, Focus and another look take the whole stage: start chosen lights with a flash.
@@ -3634,7 +3635,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                                 { value: "some", label: "Chosen lights" },
                               ]}
                             />
-                            {!isWhole(st) && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom={false} lights={lights} needsRgb={false} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
+                            {st.lights && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom={false} lights={lights} needsRgb={false} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
                           </span>
                         </Field>
                       )}
@@ -3642,7 +3643,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                         <Dropdown
                           label="What the lights do during the event"
                           value={st.style}
-                          options={STOP_STYLES.filter((x) => (isWhole(st) || st.style === "chaser" ? true : x.on !== "all")).map((x) => ({ value: x.id, label: x.id === "blackout" && isWhole(st) ? "Blackout" : x.label, description: x.description }))}
+                          options={STOP_STYLES.filter((x) => (!st.lights || st.style === "chaser" ? true : x.on !== "all")).map((x) => ({ value: x.id, label: x.id === "blackout" && !st.lights ? "Blackout" : x.label, description: x.description }))}
                           onChange={(style: StopStyle) =>
                             edit(st.id, {
                               style,
@@ -3696,27 +3697,39 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                       )}
                       {st.style === "focus" && (
                         <>
+                          {!st.lights && (
+                            <Field
+                              label="Focus on"
+                              hint={spots[st.focus ?? "SR"].length ? `Full warm white on ${listOf(spots[st.focus ?? "SR"])}` : "Your rig has no lights there: pick another place, or choose the lights yourself under Lights."}
+                            >
+                              <Segmented
+                                label="Focus on"
+                                value={st.focus ?? "SR"}
+                                onChange={(v: Side) => edit(st.id, { focus: v === "SR" ? undefined : v })}
+                                options={[
+                                  { value: "SL", label: "Stage left" },
+                                  { value: "C", label: "Center" },
+                                  { value: "SR", label: "Stage right" },
+                                ]}
+                              />
+                            </Field>
+                          )}
                           <Field
-                            label="Focus on"
-                            hint={spots[st.focus ?? "SR"].length ? `Full warm white on ${listOf(spots[st.focus ?? "SR"])}` : "Your rig has no lights there: the event will be dark. Pick another place, or add lights there on the Stage step."}
+                            label="Everything else"
+                            hint={
+                              restOf(st) === "as-is"
+                                ? `The other lights carry on with ${s.name}'s look; only the focus ${st.lights?.length === 1 ? "light" : "lights"} change, to full warm white`
+                                : restOf(st) === "dark"
+                                  ? "Every other light goes dark, the stage held still"
+                                  : "The rest of the look stays on at half, held still"
+                            }
                           >
                             <Segmented
-                              label="Focus on"
-                              value={st.focus ?? "SR"}
-                              onChange={(v: Side) => edit(st.id, { focus: v === "SR" ? undefined : v })}
-                              options={[
-                                { value: "SL", label: "Stage left" },
-                                { value: "C", label: "Center" },
-                                { value: "SR", label: "Stage right" },
-                              ]}
-                            />
-                          </Field>
-                          <Field label="Everything else">
-                            <Segmented
                               label="Everything else"
-                              value={st.focusRest ?? "dark"}
-                              onChange={(v: "dark" | "dim") => edit(st.id, { focusRest: v === "dim" ? "dim" : undefined })}
+                              value={restOf(st)}
+                              onChange={(v: "as-is" | "dark" | "dim") => edit(st.id, { focusRest: v })}
                               options={[
+                                { value: "as-is", label: "As it is" },
                                 { value: "dark", label: "Dark" },
                                 { value: "dim", label: "Dimmed, held still" },
                               ]}

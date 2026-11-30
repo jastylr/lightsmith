@@ -2,7 +2,7 @@
 // look) with no cue of its own, then the section's look straight back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, phaseLook, touchedLights, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, isWhole, phaseLook, touchedLights, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
@@ -272,4 +272,41 @@ test("an event can fade in and out: the show's steps fade, keeping time", () => 
   // A fade is never longer than its event; a hit never fades.
   const t = intro([{ ...newStop(4, 1), style: "flash", fadeIn: 8 }, { ...newStop(10, 1), style: "hit", fadeIn: 2 }]);
   assert.deepEqual(sectionPhases(t).map((p) => p.fadeInMs ?? 0), [0, 500, 0, 0, 0, 0]);
+});
+
+test("a focus on chosen lights, or leaving everything else as it is", () => {
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const wash = rig.fixtures.find((f) => f.role === "side")!.fixtureId;
+  const look = (ev: Partial<import("../src/core").SectionStop>) => {
+    const s = intro([{ ...newStop(4, 4), style: "focus", ...ev }]);
+    const ph = sectionPhases(s);
+    return { s, l: phaseLook(s, ph[1]!, 1, [], rig)! };
+  };
+  // Chosen lights, everything else as it is (the default when you choose): only that light changes.
+  const one = look({ lights: [wash] });
+  assert.equal(isWhole(one.s.stops![0]!), false);
+  assert.deepEqual([...(touchedLights(one.s, rig) as Set<number>)], [wash]);
+  assert.deepEqual(one.l.lights?.[String(wash)], { color: "warmWhite", level: 1 });
+  assert.equal(Object.keys(one.l.lights ?? {}).length, 1, "no other light touched");
+  assert.equal(one.l.pattern, one.s.pattern, "the look carries on");
+  // By place, as it is: the lights there go warm white, the rest carry on.
+  const place = look({ focus: "SR", focusRest: "as-is" });
+  const there = focusLights({ fixtures: rig.fixtures.filter((f) => f.role !== "ignore") }, "SR");
+  assert.equal(isWhole(place.s.stops![0]!), false);
+  assert.deepEqual([...(touchedLights(place.s, rig) as Set<number>)].sort(), [...there].sort());
+  for (const id of there) assert.equal(place.l.lights?.[String(id)]?.color, "warmWhite");
+  // Chosen lights, everything else dark: the whole stage, only that light on.
+  const dark = look({ lights: [wash], focusRest: "dark" });
+  assert.equal(isWhole(dark.s.stops![0]!), true);
+  for (const f of rig.fixtures) assert.equal(!!dark.l.lights?.[String(f.fixtureId)]?.off, f.fixtureId !== wash);
+  assert.deepEqual(dark.l.lights?.[String(wash)], { color: "warmWhite", level: 1 });
+  // An older focus (by place, no choice made) still darkens the rest.
+  assert.equal(isWhole({ style: "focus" }), true);
 });
