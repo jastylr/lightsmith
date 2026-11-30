@@ -53,6 +53,8 @@ import {
   type Trigger,
   SET_FRAME,
   SET_SONGS,
+  learnSetLayout,
+  setAttr,
   PATH_ROOT,
   getAttr,
   childElements,
@@ -1582,4 +1584,54 @@ test("look library: applying a look keeps the section's own lights, chasers and 
   assert.equal(secs.find((x) => x.type === "chorus")!.mood, "aggressive");
   assert.equal(secs.find((x) => x.type === "intro")!.mood, "dark");
   assert.ok(secs.every((x) => x.energy >= 1 && x.energy <= 5));
+});
+
+test("set frame: laid out as in Jason's QLC+, and a layout changed in QLC+ carries over to every song", () => {
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs());
+  const rig = guessRig(ws.fixtures, profiles);
+  const control = { devices: [], listen: "any" as const, slots: [], cueing: "step" as const, cues: [] };
+  const songs = [
+    { ...newSong("One", 120), sections: sectionsFromTemplate("short", 120).slice(0, 3) },
+    { ...newSong("Two", 100), sections: sectionsFromTemplate("short", 100).slice(0, 2) },
+  ];
+  const boxOf = (e: XmlElement) => {
+    const st = firstChild(e, "WindowState")!;
+    return ["X", "Y", "Width", "Height"].map((k) => Number(getAttr(st, k)));
+  };
+  const find = (e: XmlElement, cap: string): XmlElement | undefined => {
+    for (const c of childElements(e)) if (getAttr(c, "Caption") === cap) return c; else { const f = find(c, cap); if (f) return f; }
+    return undefined;
+  };
+  generateSet({ ws, profiles, rig, songs, control });
+  let set = find(ws.virtualConsole!, SET_FRAME)!;
+  let inner = find(set, SET_SONGS)!;
+  assert.deepEqual(boxOf(set).slice(2), [1233, 812]);
+  assert.deepEqual(boxOf(inner), [15, 46, 1046, 749]);
+  // No recordings here, so the lists also take the "With recording" button's place (874 wide with one).
+  assert.deepEqual(childElements(inner, "CueList").map(boxOf), [[15, 124, 1010, 609], [15, 124, 1010, 609]]);
+  assert.deepEqual(childElements(set, "Button").map(boxOf), [[1093, 46, 120, 120], [1093, 171, 120, 120]]);
+
+  // Resized in QLC+ on the first song's page only; exported again (from that file).
+  const again = parseWorkspace(serializeWorkspace(ws));
+  set = find(again.virtualConsole!, SET_FRAME)!;
+  inner = find(set, SET_SONGS)!;
+  const st = (e: XmlElement, x: number, y: number, w: number, h: number) => {
+    const w0 = firstChild(e, "WindowState")!;
+    setAttr(w0, "X", x); setAttr(w0, "Y", y); setAttr(w0, "Width", w); setAttr(w0, "Height", h);
+  };
+  st(set, 15, 15, 1500, 900);
+  st(inner, 15, 46, 1300, 830);
+  st(childElements(inner, "CueList")[0]!, 15, 130, 1000, 680);
+  st(childElements(inner, "Label")[0]!, 15, 46, 1270, 70);
+  st(childElements(set, "Button")[0]!, 1340, 46, 140, 140);
+  assert.ok(learnSetLayout(set));
+  generateSet({ ws: again, profiles, rig, songs, control });
+  set = find(again.virtualConsole!, SET_FRAME)!;
+  inner = find(set, SET_SONGS)!;
+  assert.deepEqual(boxOf(set), [15, 15, 1500, 900], "same spot, same size");
+  assert.deepEqual(boxOf(inner).slice(2), [1300, 830]);
+  assert.deepEqual(childElements(inner, "CueList").map(boxOf), [[15, 130, 1000, 680], [15, 130, 1000, 680]], "every song's list like the first");
+  assert.deepEqual(childElements(inner, "Label").map(boxOf), [[15, 46, 1270, 70], [15, 46, 1270, 70]]);
+  assert.deepEqual(boxOf(childElements(set, "Button")[0]!), [1340, 46, 140, 140]);
 });

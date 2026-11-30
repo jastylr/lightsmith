@@ -1114,8 +1114,10 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
     titles.set(key, song.title);
   }
 
-  // Remember where the set frame was, then take it out (it's rebuilt below).
+  // Remember where the set frame was, and how it was laid out (the user may
+  // have resized things in QLC+), then take it out: it's rebuilt below.
   let previousSpot: { parent: XmlElement; x: number; y: number } | undefined;
+  let learned: SetLayout | undefined;
   let removed = 0;
   if (ws.virtualConsole) {
     const find = (parent: XmlElement): void => {
@@ -1123,6 +1125,7 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
         if (c.name === "SoloFrame" && getAttr(c, "Caption") === SET_FRAME) {
           const st = firstChild(c, "WindowState");
           if (!previousSpot) previousSpot = { parent, x: Number(getAttr(st!, "X") ?? 15), y: Number(getAttr(st!, "Y") ?? 15) };
+          learned ??= learnSetLayout(c);
         } else find(c);
       }
     };
@@ -1159,21 +1162,28 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
   // the right, outside the song pages, so there's only one of each.
   // Inside the Songs frame, each page: the song's title in large type (QLC+'s
   // own page selector is too narrow for most titles), its cue list or section
-  // buttons, and its "With recording" button on the right.
-  const head = 40; // a frame's header
+  // buttons, and its "With recording" button on the right. The sizes are the
+  // ones Jason settled on in QLC+ for a 1920 × 1080 page; a set frame already
+  // in the show file (resized in QLC+) overrides them, for every page alike.
+  const head = 46; // below a frame's header
   const big = 120; // Safe look, Blackout, With recording
-  const titleH = 56;
-  // 730 wide in all, so it fits beside a 1140-wide frame on a full-HD (1920) page.
-  const listW = 430;
-  const listH = 420;
+  const L = learned;
   const sectionRows = Math.ceil(most / perRow);
-  const contentW = step ? listW : Math.min(most, perRow) * stepPx - (stepPx - size);
-  const contentH = step ? listH : sectionRows * stepPx - (stepPx - size);
-  const contentY = head + titleH + 8;
-  const songsW = Math.max(10 + contentW + (anyShow ? 10 + big : 0) + 10, 420);
-  const songsH = Math.max(contentY + contentH + 10, contentY + big + 10);
-  const width = 10 + songsW + 10 + big + 10;
-  const height = head + Math.max(songsH, 2 * big + 10) + 10;
+  const gridW = Math.min(most, perRow) * stepPx - (stepPx - size);
+  const gridH = sectionRows * stepPx - (stepPx - size);
+  // With no recordings, there's no "With recording" button: the cue list takes its place.
+  const at = L?.content ?? { x: 15, y: 124, w: anyShow ? 874 : 874 + 16 + big, h: 609 };
+  // A cue list takes the whole area; section buttons keep their grid, from its top left.
+  const content = step ? at : { x: at.x, y: at.y, w: gridW, h: gridH };
+  const rec = L?.rec ?? { x: content.x + content.w + 16, y: content.y, w: big, h: big };
+  const songsW = L?.songs.w ?? Math.max((anyShow ? rec.x + rec.w : content.x + content.w) + 21, 420);
+  const songsH = L?.songs.h ?? Math.max(content.y + content.h, rec.y + rec.h) + 16;
+  const songsBox = L?.songs ?? { x: 15, y: head, w: songsW, h: songsH };
+  const title = L?.title ?? { x: 15, y: head, w: songsW - 31, h: 62 };
+  const safeBox = L?.safe ?? { x: songsBox.x + songsW + 32, y: head, w: big, h: big };
+  const blackBox = L?.blackout ?? { x: safeBox.x, y: safeBox.y + safeBox.h + 5, w: big, h: big };
+  const width = L?.frame.w ?? Math.max(safeBox.x + safeBox.w, blackBox.x + blackBox.w) + 20;
+  const height = L?.frame.h ?? Math.max(songsBox.y + songsH, blackBox.y + blackBox.h) + 17;
   const spot = placeFrame(page, width, height, previousSpot);
   const pageName = (i: number, song: Song) => `${i + 1}. ${safeName(song.title)}`;
   const v5 = (qlcMajorVersion(ws) ?? 5) >= 5;
@@ -1195,7 +1205,7 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
     textEl("Disabled", "False"),
   ]);
   const songsFrame = el("Frame", { Caption: SET_SONGS, ID: wid++ }, [
-    el("WindowState", { Visible: "True", X: 10, Y: head, Width: songsW, Height: songsH }),
+    el("WindowState", { Visible: "True", X: songsBox.x, Y: songsBox.y, Width: songsW, Height: songsH }),
     textEl("AllowResize", "True"),
     textEl("ShowHeader", "True"),
     textEl("ShowEnableButton", "False"),
@@ -1209,17 +1219,16 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
   ]);
   frame.children.push(songsFrame);
   // One Safe look and one Blackout for the whole set, beside the song pages.
-  const sideX = 10 + songsW + 10;
   frame.children.push(
     el("Button", { Caption: "Safe look", ID: wid++ }, [
-      el("WindowState", { Visible: "True", X: sideX, Y: head, Width: big, Height: big }),
+      el("WindowState", { Visible: "True", X: safeBox.x, Y: safeBox.y, Width: safeBox.w, Height: safeBox.h }),
       look({ size: 14, bold: true, fg: 0x1a1208, bg: 0xf0b24a }),
       el("Function", { ID: safe.sectionIds[0]! }),
       textEl("Action", "Toggle"),
       ...inputs.button(control?.safeLook, "Safe look", "frame"),
     ]),
     el("Button", { Caption: "Blackout", ID: wid++ }, [
-      el("WindowState", { Visible: "True", X: sideX, Y: head + big + 10, Width: big, Height: big }),
+      el("WindowState", { Visible: "True", X: blackBox.x, Y: blackBox.y, Width: blackBox.w, Height: blackBox.h }),
       look({ size: 14, bold: true, fg: 0xffffff, bg: 0x000000 }),
       textEl("Action", "Blackout"),
       ...inputs.button(control?.blackout, "Blackout", "frame"),
@@ -1231,7 +1240,7 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
     const onPage: Record<string, number> = p ? { Page: p } : {};
     const scope = `page ${p}`;
     songsFrame.children.push(
-      el("Label", { Caption: pageName(p, song), ID: wid++, ...onPage }, [el("WindowState", box(10, head, songsW - 20, titleH)), look({ size: 22, bold: true })]),
+      el("Label", { Caption: pageName(p, song), ID: wid++, ...onPage }, [el("WindowState", box(title.x, title.y, title.w, title.h)), look({ size: 22, bold: true })]),
     );
     // Next, previous and song jumps belong to the Songs frame; each page holds that song's own widgets.
     if (step) {
@@ -1241,7 +1250,7 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
           wid++,
           `${safeName(song.title)}: cues`,
           r.songChaserId,
-          box(10, contentY, listW, listH),
+          box(content.x, content.y, content.w, content.h),
           p,
           inputs.many(cues, `“${song.title}”: next section`, scope),
           inputs.many(control?.previousSection ? [control.previousSection] : [], `“${song.title}”: previous section`, scope),
@@ -1252,7 +1261,7 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
       song.sections.forEach((s, i) => {
         songsFrame.children.push(
           el("Button", { Caption: `${i + 1}. ${s.name}`, ID: wid++, ...onPage }, [
-            el("WindowState", box(10 + (i % perRow) * stepPx, contentY + Math.floor(i / perRow) * stepPx)),
+            el("WindowState", box(content.x + (i % perRow) * stepPx, content.y + Math.floor(i / perRow) * stepPx)),
             el("Function", { ID: r.startIds[i]! }),
             textEl("Action", "Toggle"),
             ...inputs.button(triggerFor(control, s, i), `“${song.title}”: ${s.name}`, scope),
@@ -1260,7 +1269,7 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
         );
       });
     if (r.showId !== undefined) {
-      const btn = playButton(wid++, r.showId, box(10 + contentW + 10, contentY, big, big), p);
+      const btn = playButton(wid++, r.showId, box(rec.x, rec.y, rec.w, rec.h), p);
       btn.children.splice(1, 0, look({ size: 13, bold: true }));
       songsFrame.children.push(btn);
     }
@@ -1291,6 +1300,48 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
     buttonsWhere: spot.where,
     controlNotes: [...inputs.finish(), ...clash, ...new Set(stepNotes)],
     recordings: [...new Set(results.flatMap(({ r }) => (r.recording ? [r.recording] : [])))],
+  };
+}
+
+type VcBox = { x: number; y: number; w: number; h: number };
+/** How a set frame was laid out, read back from a show file (sizes the user set in QLC+). */
+export type SetLayout = { frame: VcBox; songs: VcBox; safe?: VcBox; blackout?: VcBox; title?: VcBox; content?: VcBox; rec?: VcBox };
+
+/**
+ * Reads the layout of a set frame Lightsmith made before, as the user left it
+ * in QLC+. Each song's widgets are laid out alike, so it reads the page the
+ * user worked on: the one with the largest cue list (or, with section buttons,
+ * page 1), and uses it for every page. Older set frames, without the Songs
+ * frame inside, have nothing to learn from.
+ */
+export function learnSetLayout(frame: XmlElement): SetLayout | undefined {
+  const box = (e: XmlElement | undefined): VcBox | undefined => {
+    const st = e && firstChild(e, "WindowState");
+    if (!st) return undefined;
+    const [x, y, w, h] = ["X", "Y", "Width", "Height"].map((k) => Number(getAttr(st, k)));
+    return [x, y, w, h].every((n) => Number.isFinite(n)) && w! > 0 && h! > 0 ? { x: x!, y: y!, w: w!, h: h! } : undefined;
+  };
+  const songs = childElements(frame, "Frame").find((f) => getAttr(f, "Caption") === SET_SONGS);
+  const fb = box(frame);
+  const sb = box(songs);
+  if (!songs || !fb || !sb) return undefined;
+  const buttons = childElements(frame, "Button");
+  const pageOf = (e: XmlElement) => getAttr(e, "Page") ?? "0";
+  const lists = childElements(songs, "CueList");
+  const area = (e: XmlElement) => { const b = box(e); return b ? b.w * b.h : 0; };
+  const best = lists.length ? lists.reduce((m, e) => (area(e) > area(m) ? e : m)) : undefined;
+  const page = best ? pageOf(best) : "0";
+  const onPage = (name: string) => childElements(songs, name).filter((e) => pageOf(e) === page);
+  const sectionButtons = onPage("Button").filter((b) => !(getAttr(b, "Caption") ?? "").includes("With recording"));
+  const firstSection = sectionButtons[0] ? box(sectionButtons[0]) : undefined;
+  return {
+    frame: fb,
+    songs: sb,
+    safe: box(buttons.find((b) => getAttr(b, "Caption") === "Safe look")),
+    blackout: box(buttons.find((b) => getAttr(b, "Caption") === "Blackout")),
+    title: box(onPage("Label")[0]),
+    content: best ? box(best) : firstSection,
+    rec: box(onPage("Button").find((b) => (getAttr(b, "Caption") ?? "").includes("With recording"))),
   };
 }
 
