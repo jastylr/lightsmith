@@ -9265,3 +9265,8 @@ dialog.shortcuts {
 .chaser-builder input[type="text"] {
   width: 100%;
 }
+/* The lights chip at its own width in the builder's questions, not stretched across. */
+.builder-questions .lights-chip {
+  justify-self: start;
+  width: auto;
+}

@@ -85,6 +85,8 @@ function LightPopover({ anchor, title, set, custom, lights, needsRgb, onChange, 
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // Close just this, not a dialog it sits in.
+        e.preventDefault();
         onClose();
         anchor.current?.focus();
       }
@@ -193,7 +195,9 @@ function LightPopover({ anchor, title, set, custom, lights, needsRgb, onChange, 
         </button>
       </div>
     </div>,
-    document.body,
+    // Inside a modal dialog (the chaser builder, say), in the dialog: the page behind a
+    // modal is drawn under it and can't be clicked, so it would open out of sight.
+    anchor.current?.closest("dialog") ?? document.body,
   );
 }
 

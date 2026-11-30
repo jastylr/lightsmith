@@ -3634,7 +3634,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                                 { value: "some", label: "Chosen lights" },
                               ]}
                             />
-                            {!isWhole(st) && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom lights={lights} needsRgb={false} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
+                            {!isWhole(st) && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom={false} lights={lights} needsRgb={false} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
                           </span>
                         </Field>
                       )}

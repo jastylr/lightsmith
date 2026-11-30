@@ -100,7 +100,7 @@ export function ChaserBuilderDialog({
         <div className="library-body">
           <div className="builder-questions">
             <Field label="1. Which lights" hint={`${chosen.length} ${chosen.length === 1 ? "light" : "lights"}, played in their order across the stage`}>
-              <LightPicker title="The chaser's lights" chosen={chosen} custom lights={lights} needsRgb={false} onChange={(ids) => setChosen(ids ?? [])} />
+              <LightPicker title="The chaser's lights" chosen={chosen} custom={false} lights={lights} needsRgb={false} onChange={(ids) => setChosen(ids ?? [])} />
             </Field>
             <Field label="2. How it moves">
               <ChoiceCards label="How it moves" value={shape} onChange={setShape} options={CHASER_SHAPES.map((x) => ({ value: x.id, title: x.label, text: x.description }))} />
