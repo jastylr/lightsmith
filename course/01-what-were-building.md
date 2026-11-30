@@ -60,7 +60,7 @@ flowchart LR
   M7 --> M8["Moving head [8]<br/>59–116"]
 ```
 
-You can see this on the Show file page later in the chapter: "Wash Light Bar [1]" is at **U1 1** (universe 1, address 1) and uses 114 channels, so the next bar starts at **U1 115**. The two moving heads use 58 channels each and sit on a second universe, at **U2 1** and **U2 59**.
+You can see this in the Stage page's light list later in the chapter: "Wash Bar 1" is at **U1 1** (universe 1, address 1) and uses 114 channels, so the next bar starts at **U1 115**. The two moving heads use 58 channels each and sit on a second universe, at **U2 1** and **U2 59**.
 
 ### Fixtures, modes and heads
 
@@ -150,54 +150,67 @@ Both are XML. Chapter 11 builds the XML reader and writer; Chapter 12 uses them 
 
 ## 1.4 A tour of the app, page by page
 
-Lightsmith has four steps, shown in the left menu, and you go through them in order. The numbered callouts in each screenshot match the numbered list under it.
+Lightsmith has four steps, shown in the left menu, and you go through them in order: Stage, Songs, Show control and Export. Before a show is loaded, the first step shows a welcome page. The numbered callouts in each screenshot match the numbered list under it. The screenshots show the band's own project (their rig and three songs), as of the end of the course.
 
-### Page 1: Show file
+### Before a show is loaded: Welcome
 
-![The Show file page](images/ch01-show-file.png)
+![The welcome page](images/ch01-welcome.png)
 
-1. **The step menu.** The current step is highlighted, and each step shows a status line ("8 fixtures"). It's always visible, so you can jump between steps.
-2. **The page heading and explanation.** Every page tells the user what to do in one or two plain sentences.
-3. **The drop zone.** Drop or choose a QLC+ show file (`.qxw`), fixture definitions (`.qxf`) or a saved Lightsmith project (`.json`). The app works out which is which.
-4. **The fixture list.** Every fixture in the show, with its address and definition status. A green tick means Lightsmith understands the light. A definition can come from the user or from the QLC+ fixture library bundled with the app.
+1. **What the app does,** in one line, and the promise that the original show file is never changed.
+2. **The drop zone,** the page's one bold element. Drop or choose a QLC+ show file (`.qxw`), fixture definitions (`.qxf`) or a saved Lightsmith project (`.lightsmith`). The app works out which is which.
+3. **Try the demo:** a typical small band rig with three songs, for anyone without a show file at hand.
+4. **The journey:** the four steps, so a new user knows what's ahead.
 
-**Takes in:** files. **Produces:** the parsed show and a *profile* of each light: what channels it has and what they do.
-
-### Page 2: Stage
+### Step 1: Stage
 
 ![The Stage page](images/ch01-stage.png)
 
-1. **The stage,** seen from above or from the audience, with every light where QLC+'s 3D view has it. Each light has a job (Backdrop, Moving head, Wash light or Front light), shown as a colored ring. Lightsmith guesses the jobs; the user can change them, and can drag a light to move it. Where a light is decides which side of the stage it's on, but never its job.
-2. **The tray** for lights that aren't used.
-3. **The inspector.** Details of the selected light: its job, where it is, mounting, which way a moving head faces, home position and more. With nothing selected, it shows a summary of the rig.
-4. **Moving-head positions,** below the stage: named places for the heads to point, such as "X over the drums", picked per section on the Songs page.
+1. **The step menu.** The current step is highlighted, and each step shows a status line ("8 lights in use"). It's always visible, so you can jump between steps; the Songs step also lists the songs.
+2. **The show file bar:** which show is loaded, how many lights Lightsmith understands, and **Replace or add files**. A definition can come from the user or from the QLC+ fixture library bundled with the app.
+3. **The stage,** seen from above or from the audience, with every light where QLC+'s 3D view has it. Each light has a job (Backdrop, Moving head, Wash light or Front light), shown as a colored ring. Lightsmith guesses the jobs; the user can change them, and can drag a light to move it. Where a light is decides which side of the stage it's on, but never its job.
+4. **Your lights:** every light, grouped by job, with its model, mode and address. Clicking one selects it, and the panel shows its details instead: job, position, mounting, which way a moving head faces, its saved positions and more.
+5. **Not in use:** lights dragged off the stage.
 
-**Takes in:** the light profiles and QLC+'s 3D view. **Produces:** the **rig**: each light's job, and its position, height, side and order.
+**Takes in:** files. **Produces:** the parsed show, a *profile* of each light (what channels it has and what they do) and the **rig**: each light's job, and its position, height, side and order.
 
-### Page 3: Songs
+### Step 2: Songs
 
 ![The Songs page](images/ch01-songs.png)
 
-1. **The song list,** under "3. Songs" in the menu.
-2. **The song header:** title, add and delete buttons, song tempo (with a Tap button), length and section count.
-3. **The timeline.** One block per section, sized by length, with taller blocks for more energy. Drag to reorder, drag a block's edge to resize it, and use Play to watch the song.
-4. **The section list.** The same sections as numbered tiles, with duplicate and delete buttons.
-5. **The selected section's stage preview** and its basic settings (type, tempo with Tap, length in bars or seconds, beats per bar). The preview is an animated sketch on the user's own rig, and can pop out into a floating window.
-6. **The section's settings cards,** below the preview: Mood and energy, Colors, Individual lights, Pattern, Moving heads (where they point, movement and beam), Focus, Effects, Sequences (your own chasers, built or imported from the show file), and Start and end. Each card can be closed to a one-line summary, and stays closed as you move between sections.
+1. **The song list,** under "Songs" in the menu.
+2. **The song's title,** typed in place, with an arrow to switch songs; beside it, the Song Builder and buttons to add or delete a song.
+3. **View mode:** Simple shows the essentials, Full every setting. It only hides controls; the show is the same either way.
+4. **The transport:** play, step between sections, and the playhead's bar, beat and time, with the song's tempo (and Tap), time signature and length.
+5. **The timeline.** One block per section, sized by length, with taller blocks for more energy, over the recording's waveform when there is one. Drag to reorder, drag a block's edge to resize it, click the ruler to move the playhead. Under it: the recording's controls, the section list, snap and zoom.
+6. **The selected section's header:** its name, mood and length, its type, and Try variations, the look library, Copy look to… and the Section menu.
+7. **The steps of a look:** Look, Motion, Accents, Lights, Events, Timing, or All. Each holds one or two settings cards, which can be folded to a one-line summary.
+8. **The stage preview:** an animated sketch of the section on the user's own rig, at its tempo and in time with the song while it plays. It can go full screen or pop out into its own window.
 
 **Takes in:** the rig. **Produces:** **songs**, each a list of **sections** with all their settings.
 
-### Page 4: Export
+### Step 3: Show control
+
+![The Show control page](images/ch01-show-control.png)
+
+1. **Listen for MIDI:** the browser asks first, then Lightsmith hears the band's pads, footswitches and modelers, so each trigger can be learned by pressing it.
+2. **Devices:** each thing that sends MIDI, which QLC+ input it's patched to, and its channel.
+3. **How sections are cued:** step through each song with one cue, or give every section its own trigger.
+4. **Cues:** the messages that move the show on, and what to do when one is missed or doubled.
+5. **Between songs:** next and previous song, or a trigger for each song. Below these (off screen): the sections' own triggers, the safe look and blackout, and a printable cheat sheet.
+
+**Takes in:** songs and the user's devices. **Produces:** the **control** settings: which message does what.
+
+### Step 4: Export
 
 ![The Export page](images/ch01-export.png)
 
-1. **The song to export,** with a strip showing its sections' colors.
-2. **Build show file** runs the generator.
-3. **The result:** what was created and where the buttons are, plus **Download** for the updated show file.
-4. **Next steps in QLC+.**
-5. **Keep a copy of your work:** download the project (stage and songs) as a file, or start over.
+1. **The set:** its name, a slot length to fit, and the running time. A band can keep several sets, each with its own songs and order.
+2. **The songs in the set,** in playing order, each with a strip of its sections' colors; untick one to leave it out.
+3. **Build show file** runs the generator.
+4. **The result:** what was made and where its buttons are, **Download** for the updated show file, and the next steps in QLC+.
+5. **Keep a copy of your work** (below, off screen): save the project as a file, or start a new one.
 
-**Takes in:** the original show file, the rig and a song. **Produces:** an **updated `.qxw`** for QLC+.
+**Takes in:** the original show file, the rig, the songs, the set and the control settings. **Produces:** an **updated `.qxw`** for QLC+.
 
 ### The journey as data
 
@@ -205,10 +218,10 @@ Each page produces something the next one needs:
 
 ```mermaid
 flowchart LR
-  F[".qxw and .qxf files"] --> P1["1. Show file"]
-  P1 -- "workspace +<br/>fixture profiles" --> P2["2. Stage"]
-  P2 -- "rig (jobs, sides,<br/>positions)" --> P3["3. Songs"]
-  P3 -- "songs and<br/>sections" --> P4["4. Export"]
+  F[".qxw and .qxf files"] --> P1["1. Stage"]
+  P1 -- "rig (jobs, sides,<br/>positions)" --> P2["2. Songs"]
+  P2 -- "songs and<br/>sections" --> P3["3. Show control"]
+  P3 -- "cues and<br/>triggers" --> P4["4. Export"]
   P1 -.->|original workspace| P4
   P4 --> OUT["Updated .qxw<br/>for QLC+"]
 ```

@@ -35,8 +35,18 @@ stage, then use it with one more.
 **Design every section your way.** Mood and energy, your own colors and color changes on the
 beat or bar, over twenty backdrop patterns, moving-head positions and movements sized in real
 angles, a spotlight on one player, strobe hits in any color, lightning, blinders and your own
-step-by-step chasers. Not sure? **Try variations** deals three alternatives side by side, and
+step-by-step chasers (the **chaser builder** makes one from a few answers, or import one from
+your show). **View mode** keeps to the essentials in Simple and shows every setting in Full. Not sure? **Try variations** deals three alternatives side by side, and
 the **show coach** points out a chorus that doesn't lift or a song with no ending.
+
+![The chaser builder: pick the lights, how it moves, colors and speed, and watch it on your stage](docs/screenshot-chaser.jpg)
+
+**Land the hits.** **Events** put a blackout, a flash, a hit or a spotlight on one player at
+an exact bar and beat inside a section, on every light or just the ones you pick. Pause the
+recording on the moment and click **At the playhead**; **Ends at the playhead** sets how long
+it lasts the same way.
+
+![Events in a chorus: a blackout, then hits, laid out on a bar ruler](docs/screenshot-events.jpg)
 
 **See it before the gig.** A live preview draws each section on your own stage at the song's
 tempo, in sync with the recording if you add one. Pop it out onto a second screen, or go full
@@ -55,7 +65,7 @@ printable cheat sheet to tape to the floor.
 **Keep a set for every gig.** Headline night, 30-minute support slot, acoustic set: each set
 has its own songs and order, and Lightsmith adds up the running time against your slot.
 
-![Two sets, one with a 10-minute slot](docs/screenshot-sets.jpg)
+![A 10-minute support slot with one song, and the time to spare](docs/screenshot-sets.jpg)
 
 **Export a clean QLC+ file.** Lightsmith adds your songs to a copy of your show (your own
 functions and settings stay exactly as they were), checks the result and hands it back.

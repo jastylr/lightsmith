@@ -6333,7 +6333,7 @@ input.extra-slider:focus-visible {
 .editor-head-actions .editor-actions {
   margin-left: 0;
 }
-/* Six steps fit one row: Look, Motion, Accents, Lights, Timing, All. */
+/* The steps fit one row: Look, Motion, Accents, Lights, Events, Timing, All. */
 .card-nav-links {
   grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
 }
@@ -6373,6 +6373,24 @@ input.extra-slider:focus-visible {
 }
 .card-nav-links {
   grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+}
+/* A laptop-width editor is a little narrow for seven tabs of 84px: keep them
+   on one row by sharing the width equally and tightening each tab, rather than
+   wrapping "All" onto a row of its own. Narrower still, they wrap. */
+.card-nav-main {
+  container: cardnav / inline-size;
+}
+@container cardnav (min-width: 520px) and (max-width: 660px) {
+  .card-nav-links {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .card-nav-links .card-link {
+    padding: 0 0.3rem;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+  }
 }
 
 /* Step tabs: each shows its color, and the chosen one is filled with it so it can't be missed. */
