@@ -182,7 +182,7 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
               <h2>{errors.length ? "A few things need fixing" : result.mode === "set" ? "Your set is ready" : `${result.title} is ready`}</h2>
               {result.mode === "set" ? (
                 <p>
-                  {result.summary.songs.length} {result.summary.songs.length === 1 ? "song" : "songs"} and {result.summary.functions} QLC+ functions, with one frame of section buttons named “{result.summary.buttonsFrame}”, {result.summary.buttonsWhere}. It has a page for each song.
+                  {result.summary.songs.length} {result.summary.songs.length === 1 ? "song" : "songs"} and {result.summary.functions} QLC+ functions, in one frame named “{result.summary.buttonsFrame}”, {result.summary.buttonsWhere}. Inside it, the Songs frame has a page for each song.
                   {result.summary.removedPrevious > 0 && " What Lightsmith made before was replaced."}
                 </p>
               ) : (
@@ -204,10 +204,10 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
             <ol className="next-steps">
               <li>Close the show in QLC+ if it's open, then open the downloaded file.</li>
               <li>
-                In the Virtual Console, the frame “{result.summary.buttonsFrame}” is {result.summary.buttonsWhere}. It has one page per song, named with its place in the set ({result.summary.songs.map((x, i) => `${i + 1}. ${x.title}`).slice(0, 3).join(", ")}{result.summary.songs.length > 3 ? " …" : ""}). Use the arrows in the frame's header to change song.
+                In the Virtual Console, the frame “{result.summary.buttonsFrame}” is {result.summary.buttonsWhere}. Inside it, the Songs frame has one page per song, headed by the song's title and named with its place in the set ({result.summary.songs.map((x, i) => `${i + 1}. ${x.title}`).slice(0, 3).join(", ")}{result.summary.songs.length > 3 ? " …" : ""}). Use the arrows in the Songs frame's header to change song.
               </li>
               <li>Each button starts its section and stops whatever was running, even from the song before. Section 1 sits in the same spot on every page, as do section 2 and the rest, so a pad or footswitch can be set up once per spot.</li>
-              <li>Every page also has Safe look (stops everything and brings up the steady wash you chose on the Show control page) and Blackout.</li>
+              <li>Beside the songs, one Safe look (stops everything and brings up the steady wash you chose on the Show control page) and one Blackout work whichever song is showing.</li>
               <li>{store.project.control?.devices.length ? "Your pads, switches and presets from Show control are already mapped to the buttons, the song arrows and the song pages. Keep the devices patched to the same universes in QLC+'s Inputs/Outputs." : "To start sections from pads and footswitches, set them up on the Show control step and export again."}</li>
               {recordings.length > 0 && <RecordingSteps files={recordings} />}
               <li>If you exported single songs before, their own frames are replaced by the set. Songs you left out keep what they had.</li>

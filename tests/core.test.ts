@@ -52,6 +52,7 @@ import {
   type ShowControl,
   type Trigger,
   SET_FRAME,
+  SET_SONGS,
   PATH_ROOT,
   getAttr,
   childElements,
@@ -933,12 +934,19 @@ test("the whole set: every song in one file, one solo frame with a page per song
   const set = frames.filter((f) => getAttr(f, "Caption") === SET_FRAME);
   assert.equal(set.length, 1, "one set frame");
   assert.equal(frames.filter((f) => getAttr(f, "Caption") === "First song (Lightsmith)").length, 0, "the single-song frame is gone");
-  assert.equal(getAttr(firstChild(set[0]!, "Multipage")!, "PagesNum"), "2");
-  assert.deepEqual(childElements(set[0]!, "Shortcut").map((s) => getAttr(s, "Name")), ["1. First song", "2. Second song"]);
-  const all = childElements(set[0]!, "Button");
-  // Every page also has Safe look and Blackout.
-  assert.equal(all.filter((x) => getAttr(x, "Caption") === "Safe look").length, 2);
-  const buttons = all.filter((x) => !["Safe look", "Blackout"].includes(getAttr(x, "Caption") ?? ""));
+  // The set frame: a Songs frame with a page per song, and one Safe look and one Blackout beside it.
+  const songsFrame = childElements(set[0]!, "Frame").find((f) => getAttr(f, "Caption") === SET_SONGS)!;
+  assert.equal(firstChild(set[0]!, "Multipage"), undefined, "the outer frame has no pages");
+  assert.equal(getAttr(firstChild(songsFrame, "Multipage")!, "PagesNum"), "2");
+  assert.deepEqual(childElements(songsFrame, "Shortcut").map((s) => getAttr(s, "Name")), ["1. First song", "2. Second song"]);
+  assert.deepEqual(childElements(set[0]!, "Button").map((x) => getAttr(x, "Caption")), ["Safe look", "Blackout"], "one of each, for the whole set");
+  // Each page starts with the song's title, large.
+  const titles = childElements(songsFrame, "Label");
+  assert.deepEqual(titles.map((l) => [getAttr(l, "Caption"), getAttr(l, "Page") ?? "0"]), [["1. First song", "0"], ["2. Second song", "1"]]);
+  assert.match(textOf(firstChild(firstChild(titles[0]!, "Appearance")!, "Font")), /,22,/);
+  const all = childElements(songsFrame, "Button");
+  assert.equal(all.filter((x) => ["Safe look", "Blackout"].includes(getAttr(x, "Caption") ?? "")).length, 0);
+  const buttons = all;
   assert.equal(buttons.length, a.sections.length + b.sections.length);
   assert.equal(buttons.filter((x) => getAttr(x, "Page") === "1").length, b.sections.length);
   // Exporting the set again replaces it rather than adding a second one.
@@ -980,7 +988,8 @@ test("show control: triggers become QLC+ external inputs, the way its MIDI plugi
   const set: XmlElement[] = [];
   const walk = (e: XmlElement) => childElements(e).forEach((c) => (getAttr(c, "Caption") === SET_FRAME ? set.push(c) : walk(c)));
   walk(again.virtualConsole!);
-  const buttons = childElements(set[0]!, "Button");
+  const songsFrame = childElements(set[0]!, "Frame").find((f) => getAttr(f, "Caption") === SET_SONGS)!;
+  const buttons = childElements(songsFrame, "Button");
   const inputOf = (x: XmlElement) => {
     const i = firstChild(x, "Input");
     return i ? [getAttr(i, "Universe"), getAttr(i, "Channel")] : null;
@@ -991,10 +1000,11 @@ test("show control: triggers become QLC+ external inputs, the way its MIDI plugi
   assert.equal(inputOf(page0[2]!), null, "no trigger for section 3");
   const page1 = buttons.filter((x) => getAttr(x, "Page") === "1");
   assert.deepEqual(inputOf(page1[1]!), ["2", String((1 << 12) | 165)], "slot 2 on the second song");
-  assert.ok(page0.some((x) => getAttr(x, "Caption") === "Safe look" && inputOf(x)?.[1] === String((2 << 12) | 22)));
-  assert.ok(page0.some((x) => getAttr(x, "Caption") === "Blackout" && textOf(firstChild(x, "Action")) === "Blackout"));
-  assert.equal(getAttr(firstChild(firstChild(set[0]!, "Next")!, "Input")!, "Channel"), String((2 << 12) | 20));
-  assert.equal(getAttr(firstChild(childElements(set[0]!, "Shortcut")[0]!, "Input")!, "Channel"), String((2 << 12) | 385));
+  const outer = childElements(set[0]!, "Button");
+  assert.ok(outer.some((x) => getAttr(x, "Caption") === "Safe look" && inputOf(x)?.[1] === String((2 << 12) | 22)));
+  assert.ok(outer.some((x) => getAttr(x, "Caption") === "Blackout" && textOf(firstChild(x, "Action")) === "Blackout"));
+  assert.equal(getAttr(firstChild(firstChild(songsFrame, "Next")!, "Input")!, "Channel"), String((2 << 12) | 20));
+  assert.equal(getAttr(firstChild(childElements(songsFrame, "Shortcut")[0]!, "Input")!, "Channel"), String((2 << 12) | 385));
   // QLC+ is told to listen to any channel on that input.
   assert.match(serializeWorkspace(again), /<PluginParameters midichannel="16"\/>/);
   assert.deepEqual(sum.controlNotes, []);
@@ -1226,7 +1236,7 @@ test("linked sections: one cue plays a section and goes straight into the ones l
   // The set's buttons start the chains too.
   generateSet({ ws: again, profiles, rig, songs: [song] });
   const frame = (function find(e: XmlElement): XmlElement | undefined {
-    for (const c of childElements(e)) if (getAttr(c, "Caption") === SET_FRAME) return c; else { const f = find(c); if (f) return f; }
+    for (const c of childElements(e)) if (getAttr(c, "Caption") === SET_SONGS) return c; else { const f = find(c); if (f) return f; }
     return undefined;
   })(again.virtualConsole!)!;
   const chorusA = childElements(frame, "Button").find((x) => getAttr(x, "Caption") === "2. Chorus A")!;
@@ -1259,7 +1269,7 @@ test("step cueing: each song is a cue list that any of its cues moves on one sec
   generateSet({ ws, profiles, rig, songs: [a, b], control });
   const again = parseWorkspace(serializeWorkspace(ws));
   const frame = (function find(e: XmlElement): XmlElement | undefined {
-    for (const c of childElements(e)) if (getAttr(c, "Caption") === SET_FRAME) return c; else { const f = find(c); if (f) return f; }
+    for (const c of childElements(e)) if (getAttr(c, "Caption") === SET_SONGS) return c; else { const f = find(c); if (f) return f; }
     return undefined;
   })(again.virtualConsole!)!;
   const lists = childElements(frame, "CueList");

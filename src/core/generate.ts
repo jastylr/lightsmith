@@ -1082,6 +1082,8 @@ class ControlInputs {
 
 /** The Virtual Console frame that holds the whole set. */
 export const SET_FRAME = `Set (${APP_NAME})`;
+/** The frame inside the set frame with a page for each song. */
+export const SET_SONGS = "Songs";
 
 export interface SetSummary {
   songs: { title: string; sections: number; functions: number }[];
@@ -1152,21 +1154,51 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
   const stepPx = 90;
   const step = control?.cueing === "step";
   const most = Math.max(1, ...songs.map((s) => s.sections.length));
-  // Two rows at least for Safe look and Blackout; three when songs have a "with recording" button under them.
-  const rows = step ? 3 : Math.max(anyShow ? 3 : 2, Math.ceil(most / perRow));
-  // Section buttons (or, with step cueing, the song's cue list) on the left;
-  // Safe look and Blackout in a column on the right of every page.
-  const listW = 560;
-  const sideX = step ? listW + 20 : Math.min(most, perRow) * stepPx + 30;
-  const width = Math.max(sideX + stepPx + 10, 340);
-  const height = rows * stepPx + 46;
+  // The layout, in QLC+ pixels (QLC+ 5 scales them with its UI scaling factor).
+  // Outer solo frame: the Songs frame, then one Safe look and one Blackout on
+  // the right, outside the song pages, so there's only one of each.
+  // Inside the Songs frame, each page: the song's title in large type (QLC+'s
+  // own page selector is too narrow for most titles), its cue list or section
+  // buttons, and its "With recording" button on the right.
+  const head = 40; // a frame's header
+  const big = 120; // Safe look, Blackout, With recording
+  const titleH = 56;
+  // 730 wide in all, so it fits beside a 1140-wide frame on a full-HD (1920) page.
+  const listW = 430;
+  const listH = 420;
+  const sectionRows = Math.ceil(most / perRow);
+  const contentW = step ? listW : Math.min(most, perRow) * stepPx - (stepPx - size);
+  const contentH = step ? listH : sectionRows * stepPx - (stepPx - size);
+  const contentY = head + titleH + 8;
+  const songsW = Math.max(10 + contentW + (anyShow ? 10 + big : 0) + 10, 420);
+  const songsH = Math.max(contentY + contentH + 10, contentY + big + 10);
+  const width = 10 + songsW + 10 + big + 10;
+  const height = head + Math.max(songsH, 2 * big + 10) + 10;
   const spot = placeFrame(page, width, height, previousSpot);
   const pageName = (i: number, song: Song) => `${i + 1}. ${safeName(song.title)}`;
+  const v5 = (qlcMajorVersion(ws) ?? 5) >= 5;
+  const look = (o: { size: number; bold?: boolean; fg?: number; bg?: number }) =>
+    el("Appearance", {}, [
+      textEl("FrameStyle", "None"),
+      textEl("ForegroundColor", o.fg === undefined ? "Default" : String((0xff000000 | o.fg) >>> 0)),
+      textEl("BackgroundColor", o.bg === undefined ? "Default" : String((0xff000000 | o.bg) >>> 0)),
+      textEl("BackgroundImage", "None"),
+      // Qt's font description: Qt 6 (QLC+ 5) writes 16 fields with weights out of 1000; Qt 5 (QLC+ 4) 10, out of 99.
+      textEl("Font", v5 ? `Roboto Condensed,${o.size},-1,5,${o.bold ? 700 : 400},0,0,0,0,0,0,0,0,0,0,1` : `Sans Serif,${o.size},-1,5,${o.bold ? 75 : 50},0,0,0,0,0`),
+    ]);
   const frame = el("SoloFrame", { Caption: SET_FRAME, ID: wid++ }, [
     el("WindowState", { Visible: "True", X: spot.x, Y: spot.y, Width: width, Height: height }),
     textEl("AllowResize", "True"),
     textEl("ShowHeader", "True"),
     textEl("ShowEnableButton", "True"),
+    textEl("Collapsed", "False"),
+    textEl("Disabled", "False"),
+  ]);
+  const songsFrame = el("Frame", { Caption: SET_SONGS, ID: wid++ }, [
+    el("WindowState", { Visible: "True", X: 10, Y: head, Width: songsW, Height: songsH }),
+    textEl("AllowResize", "True"),
+    textEl("ShowHeader", "True"),
+    textEl("ShowEnableButton", "False"),
     textEl("Collapsed", "False"),
     textEl("Disabled", "False"),
     el("Multipage", { PagesNum: songs.length, CurrentPage: 0 }),
@@ -1175,19 +1207,41 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
     ...songs.map((song, i) => el("Shortcut", { Page: i, Name: pageName(i, song) }, inputs.inner(song.trigger, `The song “${song.title}”`, "frame"))),
     textEl("PagesLoop", "False"),
   ]);
+  frame.children.push(songsFrame);
+  // One Safe look and one Blackout for the whole set, beside the song pages.
+  const sideX = 10 + songsW + 10;
+  frame.children.push(
+    el("Button", { Caption: "Safe look", ID: wid++ }, [
+      el("WindowState", { Visible: "True", X: sideX, Y: head, Width: big, Height: big }),
+      look({ size: 14, bold: true, fg: 0x1a1208, bg: 0xf0b24a }),
+      el("Function", { ID: safe.sectionIds[0]! }),
+      textEl("Action", "Toggle"),
+      ...inputs.button(control?.safeLook, "Safe look", "frame"),
+    ]),
+    el("Button", { Caption: "Blackout", ID: wid++ }, [
+      el("WindowState", { Visible: "True", X: sideX, Y: head + big + 10, Width: big, Height: big }),
+      look({ size: 14, bold: true, fg: 0xffffff, bg: 0x000000 }),
+      textEl("Action", "Blackout"),
+      ...inputs.button(control?.blackout, "Blackout", "frame"),
+    ]),
+  );
   const stepNotes: string[] = [];
   results.forEach(({ song, r }, p) => {
-    const page = (x: number, y: number) => ({ Visible: p ? "False" : "True", X: x, Y: y, Width: size, Height: size });
+    const box = (x: number, y: number, w = size, h = size) => ({ Visible: p ? "False" : "True", X: x, Y: y, Width: w, Height: h });
+    const onPage: Record<string, number> = p ? { Page: p } : {};
     const scope = `page ${p}`;
-    // Next, previous and song jumps share the frame with every page's buttons.
+    songsFrame.children.push(
+      el("Label", { Caption: pageName(p, song), ID: wid++, ...onPage }, [el("WindowState", box(10, head, songsW - 20, titleH)), look({ size: 22, bold: true })]),
+    );
+    // Next, previous and song jumps belong to the Songs frame; each page holds that song's own widgets.
     if (step) {
       const cues = stepCuesFor(control, song);
-      frame.children.push(
+      songsFrame.children.push(
         cueListWidget(
           wid++,
           `${safeName(song.title)}: cues`,
           r.songChaserId,
-          { Visible: p ? "False" : "True", X: 10, Y: 40, Width: listW, Height: rows * stepPx - 10 },
+          box(10, contentY, listW, listH),
           p,
           inputs.many(cues, `“${song.title}”: next section`, scope),
           inputs.many(control?.previousSection ? [control.previousSection] : [], `“${song.title}”: previous section`, scope),
@@ -1196,30 +1250,19 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
       stepNotes.push(...oneInputNote(ws, cues, control, `“${song.title}”`));
     } else
       song.sections.forEach((s, i) => {
-        frame.children.push(
-          el("Button", { Caption: `${i + 1}. ${s.name}`, ID: wid++, ...(p ? { Page: p } : {}) }, [
-            el("WindowState", page(10 + (i % perRow) * stepPx, 40 + Math.floor(i / perRow) * stepPx)),
+        songsFrame.children.push(
+          el("Button", { Caption: `${i + 1}. ${s.name}`, ID: wid++, ...onPage }, [
+            el("WindowState", box(10 + (i % perRow) * stepPx, contentY + Math.floor(i / perRow) * stepPx)),
             el("Function", { ID: r.startIds[i]! }),
             textEl("Action", "Toggle"),
             ...inputs.button(triggerFor(control, s, i), `“${song.title}”: ${s.name}`, scope),
           ]),
         );
       });
-    frame.children.push(
-      el("Button", { Caption: "Safe look", ID: wid++, ...(p ? { Page: p } : {}) }, [
-        el("WindowState", page(sideX, 40)),
-        el("Function", { ID: safe.sectionIds[0]! }),
-        textEl("Action", "Toggle"),
-        ...inputs.button(control?.safeLook, "Safe look", scope),
-      ]),
-      el("Button", { Caption: "Blackout", ID: wid++, ...(p ? { Page: p } : {}) }, [
-        el("WindowState", page(sideX, 40 + stepPx)),
-        textEl("Action", "Blackout"),
-        ...inputs.button(control?.blackout, "Blackout", scope),
-      ]),
-    );
     if (r.showId !== undefined) {
-      frame.children.push(playButton(wid++, r.showId, page(sideX, 40 + 2 * stepPx), p));
+      const btn = playButton(wid++, r.showId, box(10 + contentW + 10, contentY, big, big), p);
+      btn.children.splice(1, 0, look({ size: 13, bold: true }));
+      songsFrame.children.push(btn);
     }
   });
   spot.parent.children.push(frame);
@@ -1325,8 +1368,9 @@ function placeFrame(page: XmlElement, w: number, h: number, previous?: { parent:
   if (previous) {
     const onTop = previous.parent === page;
     // Version 0.2 tucked frames under everything on the page, often off screen;
-    // only keep a top-level spot that's actually in view.
-    const inView = previous.x + w <= 1280 && previous.y + h <= 720;
+    // only keep a top-level spot where the frame (at its new size) is on the page.
+    const pb = boxOf(page) ?? { x: 0, y: 0, w: 1920, h: 1080 };
+    const inView = previous.x + w <= Math.min(pb.w, 1920) && previous.y + h <= Math.min(pb.h, 1080);
     if ((onTop && inView) || (!onTop && containsEl(page, previous.parent))) return { ...previous, where: onTop ? onPage : inside(previous.parent) };
   }
   const pageBox = boxOf(page) ?? { x: 0, y: 0, w: 1920, h: 1080 };
