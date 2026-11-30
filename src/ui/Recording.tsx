@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { clampOffset, formatDuration, recordingStartMs, sectionMs, type Section, type SongAudio } from "../core";
-import { DurationInput } from "./controls";
+import { ActionMenu, DurationInput } from "./controls";
 import { Icon } from "./icons";
 import type { AudioTrack } from "./songAudio";
 
@@ -206,21 +206,30 @@ export function RecordingControls({
         <DurationInput signed label="Where the recording starts on the song's timeline" valueMs={recordingStartMs(audio)} minMs={-Math.max(0, audio.durationMs - 1000)} maxMs={600_000} onChange={(ms) => onOffset(clampOffset(-ms, audio))} />
       </label>
       {/* Lining the recording up with the playhead, either way round. */}
-      <button
-        type="button"
-        className="ghost small"
-        onClick={() => {
-          // The music under the playhead becomes bar 1, beat 1; the playhead follows it there.
-          onOffset(clampOffset(-(recordingStartMs(audio) - Math.round(playheadMs)), audio));
-          onSeek(0);
-        }}
-        title="Make the music under the playhead the start of the song (bar 1, beat 1): for a recording with a count-in, silence or an intro before the song begins. Put the playhead where the song starts, then click this."
-      >
-        Song starts here
-      </button>
-      <button type="button" className="ghost small" onClick={() => onOffset(clampOffset(-Math.round(playheadMs), audio))} title="Begin the recording where the playhead is: for music that comes in partway through the song (after a sample you play live, say). Put the playhead where the music should come in, then click this.">
-        Recording starts here
-      </button>
+      <ActionMenu
+        small
+        label="Line up"
+        title="Line the recording up with the playhead"
+        menuLabel="Line the recording up with the playhead"
+        items={[
+          {
+            label: "Song starts here",
+            hint: "The music under the playhead becomes bar 1, beat 1: for a count-in, silence or an intro before the song",
+            icon: "skipBack",
+            onPick: () => {
+              onOffset(clampOffset(-(recordingStartMs(audio) - Math.round(playheadMs)), audio));
+              // The playhead follows that moment of the music to the start.
+              onSeek(0);
+            },
+          },
+          {
+            label: "Recording starts here",
+            hint: "The recording begins where the playhead is: for music that comes in partway through the song",
+            icon: "music",
+            onPick: () => onOffset(clampOffset(-Math.round(playheadMs), audio)),
+          },
+        ]}
+      />
       <WaveSizePicker value={waveSize} onChange={onWaveSize} />
       <button type="button" className={muted ? "ghost small icon-only mute-on" : "ghost small icon-only"} onClick={() => onMute(!muted)} disabled={track.status !== "ready"} aria-pressed={muted} aria-label={muted ? "Unmute the recording" : "Mute the recording"} title={muted ? "Unmute the recording" : "Mute the recording"}>
         <Icon name={muted ? "volumeOff" : "volume"} size={15} />

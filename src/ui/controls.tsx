@@ -1,6 +1,6 @@
 import { formatDuration, formatSignedDuration, parseDuration, parseSignedDuration } from "../core";
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Icon } from "./icons";
+import { Icon, type IconName } from "./icons";
 
 /** Close something when the user clicks outside `ref` or presses Escape. */
 export function useDismiss(open: boolean, close: () => void, ref: { current: HTMLElement | null }) {
@@ -438,3 +438,72 @@ export function ChoiceCards<T extends string>({ value, options, onChange, label 
   );
 }
 
+/**
+ * A button that opens a short menu of actions, each with an icon and a line saying what
+ * it does (a section's Split, Duplicate, Delete; lining a recording up with the playhead).
+ */
+export function ActionMenu({ label, title, menuLabel, items, icon, small }: { label: string; title: string; menuLabel: string; icon?: IconName; small?: boolean; items: { label: string; hint: string; icon: IconName; danger?: boolean; onPick: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        root.current?.querySelector<HTMLButtonElement>(".section-menu-btn")?.focus();
+      }
+    };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc);
+    // Focus the first item, as menus do.
+    requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus());
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <div className="section-menu" ref={root}>
+      <button type="button" className={small ? "ghost small section-menu-btn" : "tool-btn section-menu-btn"} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title={title}>
+        {icon && <Icon name={icon} size={14} />}
+        {label} <Icon name={open ? "chevronUp" : "chevronDown"} size={15} />
+      </button>
+      {open && (
+        <div
+          className="section-menu-pop"
+          role="menu"
+          aria-label={menuLabel}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            e.preventDefault();
+            const list = [...(root.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+            const at = list.indexOf(document.activeElement as HTMLButtonElement);
+            list[(at + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+          }}
+        >
+          {items.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              className={it.danger ? "section-menu-item danger" : "section-menu-item"}
+              onClick={() => {
+                setOpen(false);
+                it.onPick();
+              }}
+            >
+              <Icon name={it.icon} size={16} />
+              <span>
+                <strong>{it.label}</strong>
+                <small>{it.hint}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

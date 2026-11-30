@@ -5146,6 +5146,23 @@ body.is-scrubbing * {
 .recording {
   gap: 0.3rem;
 }
+/* With a recording, the timeline's foot holds two groups: the recording's controls, kept on
+   one line, and the timeline's tools. When they don't both fit, the tools move together to
+   a line of their own, on the right, rather than the recording's controls breaking up. */
+.timeline-foot {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+}
+.timeline-foot > .recording {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.timeline-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-left: auto;
+}
 
 /* ------------------------------------------------------------- folding sidebar */
 /* Folding changes the page's width in one step: animating the width would lay out the whole

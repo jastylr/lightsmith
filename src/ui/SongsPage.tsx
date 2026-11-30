@@ -103,7 +103,7 @@ import { TriggerField, triggerText } from "./TriggerField";
 const reduceMotionPref = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 type Replay = { n: number; skip: boolean; at?: number; section?: string };
-import { ChoiceCards, Dropdown, DurationInput, EnergyMeter, Field, NumberInput, OnOff, Segmented, TapTempo, Toggle, useDismiss, type Option } from "./controls";
+import { ActionMenu, ChoiceCards, Dropdown, DurationInput, EnergyMeter, Field, NumberInput, OnOff, Segmented, TapTempo, Toggle, useDismiss, type Option } from "./controls";
 import { Icon, type IconName } from "./icons";
 import { askConfirm } from "./ConfirmDialog";
 import { IndividualLights } from "./IndividualLights";
@@ -1516,37 +1516,40 @@ function Timeline({
         {stageFullScreen && stageTransportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} />, stageTransportSlot)}
         {recording({ playheadMs: pos, onSeek: seek, waveSize, onWaveSize: setWaveSize })}
         {!audio && <p className="hint">Drag a block to reorder it, or its right edge to change its length. Select one and press Delete to remove it.</p>}
-        {tools}
-        <div className="snap-pick" title="How a section's length snaps when you drag its edge. Hold Option (Alt) for one step finer, or Option and Shift to not snap at all.">
-          <span>Snap</span>
-          <Segmented label="Snap section lengths to" value={snap} onChange={setSnap} options={[{ value: "bar", label: "Bars" }, { value: "beat", label: "Beats" }, { value: "off", label: "Off" }]} />
-        </div>
-        <div className="zoom" role="group" aria-label="Zoom the timeline" title="Zoom the timeline. Ctrl or Cmd and scroll, or pinch, zooms around the pointer.">
-          <button type="button" className="ghost small icon-only" onClick={() => zoom(scale / 1.5)} disabled={scale <= fitScale + 0.01} aria-label="Zoom out" title="Zoom out">
-            <Icon name="minus" size={14} />
-          </button>
-          {/* From the whole song (left) to single beats (right). Logarithmic, so each step zooms by the same amount. */}
-          <input
-            type="range"
-            className="zoom-slider"
-            min={0}
-            max={1000}
-            value={Math.round(zoomFraction(scale, fitScale) * 1000)}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              if (v <= 0) fit();
-              else zoom(fitScale * Math.pow(MAX_SCALE / fitScale, v / 1000));
-            }}
-            aria-label="Zoom"
-            aria-valuetext={`${Math.round(scale)} pixels a second`}
-            style={{ "--fill": `${zoomFraction(scale, fitScale) * 100}%` } as CSSProperties}
-          />
-          <button type="button" className="ghost small icon-only" onClick={() => zoom(scale * 1.5)} disabled={scale >= MAX_SCALE} aria-label="Zoom in" title="Zoom in">
-            <Icon name="plus" size={14} />
-          </button>
-          <button type="button" className={fitted.current ? "ghost small fit on" : "ghost small fit"} onClick={fit} aria-pressed={fitted.current} title="Show the whole song">
-            Fit
-          </button>
+        {/* The timeline's tools, kept together: when the row is too narrow they move as one. */}
+        <div className="timeline-tools">
+          {tools}
+          <div className="snap-pick" title="How a section's length snaps when you drag its edge. Hold Option (Alt) for one step finer, or Option and Shift to not snap at all.">
+            <span>Snap</span>
+            <Segmented label="Snap section lengths to" value={snap} onChange={setSnap} options={[{ value: "bar", label: "Bars" }, { value: "beat", label: "Beats" }, { value: "off", label: "Off" }]} />
+          </div>
+          <div className="zoom" role="group" aria-label="Zoom the timeline" title="Zoom the timeline. Ctrl or Cmd and scroll, or pinch, zooms around the pointer.">
+            <button type="button" className="ghost small icon-only" onClick={() => zoom(scale / 1.5)} disabled={scale <= fitScale + 0.01} aria-label="Zoom out" title="Zoom out">
+              <Icon name="minus" size={14} />
+            </button>
+            {/* From the whole song (left) to single beats (right). Logarithmic, so each step zooms by the same amount. */}
+            <input
+              type="range"
+              className="zoom-slider"
+              min={0}
+              max={1000}
+              value={Math.round(zoomFraction(scale, fitScale) * 1000)}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (v <= 0) fit();
+                else zoom(fitScale * Math.pow(MAX_SCALE / fitScale, v / 1000));
+              }}
+              aria-label="Zoom"
+              aria-valuetext={`${Math.round(scale)} pixels a second`}
+              style={{ "--fill": `${zoomFraction(scale, fitScale) * 100}%` } as CSSProperties}
+            />
+            <button type="button" className="ghost small icon-only" onClick={() => zoom(scale * 1.5)} disabled={scale >= MAX_SCALE} aria-label="Zoom in" title="Zoom in">
+              <Icon name="plus" size={14} />
+            </button>
+            <button type="button" className={fitted.current ? "ghost small fit on" : "ghost small fit"} onClick={fit} aria-pressed={fitted.current} title="Show the whole song">
+              Fit
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -3332,68 +3335,7 @@ function remember(key: string, value: string) {
 
 /** The section's housekeeping (split, duplicate, delete) in one labelled menu. */
 function SectionMenu({ name, items }: { name: string; items: { label: string; hint: string; icon: IconName; danger?: boolean; onPick: () => void }[] }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        root.current?.querySelector<HTMLButtonElement>(".section-menu-btn")?.focus();
-      }
-    };
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc);
-    // Focus the first item, as menus do.
-    requestAnimationFrame(() => root.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus());
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-  return (
-    <div className="section-menu" ref={root}>
-      <button type="button" className="tool-btn section-menu-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title={`Split, duplicate or delete ${name}`}>
-        Section <Icon name={open ? "chevronUp" : "chevronDown"} size={15} />
-      </button>
-      {open && (
-        <div
-          className="section-menu-pop"
-          role="menu"
-          aria-label={`${name}: section actions`}
-          onKeyDown={(e) => {
-            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-            e.preventDefault();
-            const list = [...(root.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
-            const at = list.indexOf(document.activeElement as HTMLButtonElement);
-            list[(at + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
-          }}
-        >
-          {items.map((it) => (
-            <button
-              key={it.label}
-              type="button"
-              role="menuitem"
-              className={it.danger ? "section-menu-item danger" : "section-menu-item"}
-              onClick={() => {
-                setOpen(false);
-                it.onPick();
-              }}
-            >
-              <Icon name={it.icon} size={16} />
-              <span>
-                <strong>{it.label}</strong>
-                <small>{it.hint}</small>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  return <ActionMenu label="Section" title={`Split, duplicate or delete ${name}`} menuLabel={`${name}: section actions`} items={items} />;
 }
 
 
