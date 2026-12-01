@@ -5,6 +5,7 @@
 import { normalizeAudio, type SongAudio } from "./audio";
 import type { SectionStop } from "./stops";
 import type { Callout, ClickSettings, SectionCue } from "./click";
+import type { GearDevice, GearMessage } from "./gear";
 import { COLOR_CHANGES, energyOf, moodById, patternById, SONG_TEMPLATES, sectionTypeById, templateSections, type ColorChange, type EffectId, type MoverSpread } from "./presets";
 
 export type Role = "backdrop" | "side" | "mover" | "front" | "ignore";
@@ -416,6 +417,8 @@ export interface Section {
   cue?: SectionCue;
   /** More spoken cues on the click track, anywhere in the section. */
   callouts?: Callout[];
+  /** MIDI control changes sent to the band's gear as the section starts (an amp modeler's scene). */
+  gear?: GearMessage[];
 }
 
 export interface Song {
@@ -496,6 +499,8 @@ export interface ShowControl {
   /** Step cueing: one section on or back, to fix a missed or doubled cue. */
   nextSection?: Trigger;
   previousSection?: Trigger;
+  /** Gear the show sends MIDI to (amp modelers, pads), each on a QLC+ universe of its own. */
+  gear?: GearDevice[];
 }
 
 /** The safe look's color, brightness and moving heads. Anything left out is the default. */
@@ -799,7 +804,7 @@ export function newSection(type: string, bpm: number): Section {
 export function normalizeSection(s: Partial<Section> & { id: string }): Section {
   const base = newSection(s.type ?? "custom", s.bpm ?? 120);
   // Sections saved before patterns could be chosen followed the mood's; keep that look.
-  const out: Section = { ...base, pattern: "mood", ...s, effects: { ...(s.effects ?? {}) }, colors: [...(s.colors ?? [])], effectTargets: { ...(s.effectTargets ?? {}) }, colorLayout: { ...(s.colorLayout ?? {}) }, brightness: { ...(s.brightness ?? {}) }, ...(s.beam ? { beam: { ...s.beam } } : {}), ...(s.sequences ? { sequences: s.sequences.map((u) => ({ ...u })) } : {}), ...(s.colorSwitch ? { colorSwitch: { ...s.colorSwitch } } : {}), ...(s.colorRates ? { colorRates: { ...s.colorRates } } : {}), ...(s.moverShape ? { moverShape: { ...s.moverShape } } : {}), lights: Object.fromEntries(Object.entries(s.lights ?? {}).map(([k, v]) => [k, { ...v }])), ...(s.stops?.length ? { stops: s.stops.map((x) => ({ ...x, ...(x.look ? { look: { ...x.look } } : {}), ...(x.lights ? { lights: [...x.lights] } : {}) })) } : {}), ...(s.cue ? { cue: { ...s.cue } } : {}), ...(s.callouts?.length ? { callouts: s.callouts.map((c) => ({ ...c })) } : {}) };
+  const out: Section = { ...base, pattern: "mood", ...s, effects: { ...(s.effects ?? {}) }, colors: [...(s.colors ?? [])], effectTargets: { ...(s.effectTargets ?? {}) }, colorLayout: { ...(s.colorLayout ?? {}) }, brightness: { ...(s.brightness ?? {}) }, ...(s.beam ? { beam: { ...s.beam } } : {}), ...(s.sequences ? { sequences: s.sequences.map((u) => ({ ...u })) } : {}), ...(s.colorSwitch ? { colorSwitch: { ...s.colorSwitch } } : {}), ...(s.colorRates ? { colorRates: { ...s.colorRates } } : {}), ...(s.moverShape ? { moverShape: { ...s.moverShape } } : {}), lights: Object.fromEntries(Object.entries(s.lights ?? {}).map(([k, v]) => [k, { ...v }])), ...(s.stops?.length ? { stops: s.stops.map((x) => ({ ...x, ...(x.look ? { look: { ...x.look } } : {}), ...(x.lights ? { lights: [...x.lights] } : {}) })) } : {}), ...(s.cue ? { cue: { ...s.cue } } : {}), ...(s.callouts?.length ? { callouts: s.callouts.map((c) => ({ ...c })) } : {}), ...(s.gear?.length ? { gear: s.gear.map((m) => ({ ...m })) } : {}) };
   // Version 0.2 had a "Rain" effect; it's now the Drizzle pattern. Keep the
   // drizzle where there was no other pattern, on the same lights.
   const old = out.effects as SectionEffects & { rain?: boolean };
@@ -825,7 +830,7 @@ export function normalizeProject(p: Project): Project {
     // Chasers belong to the sections that use them: one no section uses is dropped.
     ...(p.sequences ? { sequences: p.sequences.filter((q) => p.songs.some((song) => song.sections.some((s) => (s.sequences ?? []).some((u) => u.id === q.id)))).map((q) => ({ ...q, steps: q.steps.map((st) => ({ ...st, lights: [...st.lights], ...(st.lightColors ? { lightColors: { ...st.lightColors } } : {}) })) })) } : {}),
     ...(p.presets ? { presets: p.presets.map((x) => ({ ...x, look: structuredClone(x.look) })) } : {}),
-    ...(p.control ? { control: { ...p.control, devices: [...(p.control.devices ?? [])], slots: [...(p.control.slots ?? [])], ...(p.control.cues ? { cues: [...p.control.cues] } : {}), ...(p.control.safeLookStyle ? { safeLookStyle: { ...p.control.safeLookStyle } } : {}) } } : {}),
+    ...(p.control ? { control: { ...p.control, devices: [...(p.control.devices ?? [])], slots: [...(p.control.slots ?? [])], ...(p.control.cues ? { cues: [...p.control.cues] } : {}), ...(p.control.safeLookStyle ? { safeLookStyle: { ...p.control.safeLookStyle } } : {}), ...(p.control.gear ? { gear: p.control.gear.map((d) => ({ ...d })) } : {}) } } : {}),
     ...(p.setlists?.length || p.setlist
       ? {
           setlists: setlistsOf(p).sets.map((x, i) => ({

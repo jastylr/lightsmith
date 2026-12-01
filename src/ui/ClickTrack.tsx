@@ -60,6 +60,7 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
           </div>
           <div className="click-toggles">
             <Toggle checked={set.voice} onChange={(voice) => save({ voice })} label="Spoken cues" hint="Before each section, its name and a countdown: “Chorus, 3, 2, 1”. Change the words, or add cues of your own, on a section's Timing tab." />
+            <Toggle checked={set.countdowns} onChange={(countdowns) => save({ countdowns })} label="Count down to changes" hint="“3, 2, 1” after each cue's words. Off: only the words, a bar before the change." />
             <Toggle checked={set.countInVoice} onChange={(countInVoice) => save({ countInVoice })} label="Say the count-in" hint="“1, 2, 3, 4” over the last bar of the count-in." />
             <Toggle checked={set.eighths} onChange={(eighths) => save({ eighths })} label="Eighth notes" hint="A softer click between the beats." />
           </div>

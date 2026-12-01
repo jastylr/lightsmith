@@ -68,7 +68,7 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
 
   const baseName = (store.workspace?.name ?? "show.qxw").replace(/\.qxw$/i, "");
   const errors = result?.issues.filter((i) => i.level === "error") ?? [];
-  const warnings = [...(result?.issues.filter((i) => i.level === "warning") ?? []), ...(result?.summary.controlNotes ?? []).map((message): Issue => ({ level: "warning", message }))];
+  const warnings = [...(result?.issues.filter((i) => i.level === "warning") ?? []), ...(result?.summary.controlNotes ?? []).map((message): Issue => ({ level: "warning", message })), ...(result?.summary.gearNotes ?? []).map((message): Issue => ({ level: "warning", message }))];
   const fileName = result ? `${baseName} - ${result.title}.qxw` : "";
   const canBuild = mode === "set" ? inSet.length > 0 : !!song?.sections.length;
   const recorded = (mode === "set" ? inSet : song ? [song] : []).filter((x) => x.audio).length;

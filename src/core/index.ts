@@ -18,3 +18,4 @@ export * from "./library";
 export * from "./stops";
 export * from "./folder";
 export * from "./click";
+export * from "./gear";

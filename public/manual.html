@@ -286,7 +286,7 @@
         <p>Switch on <strong>Make a click track</strong> on the Export page. Then:</p>
         <ul>
           <li><strong>Count-in:</strong> none, 1, 2 or 4 bars, at the first section's tempo. <strong>Say the count-in</strong> calls "1, 2, 3, 4" over its last bar (and "1 … 2 …" over the bar before, with two bars or more).</li>
-          <li><strong>Spoken cues:</strong> before each section, its name on the first beat of the bar before it, then a countdown on the last beats: "Chorus, 3, 2, 1" in 4/4, "Verse, 2, 1" in 3/4. A number at the end of the name or a note in brackets isn't said ("Verse 2" says "Verse"). Words that take longer than a beat to say get a shorter countdown ("Last chorus, 2, 1"); long ones start a bar earlier. The first section comes in after the count-in, so it says nothing.</li>
+          <li><strong>Spoken cues:</strong> before each section, its name on the first beat of the bar before it, then a countdown on the last beats: "Chorus, 3, 2, 1" in 4/4, "Verse, 2, 1" in 3/4. A number at the end of the name or a note in brackets isn't said ("Verse 2" says "Verse"). Words that take longer than a beat to say get a shorter countdown ("Last chorus, 2, 1"); long ones start a bar earlier. The first section comes in after the count-in, so it says nothing. <strong>Count down to changes</strong> switches the countdowns off everywhere, leaving only the words, a bar before each change.</li>
           <li><strong>Eighth notes</strong> adds a softer click between the beats. The click and the voice each have a volume.</li>
           <li><strong>Listen:</strong> pick a song and click <strong>Make and play</strong> to hear its click file from the top, as QLC+ will play it, or <strong>Download</strong> it to rehearse with on headphones.</li>
         </ul>
@@ -415,6 +415,18 @@
         <p>The <strong>cheat sheet</strong> at the bottom of the Show control step lists what every switch does, song by song. Print it and tape it to the floor. Gaffer tape recommended.</p>
         <h3>Devices and QLC+ inputs</h3>
         <p>Each device needs its own input in QLC+ (Inputs/Outputs): a USB MIDI device appears by name, and a MIDI interface usually shows each of its ports separately. In Show control, set which QLC+ universe each device is patched to. Learn adds a device by itself the first time it hears one.</p>
+
+        <h3 id="gear">Switching your gear from the show</h3>
+        <p>A section can switch your amp modeler's scene (or send any MIDI control change) as it starts. One GO press then changes the lights and your sound together, and with the click track, the whole song runs by itself: lights, click and scene changes on one timeline, with no tap dancing.</p>
+        <ul>
+          <li><strong>Add your gear</strong> under <strong>Your gear</strong> on the Show control page: a Neural DSP Quad Cortex (scenes A–H, CC 43), a Fractal Audio AX8 (scenes 1–8, CC 34), or other MIDI gear. Each gets a QLC+ universe of its own (Lightsmith suggests a free one) and the MIDI channel the device listens on.</li>
+          <li><strong>In QLC+'s Inputs/Outputs</strong>, select each gear's universe and tick <strong>Output</strong> on the MIDI port that reaches the device. On a multi-port interface such as the H4MIDI WC, use a different USB port for each piece of gear and route each one to the right output in the interface's own software. Save the show, load it in Lightsmith again, and export: Lightsmith sets each output to Control Change on the gear's channel. Until it's patched, the Export page reminds you.</li>
+          <li><strong>On each section's Timing tab</strong>, <strong>Your gear, as it starts</strong> has a scene for each device (<strong>No change</strong> leaves it where it is) and <strong>Send another control change</strong> for anything else the device answers to by CC: an effect on or off, the tuner, a looper.</li>
+          <li><strong>How QLC+ sends it:</strong> Lightsmith adds a fixture named "Lightsmith gear: …" on the gear's universe (it isn't a light, and Lightsmith doesn't show it on the Stage). Its channels hold their value when a section ends and never fade, so the device stays on its scene, and a fade between sections never sends the scenes in between.</li>
+          <li><strong>QLC+ sends a value only when it changes.</strong> If you switch a scene by hand mid-song, a section asking for the scene QLC+ last sent won't send it again. The click track's timeline nudges each song's first values during the count-in, so they always go out.</li>
+          <li><strong>Presets, setlists and kits aren't covered.</strong> They need MIDI program changes, which QLC+ can't send cleanly: in its Program Change mode it sends three bytes, which a device reads as two program changes. Change presets between songs on the device, or with a footswitch.</li>
+          <li>Try it before a gig: with MIDI Monitor (free, for the Mac) watching the port, start sections in QLC+ and watch the messages go out.</li>
+        </ul>
 
         <h2 id="qlc">What you get in QLC+</h2>
         <ul>

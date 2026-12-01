@@ -1,5 +1,6 @@
 import { COLORS, SAFE_LOOK_DEFAULT_LEVEL, emptyShowControl, safeLookSong, setlistsOf, setOrder, stepCuesFor, triggerFor, newId, type ControlDevice, type Rig, type SafeLookStyle, type ShowControl, type Trigger } from "../core";
 import { cssColor } from "./ColorPicker";
+import { GearCard } from "./Gear";
 import { StagePreview } from "./StagePreview";
 import { ChoiceCards, Dropdown, Field, NumberInput, Segmented } from "./controls";
 import { Icon } from "./icons";
@@ -264,6 +265,8 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
         </div>
         <SafeLookEditor style={control.safeLookStyle ?? {}} rig={store.project.rig} onChange={(safeLookStyle) => set({ safeLookStyle: Object.keys(safeLookStyle).length ? safeLookStyle : undefined })} />
       </section>
+
+      <GearCard control={control} onChange={store.setControl} fixtures={store.fixtures} inputUniverses={inputs.map((i) => i.universe)} />
 
       <section className="control-card cheat-sheet">
         <div className="cheat-head">

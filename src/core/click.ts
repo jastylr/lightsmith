@@ -51,9 +51,11 @@ export interface ClickSettings {
   clickLevel: number;
   /** How loud the voice is, 0–1. */
   voiceLevel: number;
+  /** Count down to each change ("3, 2, 1"). Off: only the words. */
+  countdowns: boolean;
 }
 
-export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9 };
+export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countdowns: true };
 
 export function clickSettings(p?: Partial<ClickSettings>): ClickSettings {
   const s = { ...DEFAULT_CLICK, ...(p ?? {}) };
@@ -156,7 +158,8 @@ export function clickPlan(song: Pick<Song, "sections" | "bpm">, settings: Partia
   // A cue leading up to a moment: its words on the beat a bar before it ("the one", when the
   // moment starts a bar), then a countdown on the last beats ("Chorus, 3, 2, 1"). Words that
   // need longer get a shorter countdown ("Last chorus, 2, 1"), and long ones start a bar earlier.
-  const lead = (target: number, text: string, countdown: boolean) => {
+  const lead = (target: number, text: string, wanted: boolean) => {
+    const countdown = wanted && set.countdowns;
     const before = beats.filter((b) => b.ms < target - 1);
     if (!before.length || !text.trim()) return;
     const per = before.at(-1)!.perBar;

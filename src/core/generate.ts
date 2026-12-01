@@ -18,6 +18,7 @@ import { newSection, stepLightColor, qlcInputChannel, stepCuesFor, triggerFor, t
 import { aimOf, moverTiming, moverShapeAt, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
 import { toMs } from "./sequences";
 import { clickFileName, clickPlan, type ClickSettings } from "./click";
+import { ensureGear, gearValues, primeValues } from "./gear";
 import { hasClock, phaseLook, sectionPhases, touchedLights, type SectionPhase } from "./stops";
 import { fadeInMs, LOOK_COLOR, strobeRateOf, isBlackout, patternSpeedOf, sectionMs } from "./model";
 import { colorById, moodById, MOVEMENTS, patternById, SPREADS, type EffectId, type RGB } from "./presets";
@@ -265,6 +266,8 @@ export interface GenerateSummary {
   startIds: number[];
   /** Triggers that couldn't be written, or clash. */
   controlNotes: string[];
+  /** Things to do in QLC+ for the gear to get its MIDI (patch an output), or that stop it. */
+  gearNotes: string[];
 }
 
 function safeName(s: string): string {
@@ -869,6 +872,20 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     sectionIds.push(b.collection(label, path, [through, b.chaser(`${label}: events`, evPath, steps, "SingleShot")]));
   });
 
+  // The band's gear: a section that sends MIDI (an amp modeler's scene) plays its
+  // lights together with a scene that sets the gear's channels, which QLC+ sends out
+  // as control changes. Everything that starts the section (its button, the cue list,
+  // the timelines) starts both.
+  const gearDevices = (control?.gear ?? []).filter((d) => song.sections.some((s) => s.gear?.some((m) => m.device === d.id)));
+  const gear = gearDevices.length ? ensureGear(ws, gearDevices) : { fixtures: new Map<string, number>(), notes: [] as string[] };
+  song.sections.forEach((s, i) => {
+    const vals = gearValues(s.gear, gear.fixtures);
+    if (!vals.size) return;
+    const label = `${i + 1}. ${safeName(s.name)}`;
+    const path = `${songPath}/${label}`;
+    sectionIds[i] = b.collection(`${label} with gear`, path, [sectionIds[i]!, b.scene("Gear (MIDI)", path, vals, 0, 0)]);
+  });
+
   // Linked sections: a section set to go straight into the next one plays it,
   // and so on down the chain, from a single cue. Each button starts a chaser
   // from its own section to the end of its chain, so jumping in partway works
@@ -917,8 +934,12 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     const edges = [plan.countInMs];
     for (const s of song.sections) edges.push(edges.at(-1)! + sectionMs(s));
     const at = edges.map(Math.round);
+    // QLC+ sends a value only when it changes: during the count-in, nudge the first section's
+    // gear values for a moment so its own values go out even if the gear was left on them.
+    const prime = plan.countInMs >= 300 ? primeValues(song.sections[0]?.gear, gear.fixtures) : new Map();
     clickShowId = b.show(`${title} — with the click`, songPath, song.bpm, [
       { name: "Click", items: [{ id: audioId, startMs: 0, durationMs: plan.lengthMs, color: "#5a6f8f" }] },
+      ...(prime.size ? [{ name: "Gear", items: [{ id: b.scene("Gear: ready", songPath, prime, 0, 0), startMs: 0, durationMs: 150, color: "#7a6a4f" }] }] : []),
       { name: "Lights", items: song.sections.map((s, i) => ({ id: sectionIds[i]!, startMs: at[i]!, durationMs: at[i + 1]! - at[i]!, color: showColor(s) })) },
     ]);
   }
@@ -935,7 +956,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
   removed += removeWhere(engine, (e) => e.name === "FixtureGroup" && textOf(firstChild(e, "Name")).trim().startsWith("Lightsmith: ") && !usedGroups.has(Number(getAttr(e, "ID"))));
 
   const played = { ...(showId !== undefined ? { showId, recording: recording!.name } : {}), ...(clickShowId !== undefined ? { clickShowId, clickFile } : {}) };
-  if (!buttons) return { sections: song.sections.length, functions: b.functions.length, removedPrevious: removed, buttonsFrame: "", buttonsWhere: "", songChaserId, ...played, sectionIds, startIds, controlNotes: [] };
+  if (!buttons) return { sections: song.sections.length, functions: b.functions.length, removedPrevious: removed, buttonsFrame: "", buttonsWhere: "", songChaserId, ...played, sectionIds, startIds, controlNotes: [], gearNotes: gear.notes };
   const inputs = new ControlInputs(ws, control);
 
   // 4. Virtual Console: a solo frame with one button per section.
@@ -992,7 +1013,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
   if (clickShowId !== undefined) frame.children.push(playButton(wid++, clickShowId, { Visible: "True", X: playX, Y: 40 + (showId !== undefined ? stepPx : 0), Width: size, Height: size }, undefined, "▶ With click"));
   spot.parent.children.push(frame);
 
-  return { sections: song.sections.length, functions: b.functions.length, removedPrevious: removed, buttonsFrame: frameCaption, buttonsWhere: spot.where, songChaserId, ...played, sectionIds, startIds, controlNotes: [...inputs.finish(), ...extraNotes] };
+  return { sections: song.sections.length, functions: b.functions.length, removedPrevious: removed, buttonsFrame: frameCaption, buttonsWhere: spot.where, songChaserId, ...played, sectionIds, startIds, controlNotes: [...inputs.finish(), ...extraNotes], gearNotes: gear.notes };
 }
 
 /** A section's color on the Show Manager timeline: its first color, so the timeline looks like Lightsmith's. */
@@ -1124,6 +1145,8 @@ export interface SetSummary {
   recordings: string[];
   /** Click files the set's "With click" timelines play, which go next to the show file too. */
   clickFiles: string[];
+  /** Things to do in QLC+ for the gear to get its MIDI. */
+  gearNotes: string[];
 }
 
 /**
@@ -1163,7 +1186,7 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
     removed += removeWhere(ws.virtualConsole, (e) => e.name === "SoloFrame" && getAttr(e, "Caption") === SET_FRAME);
   }
 
-  const results = songs.map((song) => ({ song, r: generateSong({ ws, profiles, rig, song, sequences, buttons: false, neighbours: songs, withRecording, click }) }));
+  const results = songs.map((song) => ({ song, r: generateSong({ ws, profiles, rig, song, sequences, buttons: false, neighbours: songs, withRecording, click, control }) }));
   const anyShow = results.some(({ r }) => r.showId !== undefined || r.clickShowId !== undefined);
   const anyRec = results.some(({ r }) => r.showId !== undefined);
   removed += results.reduce((n, { r }) => n + r.removedPrevious, 0);
@@ -1337,6 +1360,7 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
     buttonsFrame: SET_FRAME,
     buttonsWhere: spot.where,
     controlNotes: [...inputs.finish(), ...clash, ...new Set(stepNotes)],
+    gearNotes: [...new Set(results.flatMap(({ r }) => r.gearNotes))],
     recordings: [...new Set(results.flatMap(({ r }) => (r.recording ? [r.recording] : [])))],
     clickFiles: results.flatMap(({ r }) => (r.clickFile ? [r.clickFile] : [])),
   };

@@ -128,7 +128,8 @@ export function parseWorkspace(xml: string): Workspace {
   if (doc.root.name !== "Workspace") throw new Error("Not a QLC+ workspace (.qxw)");
   const engine = firstChild(doc.root, "Engine");
   if (!engine) throw new Error("Workspace has no <Engine> section");
-  const fixtures: WsFixture[] = childElements(engine, "Fixture").map((f) => ({
+  // The fixtures Lightsmith adds to send MIDI to the band's gear aren't lights.
+  const fixtures: WsFixture[] = childElements(engine, "Fixture").filter((f) => !(childText(f, "Name") ?? "").startsWith("Lightsmith gear: ")).map((f) => ({
     id: Number(childText(f, "ID")),
     name: childText(f, "Name") ?? "",
     manufacturer: childText(f, "Manufacturer") ?? "",

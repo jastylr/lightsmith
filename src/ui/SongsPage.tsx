@@ -115,6 +115,7 @@ import { askConfirm } from "./ConfirmDialog";
 import { IndividualLights } from "./IndividualLights";
 import { describeLights, LightPicker, type Light } from "./LightPicker";
 import { ExtraChannelsEditor } from "./ExtraChannels";
+import { SectionGear } from "./Gear";
 import { CoachPanel, VariationsDialog } from "./Coach";
 import { SongBuilder, type BuilderResult } from "./SongBuilder";
 import { changedSections, sendCommand, useCommands } from "./commands";
@@ -3006,6 +3007,7 @@ function LookEditor({
               </Field>
             )}
             <SpokenCues s={s} index={index} onChange={onChange} />
+            <SectionGear s={s} gear={control?.gear ?? []} onChange={onChange} />
           </Group>
         </div>
       </div>
@@ -3025,7 +3027,7 @@ function SpokenCues({ s, index, onChange }: { s: Section; index: number; onChang
   const playhead = useContext(PlayheadContext);
   if (!click?.on || click.voice === false) return null;
   const words = sectionCueText(s);
-  const countdown = s.cue?.countdown !== false;
+  const countdown = s.cue?.countdown !== false && click.countdowns !== false;
   const numbers = [4, 3, 2, 1].slice(4 - countdownBeats(s.beatsPerBar)).join(", ");
   const callouts = s.callouts ?? [];
   const total = s.bars * s.beatsPerBar;
@@ -3053,7 +3055,7 @@ function SpokenCues({ s, index, onChange }: { s: Section; index: number; onChang
           <span className="say-row">
             <input className="say-input" value={s.cue?.text ?? ""} placeholder={s.cue?.text === "" ? "Nothing" : sectionCueText({ name: s.name })} maxLength={40} onChange={(e) => onChange({ cue: { ...s.cue, text: e.target.value === "" ? undefined : e.target.value } })} aria-label="Words said before this section starts" />
             <label className="check-inline">
-              <input type="checkbox" checked={countdown} onChange={(e) => onChange({ cue: { ...s.cue, countdown: e.target.checked ? undefined : false } })} /> Count down
+              <input type="checkbox" checked={countdown} disabled={click.countdowns === false} onChange={(e) => onChange({ cue: { ...s.cue, countdown: e.target.checked ? undefined : false } })} /> Count down
             </label>
             {s.cue?.text !== "" ? (
               <button type="button" className="ghost small" onClick={() => onChange({ cue: { ...s.cue, text: "" } })} title="Say nothing before this section (a part that carries straight on)">
