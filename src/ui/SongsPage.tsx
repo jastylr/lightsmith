@@ -467,6 +467,20 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
             </button>
             <button
               type="button"
+              className="icon-button"
+              onClick={() => {
+                const id = store.duplicateSong(song.id);
+                if (!id) return;
+                setSongId(id);
+                toast(`Made a copy of “${song.title || "Untitled song"}” to rework. It's left out of your sets until you tick it on the Export page.`);
+              }}
+              aria-label={`Duplicate the song "${song.title || "Untitled song"}"`}
+              title="Duplicate this song: a copy with every section, look and event, to rework while the original stays as it is"
+            >
+              <Icon name="copy" size={16} />
+            </button>
+            <button
+              type="button"
               className="icon-button danger"
               aria-label={`Delete the song "${song.title || "Untitled song"}"`}
               title="Delete this song"

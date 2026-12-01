@@ -8,6 +8,7 @@ import {
   guessRig,
   matchProfiles,
   newSong,
+  duplicateSong,
   normalizeProject,
   setlistsOf,
   bundleProject,
@@ -410,6 +411,30 @@ export function useLightsmith() {
     change((p) => ({ ...p, songs: [...p.songs, s] }));
     return s.id;
   }, [change]);
+  /**
+   * A copy of a song, right after it in the song list and in every set. It starts left out
+   * of the sets (unticked on Export), so exporting doesn't play both versions.
+   */
+  const duplicateSongById = useCallback(
+    (id: string) => {
+      let made = "";
+      change((p) => {
+        const i = p.songs.findIndex((s) => s.id === id);
+        if (i < 0) return p;
+        const copy = duplicateSong(p.songs[i]!, p.songs.map((s) => s.title));
+        made = copy.id;
+        const songs = [...p.songs.slice(0, i + 1), copy, ...p.songs.slice(i + 1)];
+        const { sets } = setlistsOf(p);
+        const setlists = sets.map((x) => {
+          const at = x.order.indexOf(id);
+          return { ...x, order: at < 0 ? x.order : [...x.order.slice(0, at + 1), copy.id, ...x.order.slice(at + 1)], skip: [...(x.skip ?? []), copy.id] };
+        });
+        return { ...p, songs, setlists };
+      });
+      return made;
+    },
+    [change],
+  );
   const deleteSong = useCallback((id: string) => change((p) => ({ ...p, songs: p.songs.filter((s) => s.id !== id) })), [change]);
   /** The whole project as a .lightsmith file: its name and contents. */
   const projectFile = useCallback(() => {
@@ -463,6 +488,7 @@ export function useLightsmith() {
     updateSong,
     addSong,
     deleteSong,
+    duplicateSong: duplicateSongById,
     resetAll,
     undo,
     redo,

@@ -849,6 +849,33 @@ export function normalizeProject(p: Project): Project {
   };
 }
 
+/**
+ * A copy of a song to rework (to line it up to a click, say) while the original stays as it
+ * is: every section, look, event and spoken cue, with ids of its own. Events that borrow
+ * another section's look point at the copy's sections. The song's own jump trigger stays
+ * with the original, so one message doesn't open both. The title gets "(copy)", or
+ * "(copy 2)" and on, to stay unique.
+ */
+export function duplicateSong(song: Song, takenTitles: string[]): Song {
+  const ids = new Map(song.sections.map((s) => [s.id, newId("sec")]));
+  const base = (song.title.trim() || "Untitled song").replace(/ \(copy(?: \d+)?\)$/, "");
+  const taken = new Set(takenTitles.map((t) => t.trim().toLowerCase()));
+  let title = `${base} (copy)`;
+  for (let n = 2; taken.has(title.toLowerCase()); n++) title = `${base} (copy ${n})`;
+  const { trigger: _trigger, ...rest } = structuredClone(song);
+  return {
+    ...rest,
+    id: newId("song"),
+    title,
+    sections: rest.sections.map((s) => ({
+      ...s,
+      id: ids.get(s.id)!,
+      ...(s.stops ? { stops: s.stops.map((st) => ({ ...st, id: newId("stop"), ...(st.look && "section" in st.look ? { look: { section: ids.get(st.look.section) ?? st.look.section } } : {}) })) } : {}),
+      ...(s.callouts ? { callouts: s.callouts.map((c) => ({ ...c, id: newId("say") })) } : {}),
+    })),
+  };
+}
+
 /** A new song starts empty; the user adds sections (or picks a starting structure). */
 export function newSong(title = "New song", bpm = 120): Song {
   return { id: newId("song"), title, bpm, sections: [] };
