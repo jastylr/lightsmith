@@ -17,6 +17,7 @@ import { capabilityNamed, extraChannels, restingValue, openGobo, prismRange, str
 import { newSection, stepLightColor, qlcInputChannel, stepCuesFor, triggerFor, triggerLabel, type SafeLookStyle, type Section, type ShowControl, type Trigger } from "./model";
 import { aimOf, moverTiming, moverShapeAt, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
 import { toMs } from "./sequences";
+import { clickFileName, clickPlan, type ClickSettings } from "./click";
 import { hasClock, phaseLook, sectionPhases, touchedLights, type SectionPhase } from "./stops";
 import { fadeInMs, LOOK_COLOR, strobeRateOf, isBlackout, patternSpeedOf, sectionMs } from "./model";
 import { colorById, moodById, MOVEMENTS, patternById, SPREADS, type EffectId, type RGB } from "./presets";
@@ -231,6 +232,12 @@ export interface GenerateInput {
    * starts. Only for songs with a recording. Default true.
    */
   withRecording?: boolean;
+  /**
+   * The click track, when it's on: a second timeline that plays the song's
+   * click file (count-in, clicks and spoken cues) with every section in time,
+   * and a "▶ With click" button to start it.
+   */
+  click?: Partial<ClickSettings>;
 }
 
 export interface GenerateSummary {
@@ -245,6 +252,10 @@ export interface GenerateSummary {
   showId?: number;
   /** The recording's file name, which goes next to the show file for QLC+ to find it. */
   recording?: string;
+  /** The timeline that plays the song with its click track, when the click is on. */
+  clickShowId?: number;
+  /** The click file's name, which goes next to the show file. */
+  clickFile?: string;
   /** The Collection for each section, in order. */
   sectionIds: number[];
   /**
@@ -266,7 +277,7 @@ export function songPathFor(title: string): string {
 }
 
 /** Mutates `ws` (merging the song into it) and returns a summary. */
-export function generateSong({ ws, profiles, rig, song, sequences = [], buttons = true, control, neighbours, withRecording = true }: GenerateInput): GenerateSummary {
+export function generateSong({ ws, profiles, rig, song, sequences = [], buttons = true, control, neighbours, withRecording = true, click }: GenerateInput): GenerateSummary {
   const title = safeName(song.title);
   const songPath = songPathFor(song.title);
   const frameCaption = `${title} (${APP_NAME})`;
@@ -897,6 +908,21 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     ]);
   }
 
+  // The song with its click track: the click file from the top, the lights after its count-in.
+  let clickShowId: number | undefined;
+  const clickFile = click?.on && song.sections.length ? clickFileName(song.title) : undefined;
+  if (clickFile) {
+    const plan = clickPlan(song, click);
+    const audioId = b.audio(`${title} click`, songPath, clickFile, plan.lengthMs);
+    const edges = [plan.countInMs];
+    for (const s of song.sections) edges.push(edges.at(-1)! + sectionMs(s));
+    const at = edges.map(Math.round);
+    clickShowId = b.show(`${title} — with the click`, songPath, song.bpm, [
+      { name: "Click", items: [{ id: audioId, startMs: 0, durationMs: plan.lengthMs, color: "#5a6f8f" }] },
+      { name: "Lights", items: song.sections.map((s, i) => ({ id: sectionIds[i]!, startMs: at[i]!, durationMs: at[i + 1]! - at[i]!, color: showColor(s) })) },
+    ]);
+  }
+
   // 3. Write functions into the workspace.
   insertChildren(engine, b.functions, ["Function"], ["Monitor"]);
 
@@ -908,7 +934,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
   );
   removed += removeWhere(engine, (e) => e.name === "FixtureGroup" && textOf(firstChild(e, "Name")).trim().startsWith("Lightsmith: ") && !usedGroups.has(Number(getAttr(e, "ID"))));
 
-  const played = showId !== undefined ? { showId, recording: recording!.name } : {};
+  const played = { ...(showId !== undefined ? { showId, recording: recording!.name } : {}), ...(clickShowId !== undefined ? { clickShowId, clickFile } : {}) };
   if (!buttons) return { sections: song.sections.length, functions: b.functions.length, removedPrevious: removed, buttonsFrame: "", buttonsWhere: "", songChaserId, ...played, sectionIds, startIds, controlNotes: [] };
   const inputs = new ControlInputs(ws, control);
 
@@ -929,10 +955,11 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
   const size = 80;
   const stepPx = 90;
   const step = control?.cueing === "step";
-  const rows = step ? 3 : Math.ceil(song.sections.length / perRow);
+  const rows = Math.max(step ? 3 : Math.ceil(song.sections.length / perRow), clickShowId !== undefined && showId !== undefined ? 2 : 1);
   // With a recording, a button on the right plays the whole song along with it.
   const playX = step ? 580 : Math.min(song.sections.length, perRow) * stepPx + 20;
-  const width = playX + (showId !== undefined ? stepPx : 0);
+  const plays = (showId !== undefined ? 1 : 0) + (clickShowId !== undefined ? 1 : 0);
+  const width = playX + (plays ? stepPx : 0);
   const height = rows * stepPx + 46;
   const spot = placeFrame(page, width, height, previousSpot);
   const frame = el("SoloFrame", { Caption: frameCaption, ID: wid++ }, [
@@ -962,6 +989,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
       );
     });
   if (showId !== undefined) frame.children.push(playButton(wid++, showId, { Visible: "True", X: playX, Y: 40, Width: size, Height: size }));
+  if (clickShowId !== undefined) frame.children.push(playButton(wid++, clickShowId, { Visible: "True", X: playX, Y: 40 + (showId !== undefined ? stepPx : 0), Width: size, Height: size }, undefined, "▶ With click"));
   spot.parent.children.push(frame);
 
   return { sections: song.sections.length, functions: b.functions.length, removedPrevious: removed, buttonsFrame: frameCaption, buttonsWhere: spot.where, songChaserId, ...played, sectionIds, startIds, controlNotes: [...inputs.finish(), ...extraNotes] };
@@ -974,8 +1002,8 @@ function showColor(s: Section): string {
 }
 
 /** The button that plays a song along with its recording, from the top. */
-function playButton(id: number, showId: number, box: { Visible: string; X: number; Y: number; Width: number; Height: number }, page?: number): XmlElement {
-  return el("Button", { Caption: "▶ With recording", ID: id, ...(page ? { Page: page } : {}) }, [el("WindowState", box), el("Function", { ID: showId }), textEl("Action", "Toggle")]);
+function playButton(id: number, showId: number, box: { Visible: string; X: number; Y: number; Width: number; Height: number }, page?: number, caption = "▶ With recording"): XmlElement {
+  return el("Button", { Caption: caption, ID: id, ...(page ? { Page: page } : {}) }, [el("WindowState", box), el("Function", { ID: showId }), textEl("Action", "Toggle")]);
 }
 
 /**
@@ -1094,6 +1122,8 @@ export interface SetSummary {
   controlNotes: string[];
   /** Recordings the set's timelines play, which go next to the show file. */
   recordings: string[];
+  /** Click files the set's "With click" timelines play, which go next to the show file too. */
+  clickFiles: string[];
 }
 
 /**
@@ -1104,7 +1134,7 @@ export interface SetSummary {
  * same section number in whichever song is showing. QLC+ answers external
  * input only for widgets on a frame's current page, in both its interfaces.
  */
-export function generateSet({ ws, profiles, rig, songs, sequences = [], control, withRecording = true }: Omit<GenerateInput, "song" | "buttons"> & { songs: Song[] }): SetSummary {
+export function generateSet({ ws, profiles, rig, songs, sequences = [], control, withRecording = true, click }: Omit<GenerateInput, "song" | "buttons"> & { songs: Song[] }): SetSummary {
   if (!songs.length) throw new Error("The set has no songs in it.");
   if (songs.some((s) => songPathFor(s.title).toLowerCase() === songPathFor(SAFE_LOOK).toLowerCase())) throw new Error(`“${SAFE_LOOK}” is the name Lightsmith uses for its own safe look. Rename that song.`);
   const titles = new Map<string, string>();
@@ -1133,8 +1163,9 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
     removed += removeWhere(ws.virtualConsole, (e) => e.name === "SoloFrame" && getAttr(e, "Caption") === SET_FRAME);
   }
 
-  const results = songs.map((song) => ({ song, r: generateSong({ ws, profiles, rig, song, sequences, buttons: false, neighbours: songs, withRecording }) }));
-  const anyShow = results.some(({ r }) => r.showId !== undefined);
+  const results = songs.map((song) => ({ song, r: generateSong({ ws, profiles, rig, song, sequences, buttons: false, neighbours: songs, withRecording, click }) }));
+  const anyShow = results.some(({ r }) => r.showId !== undefined || r.clickShowId !== undefined);
+  const anyRec = results.some(({ r }) => r.showId !== undefined);
   removed += results.reduce((n, { r }) => n + r.removedPrevious, 0);
   // The safe look: a plain warm wash with the heads at home, made the same way as any section.
   const safe = generateSong({ ws, profiles, rig, song: safeLookSong(control?.safeLookStyle), buttons: false, neighbours: songs });
@@ -1176,8 +1207,10 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
   // A cue list takes the whole area; section buttons keep their grid, from its top left.
   const content = step ? at : { x: at.x, y: at.y, w: gridW, h: gridH };
   const rec = L?.rec ?? { x: content.x + content.w + 16, y: content.y, w: big, h: big };
+  // "With click" goes under "With recording", or in its place when no song has a recording.
+  const clickBox = L?.click ?? (anyRec ? { x: rec.x, y: rec.y + rec.h + 5, w: rec.w, h: rec.h } : rec);
   const songsW = L?.songs.w ?? Math.max((anyShow ? rec.x + rec.w : content.x + content.w) + 21, 420);
-  const songsH = L?.songs.h ?? Math.max(content.y + content.h, rec.y + rec.h) + 16;
+  const songsH = L?.songs.h ?? Math.max(content.y + content.h, rec.y + rec.h, anyShow ? clickBox.y + clickBox.h : 0) + 16;
   const songsBox = L?.songs ?? { x: 15, y: head, w: songsW, h: songsH };
   const title = L?.title ?? { x: 15, y: head, w: songsW - 31, h: 62 };
   const safeBox = L?.safe ?? { x: songsBox.x + songsW + 32, y: head, w: big, h: big };
@@ -1273,6 +1306,11 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
       btn.children.splice(1, 0, look({ size: 13, bold: true }));
       songsFrame.children.push(btn);
     }
+    if (r.clickShowId !== undefined) {
+      const btn = playButton(wid++, r.clickShowId, box(clickBox.x, clickBox.y, clickBox.w, clickBox.h), p, "▶ With click");
+      btn.children.splice(1, 0, look({ size: 13, bold: true }));
+      songsFrame.children.push(btn);
+    }
   });
   spot.parent.children.push(frame);
 
@@ -1300,12 +1338,13 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
     buttonsWhere: spot.where,
     controlNotes: [...inputs.finish(), ...clash, ...new Set(stepNotes)],
     recordings: [...new Set(results.flatMap(({ r }) => (r.recording ? [r.recording] : [])))],
+    clickFiles: results.flatMap(({ r }) => (r.clickFile ? [r.clickFile] : [])),
   };
 }
 
 type VcBox = { x: number; y: number; w: number; h: number };
 /** How a set frame was laid out, read back from a show file (sizes the user set in QLC+). */
-export type SetLayout = { frame: VcBox; songs: VcBox; safe?: VcBox; blackout?: VcBox; title?: VcBox; content?: VcBox; rec?: VcBox };
+export type SetLayout = { frame: VcBox; songs: VcBox; safe?: VcBox; blackout?: VcBox; title?: VcBox; content?: VcBox; rec?: VcBox; click?: VcBox };
 
 /**
  * Reads the layout of a set frame Lightsmith made before, as the user left it
@@ -1332,7 +1371,7 @@ export function learnSetLayout(frame: XmlElement): SetLayout | undefined {
   const best = lists.length ? lists.reduce((m, e) => (area(e) > area(m) ? e : m)) : undefined;
   const page = best ? pageOf(best) : "0";
   const onPage = (name: string) => childElements(songs, name).filter((e) => pageOf(e) === page);
-  const sectionButtons = onPage("Button").filter((b) => !(getAttr(b, "Caption") ?? "").includes("With recording"));
+  const sectionButtons = onPage("Button").filter((b) => !/With (recording|click)/.test(getAttr(b, "Caption") ?? ""));
   const firstSection = sectionButtons[0] ? box(sectionButtons[0]) : undefined;
   return {
     frame: fb,
@@ -1342,6 +1381,7 @@ export function learnSetLayout(frame: XmlElement): SetLayout | undefined {
     title: box(onPage("Label")[0]),
     content: best ? box(best) : firstSection,
     rec: box(onPage("Button").find((b) => (getAttr(b, "Caption") ?? "").includes("With recording"))),
+    click: box(onPage("Button").find((b) => (getAttr(b, "Caption") ?? "").includes("With click"))),
   };
 }
 

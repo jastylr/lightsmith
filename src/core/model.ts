@@ -4,6 +4,7 @@
  */
 import { normalizeAudio, type SongAudio } from "./audio";
 import type { SectionStop } from "./stops";
+import type { Callout, ClickSettings, SectionCue } from "./click";
 import { COLOR_CHANGES, energyOf, moodById, patternById, SONG_TEMPLATES, sectionTypeById, templateSections, type ColorChange, type EffectId, type MoverSpread } from "./presets";
 
 export type Role = "backdrop" | "side" | "mover" | "front" | "ignore";
@@ -411,6 +412,10 @@ export interface Section {
   autoAdvance: boolean;
   /** Its own MIDI trigger, instead of the one for its place in the song. */
   trigger?: Trigger;
+  /** What the click track says as it comes up (its name and a countdown, unless changed). */
+  cue?: SectionCue;
+  /** More spoken cues on the click track, anywhere in the section. */
+  callouts?: Callout[];
 }
 
 export interface Song {
@@ -691,6 +696,8 @@ export interface Project {
   demo?: boolean;
   /** The band's colors, offered in the Song Builder for every new song. */
   bandColors?: string[];
+  /** The click track: count-in, spoken cues, and whether Export makes it. */
+  click?: Partial<ClickSettings>;
 }
 
 export interface Setlist {
@@ -792,7 +799,7 @@ export function newSection(type: string, bpm: number): Section {
 export function normalizeSection(s: Partial<Section> & { id: string }): Section {
   const base = newSection(s.type ?? "custom", s.bpm ?? 120);
   // Sections saved before patterns could be chosen followed the mood's; keep that look.
-  const out: Section = { ...base, pattern: "mood", ...s, effects: { ...(s.effects ?? {}) }, colors: [...(s.colors ?? [])], effectTargets: { ...(s.effectTargets ?? {}) }, colorLayout: { ...(s.colorLayout ?? {}) }, brightness: { ...(s.brightness ?? {}) }, ...(s.beam ? { beam: { ...s.beam } } : {}), ...(s.sequences ? { sequences: s.sequences.map((u) => ({ ...u })) } : {}), ...(s.colorSwitch ? { colorSwitch: { ...s.colorSwitch } } : {}), ...(s.colorRates ? { colorRates: { ...s.colorRates } } : {}), ...(s.moverShape ? { moverShape: { ...s.moverShape } } : {}), lights: Object.fromEntries(Object.entries(s.lights ?? {}).map(([k, v]) => [k, { ...v }])), ...(s.stops?.length ? { stops: s.stops.map((x) => ({ ...x, ...(x.look ? { look: { ...x.look } } : {}), ...(x.lights ? { lights: [...x.lights] } : {}) })) } : {}) };
+  const out: Section = { ...base, pattern: "mood", ...s, effects: { ...(s.effects ?? {}) }, colors: [...(s.colors ?? [])], effectTargets: { ...(s.effectTargets ?? {}) }, colorLayout: { ...(s.colorLayout ?? {}) }, brightness: { ...(s.brightness ?? {}) }, ...(s.beam ? { beam: { ...s.beam } } : {}), ...(s.sequences ? { sequences: s.sequences.map((u) => ({ ...u })) } : {}), ...(s.colorSwitch ? { colorSwitch: { ...s.colorSwitch } } : {}), ...(s.colorRates ? { colorRates: { ...s.colorRates } } : {}), ...(s.moverShape ? { moverShape: { ...s.moverShape } } : {}), lights: Object.fromEntries(Object.entries(s.lights ?? {}).map(([k, v]) => [k, { ...v }])), ...(s.stops?.length ? { stops: s.stops.map((x) => ({ ...x, ...(x.look ? { look: { ...x.look } } : {}), ...(x.lights ? { lights: [...x.lights] } : {}) })) } : {}), ...(s.cue ? { cue: { ...s.cue } } : {}), ...(s.callouts?.length ? { callouts: s.callouts.map((c) => ({ ...c })) } : {}) };
   // Version 0.2 had a "Rain" effect; it's now the Drizzle pattern. Keep the
   // drizzle where there was no other pattern, on the same lights.
   const old = out.effects as SectionEffects & { rain?: boolean };
@@ -833,6 +840,7 @@ export function normalizeProject(p: Project): Project {
     ...(p.currentSet && p.setlists?.some((x) => x.id === p.currentSet) ? { currentSet: p.currentSet } : {}),
     ...(p.demo ? { demo: true } : {}),
     ...(p.bandColors?.length ? { bandColors: [...p.bandColors] } : {}),
+    ...(p.click ? { click: { ...p.click } } : {}),
   };
 }
 

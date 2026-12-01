@@ -1,0 +1,285 @@
+/**
+ * The click track, on the Export page: whether to make it, how it counts in,
+ * the voice (a recording of each phrase), listening to a song's click, and
+ * saving the click files next to the show file.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { clickFileName, clickSettings, macVoiceCommand, phrasesFor, type ClickSettings, type Song } from "../core";
+import { Dropdown, Segmented, Toggle } from "./controls";
+import { Icon } from "./icons";
+import { download, type Store } from "./store";
+import { addVoiceFiles, clipMs, deleteClip, playSamples, saveClip, songClickFile, startTake, useVoiceClips } from "./voice";
+
+const MAC_VOICES = [
+  { value: "Samantha", label: "Samantha", description: "American English" },
+  { value: "Daniel", label: "Daniel", description: "British English" },
+  { value: "Karen", label: "Karen", description: "Australian English" },
+  { value: "Moira", label: "Moira", description: "Irish English" },
+  { value: "Fred", label: "Fred", description: "A robot, very clear" },
+];
+
+export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs: Song[]; onChange: () => void }) {
+  const set = clickSettings(store.project.click);
+  const save = (c: Partial<ClickSettings>) => {
+    store.setClick(c);
+    onChange();
+  };
+  return (
+    <section className="click-card" aria-label="Click track">
+      <Toggle
+        checked={set.on}
+        onChange={(on) => save({ on })}
+        label="Make a click track"
+        hint="For the players with a click in their ears. Each song gets a click file with a count-in and spoken cues, and a “▶ With click” button in QLC+ that plays it with the lights, so the band and every section, event and flash run off the same clock."
+      />
+      {set.on && (
+        <>
+          <div className="click-settings">
+            <div className="field">
+              <span className="field-label">Count-in</span>
+              <Segmented
+                label="Bars of count-in"
+                value={String(set.countIn)}
+                onChange={(v) => save({ countIn: Number(v) })}
+                options={[
+                  { value: "0", label: "None" },
+                  { value: "1", label: "1 bar" },
+                  { value: "2", label: "2 bars" },
+                  { value: "4", label: "4 bars" },
+                ]}
+              />
+            </div>
+            <label className="field click-level">
+              <span className="field-label">Click volume</span>
+              <input type="range" min={0.1} max={1} step={0.05} value={set.clickLevel} onChange={(e) => save({ clickLevel: Number(e.target.value) })} aria-label="Click volume" />
+            </label>
+            <label className="field click-level">
+              <span className="field-label">Voice volume</span>
+              <input type="range" min={0.1} max={1} step={0.05} value={set.voiceLevel} onChange={(e) => save({ voiceLevel: Number(e.target.value) })} disabled={!set.voice} aria-label="Voice volume" />
+            </label>
+          </div>
+          <div className="click-toggles">
+            <Toggle checked={set.voice} onChange={(voice) => save({ voice })} label="Spoken cues" hint="Before each section, its name and a countdown: “Chorus, 3, 2, 1”. Change the words, or add cues of your own, on a section's Timing tab." />
+            <Toggle checked={set.countInVoice} onChange={(countInVoice) => save({ countInVoice })} label="Say the count-in" hint="“1, 2, 3, 4” over the last bar of the count-in." />
+            <Toggle checked={set.eighths} onChange={(eighths) => save({ eighths })} label="Eighth notes" hint="A softer click between the beats." />
+          </div>
+          <ClickListen songs={songs} settings={set} />
+          {set.voice && <VoiceLibrary songs={songs} settings={set} />}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Hear a song's click track here, from the top, and download it. */
+function ClickListen({ songs, settings }: { songs: Song[]; settings: ClickSettings }) {
+  const [id, setId] = useState(songs[0]?.id ?? "");
+  const song = songs.find((s) => s.id === id) ?? songs[0];
+  const [heard, setHeard] = useState<{ url: string; missing: string[]; for: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => () => void (heard && URL.revokeObjectURL(heard.url)), [heard]);
+  if (!song) return null;
+  const listen = async () => {
+    setBusy(true);
+    try {
+      const f = await songClickFile(song, settings);
+      setHeard({ url: URL.createObjectURL(f.wav), missing: f.missing, for: song.id });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const current = heard?.for === song.id ? heard : null;
+  return (
+    <div className="click-listen">
+      <h3>Listen</h3>
+      <div className="row">
+        <Dropdown label="Song to listen to" value={song.id} options={songs.map((s) => ({ value: s.id, label: s.title || "Untitled song" }))} onChange={(v) => setId(v)} />
+        <button type="button" className="ghost" onClick={() => void listen()} disabled={busy}>
+          <Icon name="play" size={16} /> {busy ? "Making it…" : current ? "Make it again" : "Make and play"}
+        </button>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => void songClickFile(song, settings).then((f) => download(clickFileName(song.title), f.wav))}
+          title="The click file for this song, as QLC+ will play it"
+        >
+          <Icon name="download" size={16} /> Download
+        </button>
+      </div>
+      {current && (
+        <>
+          <audio className="click-audio" controls autoPlay src={current.url} />
+          {current.missing.length > 0 && <p className="hint">A chime marks where a phrase has no recording yet: {current.missing.map((m) => `“${m}”`).join(", ")}.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Every phrase the songs say, recorded once each: with the microphone, or from files. */
+function VoiceLibrary({ songs, settings }: { songs: Song[]; settings: ClickSettings }) {
+  const clips = useVoiceClips();
+  const phrases = useMemo(() => phrasesFor(songs, settings), [songs, settings]);
+  const missing = phrases.filter((p) => !clips.has(p.key));
+  const [take, setTake] = useState<{ key: string; text: string; stop: () => Promise<Float32Array>; cancel: () => void } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [voice, setVoice] = useState(() => localStorage.getItem("lightsmith-mac-voice") ?? "Samantha");
+  const [copied, setCopied] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
+  const limit = useRef(0);
+  useEffect(() => () => take?.cancel(), [take]);
+
+  const record = async (key: string, text: string) => {
+    setNote(null);
+    if (take) return finish();
+    try {
+      const t = await startTake();
+      setTake({ key, text, ...t });
+      // A phrase is short: stop by itself after 4 seconds.
+      window.clearTimeout(limit.current);
+      limit.current = window.setTimeout(() => document.querySelector<HTMLButtonElement>(".voice-row.taking .voice-rec")?.click(), 4000);
+    } catch {
+      setNote("The microphone isn't available. Allow this page to use it (the icon at the right of the address bar), or add sound files instead.");
+    }
+  };
+  const finish = async () => {
+    if (!take) return;
+    window.clearTimeout(limit.current);
+    const t = take;
+    setTake(null);
+    const pcm = await t.stop();
+    if (pcm.length < 2000) return setNote(`Nothing was heard for “${t.text}”. Try again, a little closer to the microphone.`);
+    await saveClip(t.text, pcm);
+    playSamples(pcm);
+  };
+  const addFiles = async (files: File[]) => {
+    const { added, failed } = await addVoiceFiles(files);
+    const used = added.filter((k) => phrases.some((p) => p.key === k)).length;
+    setNote(
+      [
+        added.length ? `Added ${added.length} ${added.length === 1 ? "recording" : "recordings"}${used < added.length ? ` (${used} used by these songs; the rest are kept for later)` : ""}.` : "No sound files there.",
+        failed.length ? `Couldn't read ${failed.join(", ")}.` : "",
+      ].join(" "),
+    );
+  };
+  const command = macVoiceCommand(missing.map((m) => m.text), voice);
+
+  return (
+    <div className="voice-library">
+      <h3>The voice</h3>
+      <p className="hint">
+        Each phrase is recorded once and used wherever it's said, in every song. {phrases.length - missing.length} of {phrases.length} recorded.
+      </p>
+      <ul className="voice-list">
+        {phrases.map((p) => {
+          const c = clips.get(p.key);
+          const taking = take?.key === p.key;
+          return (
+            <li key={p.key} className={`voice-row${c ? " has" : ""}${taking ? " taking" : ""}`}>
+              <span className="voice-dot" aria-hidden="true" />
+              <span className="voice-text">{p.text}</span>
+              <span className="voice-uses">{c ? `${(clipMs(c) / 1000).toFixed(1)} s` : "Not recorded"}</span>
+              <span className="voice-actions">
+                {c && (
+                  <button type="button" className="ghost small icon-only" onClick={() => playSamples(c.pcm, c.sampleRate)} aria-label={`Play “${p.text}”`} title="Play">
+                    <Icon name="play" size={14} />
+                  </button>
+                )}
+                <button type="button" className={`ghost small voice-rec${taking ? " on" : ""}`} onClick={() => void record(p.key, p.text)} disabled={!!take && !taking} aria-label={taking ? `Stop recording “${p.text}”` : `Record “${p.text}”`}>
+                  <Icon name={taking ? "stop" : "mic"} size={14} /> {taking ? "Stop" : c ? "Again" : "Record"}
+                </button>
+                {c && (
+                  <button type="button" className="ghost small icon-only danger" onClick={() => void deleteClip(p.key)} aria-label={`Delete the recording of “${p.text}”`} title="Delete this recording">
+                    <Icon name="trash" size={14} />
+                  </button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {note && <p className="hint voice-note">{note}</p>}
+      <div className="row">
+        <input
+          ref={pick}
+          type="file"
+          multiple
+          accept="audio/*,.wav,.aiff,.aif,.mp3,.m4a"
+          hidden
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
+            e.target.value = "";
+            if (files.length) void addFiles(files);
+          }}
+        />
+        <button type="button" className="ghost" onClick={() => pick.current?.click()} title="Sound files named for their phrase: Chorus.wav, 3.wav">
+          <Icon name="upload" size={16} /> Add voice files
+        </button>
+      </div>
+      {missing.length > 0 && (
+        <details className="mac-voice">
+          <summary>Make the {missing.length === phrases.length ? "" : "missing "}recordings with your Mac's voice</summary>
+          <ol>
+            <li>
+              Pick a voice:{" "}
+              <Dropdown
+                label="Mac voice"
+                value={voice}
+                options={MAC_VOICES}
+                onChange={(v) => {
+                  setVoice(v);
+                  localStorage.setItem("lightsmith-mac-voice", v);
+                }}
+              />
+            </li>
+            <li>
+              Open Terminal (in Applications → Utilities), paste this, and press Return. It makes a file for each phrase in a folder called “Lightsmith voice” on your Desktop.
+              <pre className="mac-command">{command}</pre>
+              <button
+                type="button"
+                className="ghost small"
+                onClick={() => {
+                  void navigator.clipboard.writeText(command).then(() => {
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 1500);
+                  });
+                }}
+              >
+                <Icon name={copied ? "check" : "copy"} size={14} /> {copied ? "Copied" : "Copy"}
+              </button>
+            </li>
+            <li>Click <strong>Add voice files</strong>, open the “Lightsmith voice” folder on your Desktop, select all the files in it (Cmd+A), and choose Open.</li>
+          </ol>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** Save every song's click file: into a folder you pick (the show's), or as downloads. */
+export async function saveClickFiles(songs: Song[], settings: Partial<ClickSettings>): Promise<string> {
+  const picker = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
+  if (picker) {
+    let dir: FileSystemDirectoryHandle;
+    try {
+      dir = await picker({ id: "lightsmith-show", mode: "readwrite", startIn: "documents" });
+    } catch {
+      return "";
+    }
+    for (const song of songs) {
+      const f = await songClickFile(song, settings);
+      const h = await dir.getFileHandle(clickFileName(song.title), { create: true });
+      const w = await h.createWritable();
+      await w.write(f.wav);
+      await w.close();
+    }
+    return `Saved ${songs.length} click ${songs.length === 1 ? "file" : "files"} in “${dir.name}”.`;
+  }
+  for (const song of songs) {
+    const f = await songClickFile(song, settings);
+    download(clickFileName(song.title), f.wav);
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return `Downloaded ${songs.length} click ${songs.length === 1 ? "file" : "files"}.`;
+}
+

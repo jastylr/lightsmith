@@ -17,3 +17,4 @@ export * from "./builder";
 export * from "./library";
 export * from "./stops";
 export * from "./folder";
+export * from "./click";

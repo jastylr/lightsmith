@@ -64,6 +64,9 @@ const PATHS = {
   volume: "M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12",
   volumeOff: "M4 9h4l5-4v14l-5-4H4zM17 9.5l5 5M22 9.5l-5 5",
   ear: "M7 10a5 5 0 0 1 10 0c0 3-2.5 3.5-3 6a2.5 2.5 0 0 1-5 .5M10 10a2 2 0 0 1 4 0",
+  mic: "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3M9 21h6",
+  metronome: "M9 3h6l4 18H5zM7.2 15h9.6M12 15l5-9",
+  stop: "M7 7h10v10H7z",
 } as const;
 
 export type IconName = keyof typeof PATHS;

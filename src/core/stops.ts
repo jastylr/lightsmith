@@ -46,6 +46,8 @@ export interface SectionStop {
   fadeIn?: number;
   /** Beats they take to go back to what follows as it ends (0 or unset: straight away). */
   fadeOut?: number;
+  /** Words the click track says before it, counted in ("Stop, 3, 2, 1"). Unset: nothing. */
+  say?: string;
 }
 
 /** Whether an event can fade in and out (a hit is a snap; a chaser has fades of its own). */

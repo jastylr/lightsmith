@@ -30,6 +30,7 @@ import {
   type Setlist,
   type ShowControl,
   type Song,
+  type ClickSettings,
   type WsFixture,
 } from "../core";
 
@@ -401,6 +402,8 @@ export function useLightsmith() {
       }, false),
     [change],
   );
+  /** The click track's settings (count-in, voice, whether Export makes it). */
+  const setClick = useCallback((click: Partial<ClickSettings>) => change((p) => ({ ...p, click: { ...p.click, ...click } })), [change]);
   const updateSong = useCallback((song: Song) => change((p) => ({ ...p, songs: p.songs.map((s) => (s.id === song.id ? song : s)) })), [change]);
   const addSong = useCallback(() => {
     const s = newSong("Untitled song", 120);
@@ -453,6 +456,7 @@ export function useLightsmith() {
     deleteSet,
     setControl,
     setBandColors,
+    setClick,
     projectFile,
     /** The loaded show file, read-only (for importing chasers). */
     showFile: parsed && !("error" in parsed) ? parsed : null,
@@ -471,8 +475,8 @@ export function useLightsmith() {
 
 export type Store = ReturnType<typeof useLightsmith>;
 
-export function download(name: string, content: string, type = "application/xml") {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+export function download(name: string, content: string | Blob | Uint8Array, type = "application/xml") {
+  const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content as BlobPart], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

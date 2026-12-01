@@ -1,0 +1,156 @@
+// The click track: a click on every beat, a count-in, and spoken cues before
+// sections, anywhere in a section, and before events; and the "With click"
+// timeline in QLC+ that plays it with the lights.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkWorkspace, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
+import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
+
+const sec = (type: string, name: string, bars: number, more: Partial<Section> = {}): Section => ({ ...newSection(type, 120), name, bars, beatsPerBar: 4, ...more });
+// 120 BPM, 4/4: a beat is 500 ms, a bar 2 s.
+const song = (sections: Section[]): Song => ({ id: "s", title: "First Time", bpm: 120, sections });
+
+test("a click on every beat, the first of each bar accented, after a bar of count-in", () => {
+  const p = clickPlan(song([sec("intro", "Intro", 2), sec("verse", "Verse", 1)]), { countIn: 1 });
+  assert.equal(p.countInMs, 2000);
+  assert.equal(p.ticks.length, 4 + 8 + 4);
+  assert.deepEqual(p.ticks.slice(0, 6).map((t) => [t.ms, t.kind]), [[0, "accent"], [500, "beat"], [1000, "beat"], [1500, "beat"], [2000, "accent"], [2500, "beat"]]);
+  // Eighths add a soft click between the beats.
+  assert.equal(clickPlan(song([sec("intro", "Intro", 1)]), { countIn: 0, eighths: true }).ticks.filter((t) => t.kind === "half").length, 4);
+});
+
+test("the count-in is said, and a section says its name on beat 1 of the bar before, then counts down", () => {
+  const p = clickPlan(song([sec("intro", "Intro", 2), sec("chorus", "Chorus", 2)]), { countIn: 2 });
+  const said = p.voice.map((v) => [v.ms, v.text]);
+  // Two bars of count-in: "1 … 2 …", then "1, 2, 3, 4".
+  assert.deepEqual(said.slice(0, 6), [[0, "1"], [1000, "2"], [2000, "1"], [2500, "2"], [3000, "3"], [3500, "4"]]);
+  // The chorus starts at 4 s (count-in) + 4 s (intro): its name at 6 s, then 3, 2, 1 on the last beats.
+  assert.deepEqual(said.slice(6), [[6000, "Chorus"], [6500, "3"], [7000, "2"], [7500, "1"]]);
+});
+
+test("a long phrase starts early enough to finish before its countdown; without a countdown it's a bar ahead", () => {
+  const s = song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { text: "Big last chorus, everybody" } })]);
+  // A recording 1.4 s long doesn't fit before even a "2, 1": it starts a bar earlier, with the full countdown.
+  const p = clickPlan(s, { countIn: 0 }, (k) => (k === "big last chorus, everybody" ? 1400 : 400));
+  assert.deepEqual(p.voice.map((v) => [v.ms, v.text]), [[4000, "Big last chorus, everybody"], [6500, "3"], [7000, "2"], [7500, "1"]]);
+  // 0.7 s fits before "2, 1".
+  const m = clickPlan(s, { countIn: 0 }, () => 700);
+  assert.deepEqual(m.voice.map((v) => [v.ms, v.text]), [[6000, "Big last chorus, everybody"], [7000, "2"], [7500, "1"]]);
+  // No countdown: said a bar before the section.
+  const q = clickPlan(song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { countdown: false } })]), { countIn: 0 });
+  assert.deepEqual(q.voice.map((v) => [v.ms, v.text]), [[6000, "Chorus"]]);
+  // Empty words: nothing said.
+  assert.deepEqual(clickPlan(song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { text: "" } })]), { countIn: 0 }).voice, []);
+});
+
+test("callouts anywhere in a section, events counted in, and a different time signature", () => {
+  const verse = sec("verse", "Verse", 4, {
+    callouts: [
+      { id: "a", at: 2, text: "Watch Jason" },
+      { id: "b", at: 8, text: "Last time", countdown: true },
+    ],
+    stops: [{ ...newStop(14, 1), id: "x", say: "Stop" }, { ...newStop(15, 1), id: "y", say: "Ignored", off: true }],
+  });
+  const p = clickPlan(song([verse]), { countIn: 0 });
+  // "Last time" takes longer to say than a beat, so its countdown is "2, 1"; "Stop" gets "3, 2, 1".
+  assert.deepEqual(
+    p.voice.map((v) => [v.ms, v.text]),
+    [[1000, "Watch Jason"], [2000, "Last time"], [3000, "2"], [3500, "1"], [5000, "Stop"], [5500, "3"], [6000, "2"], [6500, "1"]],
+  );
+  // 3/4: a countdown of "2, 1".
+  const waltz = clickPlan(song([sec("intro", "Intro", 2, { beatsPerBar: 3 }), sec("verse", "Verse", 2, { beatsPerBar: 3 })]), { countIn: 0 });
+  assert.deepEqual(waltz.voice.map((v) => [v.ms, v.text]), [[1500, "Verse"], [2000, "2"], [2500, "1"]]);
+  // Voice off: click only.
+  assert.deepEqual(clickPlan(song([verse]), { voice: false }).voice, []);
+});
+
+test("the phrases to record: numbers first, then words, each once", () => {
+  const songs = [song([sec("intro", "Intro", 2), sec("chorus", "Chorus", 2)]), song([sec("intro", "Intro", 2), sec("chorus", "chorus.", 2)])];
+  assert.deepEqual(phrasesFor(songs).map((p) => [p.key, p.uses]), [["1", 4], ["2", 4], ["3", 4], ["4", 2], ["chorus", 2]]);
+  assert.equal(sayKey("  Last   Chorus! "), "last chorus");
+  // A section's number, or a note in brackets, isn't said.
+  assert.equal(sectionCueText({ name: "Verse 2" }), "Verse");
+  assert.equal(sectionCueText({ name: "Chorus (1 of 2)" }), "Chorus");
+  assert.equal(sectionCueText({ name: "Verse 2", cue: { text: "Second verse" } }), "Second verse");
+  assert.equal(keyFromFileName("Last Chorus.wav"), "last chorus");
+});
+
+test("rendering: clicks and words land where planned, a missing word chimes, and the WAV is well formed", () => {
+  const p = clickPlan(song([sec("intro", "Intro", 1), sec("chorus", "Chorus", 1)]), { countIn: 1 });
+  const word = new Float32Array(4410).fill(0.5);
+  const { pcm, missing } = renderClick(p, (k) => (k === "chorus" ? { pcm: word, sampleRate: 44100 } : undefined), { clickLevel: 0 });
+  assert.equal(pcm.length, Math.ceil((p.lengthMs / 1000) * 44100));
+  // "Chorus" on beat 1 of the intro (the bar before the chorus): 2 s in.
+  const at = 2 * 44100;
+  assert.equal(pcm[at - 10], 0);
+  assert.ok(Math.abs(pcm[at + 100]! - 0.45) < 1e-6);
+  assert.deepEqual(missing.sort(), ["1", "2", "3", "4"]);
+  // A clip at another rate is resampled to fit.
+  const slow = renderClick(p, (k) => (k === "chorus" ? { pcm: new Float32Array(2205).fill(0.5), sampleRate: 22050 } : undefined), { clickLevel: 0, countInVoice: false });
+  assert.ok(Math.abs(slow.pcm[at + 4000]! - 0.45) < 1e-6);
+  const wav = wavBytes(new Float32Array([0, 1, -1]), 44100);
+  assert.equal(new TextDecoder().decode(wav.slice(0, 4)), "RIFF");
+  assert.equal(wav.length, 44 + 6);
+  assert.equal(new DataView(wav.buffer).getInt16(46, true), 32767);
+});
+
+test("a recorded phrase loses the silence around it", () => {
+  const rate = 44100;
+  const raw = new Float32Array(rate);
+  for (let i = 22050; i < 26460; i++) raw[i] = Math.sin(i / 5) * 0.3;
+  const out = trimSilence(raw, rate);
+  assert.ok(out.length > 4000 && out.length < 4410 + rate * 0.06, String(out.length));
+  assert.ok(Math.max(...out.map(Math.abs)) > 0.8);
+  assert.equal(trimSilence(new Float32Array(100), rate).length, 0);
+});
+
+test("the Mac command makes one file per phrase, quoted safely", () => {
+  const cmd = macVoiceCommand(["Chorus", "Jason's solo"]);
+  assert.match(cmd, /^mkdir -p ~\/'Desktop\/Lightsmith voice' && cd ~\/'Desktop\/Lightsmith voice'/);
+  assert.match(cmd, /say -v 'Samantha' -r 185 -o 'Chorus\.wav' --file-format=WAVE --data-format=LEI16@44100 'Chorus'/);
+  assert.match(cmd, /'Jason'\\''s solo'/);
+});
+
+const setup = () => {
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  return { ws, profiles, rig: guessRig(ws.fixtures, profiles) };
+};
+
+test("export: a timeline plays the click file from the top and the lights after its count-in, from a “With click” button", () => {
+  const { ws, profiles, rig } = setup();
+  const s = song([sec("intro", "Intro", 2), sec("chorus", "Chorus", 2)]);
+  const r = generateSong({ ws, profiles, rig, song: s, click: { on: true, countIn: 2 } });
+  assert.equal(r.clickFile, "First Time - click.wav");
+  const xml = serializeWorkspace(ws);
+  const fns = childElements(parseWorkspace(xml).engine, "Function");
+  const show = fns.find((f) => getAttr(f, "Type") === "Show" && getAttr(f, "Name")!.includes("with the click"))!;
+  const [clickTrack, lights] = childElements(show, "Track").map((t) => childElements(t, "ShowFunction").map((x) => [Number(getAttr(x, "ID")), Number(getAttr(x, "StartTime"))]));
+  const audio = fns.find((f) => getAttr(f, "Type") === "Audio")!;
+  assert.deepEqual(clickTrack, [[Number(getAttr(audio, "ID")), 0]]);
+  assert.deepEqual(lights, [[r.sectionIds[0], 4000], [r.sectionIds[1], 8000]]);
+  assert.match(xml, /<Source>First Time - click\.wav<\/Source>/);
+  assert.match(xml, new RegExp(`Caption="▶ With click"[^]*?<Function ID="${r.clickShowId}"`));
+  assert.deepEqual(checkWorkspace(parseWorkspace(xml), profiles), []);
+  // Off: no click.
+  const again = setup();
+  assert.equal(generateSong({ ...again, song: s }).clickFile, undefined);
+  assert.equal(clickFileName("AC/DC: Live?"), "AC-DC- Live- - click.wav");
+});
+
+test("export, the set: each page gets “With click” under “With recording”, and the click files are listed", () => {
+  const { ws, profiles, rig } = setup();
+  const a = { ...song([sec("intro", "Intro", 2)]), id: "a", title: "One", audio: { key: "k", name: "one.mp3", durationMs: 9000, offsetMs: 0 } };
+  const b = { ...song([sec("intro", "Intro", 2)]), id: "b", title: "Two" };
+  const r = generateSet({ ws, profiles, rig, songs: [a, b], click: { on: true } });
+  assert.deepEqual(r.clickFiles, ["One - click.wav", "Two - click.wav"]);
+  const xml = serializeWorkspace(ws);
+  const buttons = [...xml.matchAll(/<Button Caption="▶ With (recording|click)"[^>]*>\s*<WindowState [^>]*Y="(\d+)"/g)].map((m) => [m[1], Number(m[2])]);
+  assert.deepEqual(buttons, [["recording", 124], ["click", 249], ["click", 249]]);
+  assert.deepEqual(checkWorkspace(parseWorkspace(xml), profiles), []);
+});
