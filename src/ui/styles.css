@@ -9728,3 +9728,14 @@ dialog.shortcuts {
 .click-offgrid p {
   margin: 0.3rem 0 0.5rem;
 }
+
+/* A section's length on its Timing tab: room for three digits beside "bars", then the playhead buttons. */
+.section-len {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.section-len .number input {
+  width: 4.2rem;
+}
