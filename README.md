@@ -62,6 +62,12 @@ over MIDI; press **Learn** and hit the pad. Step through each song with one cue,
 every section its own. A safe look and blackout are always a press away, and there's a
 printable cheat sheet to tape to the floor.
 
+**Play to a click, and let the show switch your gear.** Lightsmith makes a click file for
+each song: a count-in, then a voice calling each change a bar ahead ("Chorus, 3, 2, 1"), from
+recordings you make once or your Mac's built-in voice. In QLC+, **▶ With click** plays it with the
+lights on one timeline, so every stop and flash lands with the band. Sections can also switch an
+amp modeler's scenes as they start (Quad Cortex, AX8, or any MIDI control change).
+
 **Keep a set for every gig.** Headline night, 30-minute support slot, acoustic set: each set
 has its own songs and order, and Lightsmith adds up the running time against your slot.
 
