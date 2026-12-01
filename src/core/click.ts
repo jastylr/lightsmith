@@ -129,7 +129,7 @@ export const clickBeats = (s: Pick<Section, "bars" | "beatsPerBar">) => Math.max
 export const clickSectionMs = (s: Pick<Section, "bars" | "beatsPerBar" | "bpm">) => clickBeats(s) * (60000 / s.bpm);
 
 /** Sections that aren't a whole number of bars, which a click track can't follow as they are. */
-export const offGrid = (s: Pick<Section, "bars" | "beatsPerBar">) => Math.abs(s.bars - Math.round(s.bars)) > 1e-6;
+export const offGrid = (s: Pick<Section, "bars">) => Math.abs(s.bars - Math.round(s.bars)) > 1e-6;
 
 /** How many beats a countdown takes in a bar of this many beats: 3 in 4/4, 2 in 3/4, never more than 4. */
 export const countdownBeats = (perBar: number) => Math.max(1, Math.min(4, Math.round(perBar) - 1));
