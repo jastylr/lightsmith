@@ -1,6 +1,7 @@
 /** A small, consistent icon set (24px grid, 1.75 stroke). */
 const PATHS = {
   file: "M7 3h7l5 5v13H7zM14 3v5h5",
+  folder: "M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z",
   stage: "M3 17h18M5 17V9l7-4l7 4v8M9 17v-4h6v4",
   music: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0z",
   download: "M12 4v11M7 10l5 5l5-5M5 20h14",

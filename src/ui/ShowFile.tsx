@@ -1,17 +1,45 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { fixtureKey, type FixtureProfile, type Rig, type Role } from "../core";
+import { fixtureKey, type FixtureProfile, type FolderFile, type Rig, type Role } from "../core";
 import { Icon, type IconName } from "./icons";
 import type { Store } from "./store";
+import { canPickFolder, droppedFolder, pickFiles, pickFolder } from "./folders";
+import { toast } from "./Toast";
 
 // No "accept" filter on the file picker: macOS doesn't know the .lightsmith
 // extension (or, on some Macs, .qxw and .qxf), so a filter greys those files out
 // in Finder. Any file can be chosen; one of the wrong kind gets a clear message.
 
-/** Anything files can be dropped on (or clicked, to choose them). */
+/** Says what a folder brought, or the error, as a toast. */
+function said(line: string | null | undefined) {
+  if (line) toast(line, { undo: false });
+}
+
+/** Choose a folder (the show's own, usually) and open what's in it. */
+export async function openFolderWith(store: Store, missingOnly = false) {
+  let files: FolderFile[] | null;
+  try {
+    files = await pickFolder();
+  } catch (e) {
+    // Chrome won't open some folders, such as ~/Library ("contains system files").
+    store.setError(`Couldn't open that folder: ${(e as Error).message}. Choose the files themselves instead.`);
+    return;
+  }
+  if (!files) return;
+  said(missingOnly ? store.addDefinitionsFrom(files) : store.openFolder(files));
+}
+
+/** Anything files can be dropped on (or clicked, to choose them). A dropped folder opens like a chosen one. */
 function DropTarget({ store, className, children, label }: { store: Store; className: string; children: (open: () => void) => ReactNode; label: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
-  const open = () => input.current?.click();
+  const open = () => {
+    void pickFiles()
+      .then((files) => {
+        if (files === null) input.current?.click();
+        else if (files.length) void store.addFiles(files).then(said);
+      })
+      .catch(() => input.current?.click());
+  };
   return (
     <div
       className={over ? `${className} over` : className}
@@ -26,7 +54,12 @@ function DropTarget({ store, className, children, label }: { store: Store; class
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        void store.addFiles(e.dataTransfer.files);
+        const files = Array.from(e.dataTransfer.files);
+        // Read the drop's folders now: its items can't be read once the event is over.
+        void droppedFolder(e.dataTransfer).then((folder) => {
+          if (folder) said(store.openFolder(folder));
+          else void store.addFiles(files).then(said);
+        });
       }}
     >
       {children(open)}
@@ -36,7 +69,7 @@ function DropTarget({ store, className, children, label }: { store: Store; class
         multiple
         hidden
         onChange={(e) => {
-          if (e.target.files) void store.addFiles(e.target.files);
+          if (e.target.files) void store.addFiles(e.target.files).then(said);
           e.target.value = "";
         }}
       />
@@ -76,14 +109,21 @@ export function Welcome({ store, onDemo }: { store: Store; onDemo: () => void })
             <span className="welcome-drop-icon" aria-hidden="true">
               <Icon name="upload" size={28} />
             </span>
-            <strong>Drop your QLC+ show here, or click to choose it</strong>
+            <strong>Drop your QLC+ show here, or its whole folder</strong>
             <span>
-              Patch your lights in QLC+, save the workspace and bring the <code>.qxw</code> file. A Lightsmith project (<code>.lightsmith</code>) opens
-              from here too, and so do fixture definitions (<code>.qxf</code>).
+              Patch your lights in QLC+, save the workspace and bring the <code>.qxw</code> file, or click to choose it. Bring the folder instead and
+              Lightsmith picks up the fixture definitions (<code>.qxf</code>) kept beside it too. A Lightsmith project (<code>.lightsmith</code>) opens
+              from here as well.
             </span>
           </button>
         )}
       </DropTarget>
+      <p className="welcome-folder">
+        <button type="button" className="ghost small" onClick={() => void openFolderWith(store)}>
+          <Icon name="folder" size={15} /> Open the show's folder
+        </button>
+        <span>Your show file and the definitions for any lights you made yourself in QLC+, in one go.</span>
+      </p>
 
       <div className="welcome-demo">
         <span className="welcome-demo-icon" aria-hidden="true">
@@ -167,6 +207,9 @@ export function ShowFileBar({ store }: { store: Store }) {
               <button type="button" className="ghost small" onClick={open} title="Choose a new .qxw show file, a fixture definition (.qxf) or a Lightsmith project; or drop one on this bar">
                 <Icon name="upload" size={14} /> Replace or add files
               </button>
+              <button type="button" className="ghost small" onClick={() => void openFolderWith(store)} title="Open a show file and the fixture definitions beside it, from its folder; or drop the folder on this bar">
+                <Icon name="folder" size={14} /> Open a folder
+              </button>
             </div>
           </div>
           {store.project.demo && (
@@ -184,13 +227,19 @@ export function ShowFileBar({ store }: { store: Store }) {
                 <strong>
                   {missing.length} {missing.length === 1 ? "light needs its" : "lights need their"} fixture definition
                 </strong>{" "}
-                ({missing.map((m) => m.fixture.name).join(", ")}). It isn't in the QLC+ library, usually because the definition was made by hand. QLC+ keeps
-                those in its user fixtures folder; on a Mac that's <code>~/Library/Application Support/QLC+/Fixtures</code> (in Finder, press Shift-Command-G
-                and paste the path).
+                ({missing.map((m) => m.fixture.name).join(", ")}). It isn't in the QLC+ library, usually because the definition was made by hand. If you keep it
+                beside your show file, choose that folder. Otherwise QLC+ keeps it in its user fixtures folder; on a Mac that's{" "}
+                <code>~/Library/Application Support/QLC+/Fixtures</code>. Your browser won't open that folder whole, so choose the files: in Finder, press
+                Shift-Command-G and paste the path.
               </p>
-              <button type="button" className="primary small" onClick={open}>
-                Add definition files
-              </button>
+              <div className="showfile-warn-actions">
+                <button type="button" className="primary small" onClick={() => void openFolderWith(store, true)} title={canPickFolder() ? "Opens beside your show file when Lightsmith knows where it is" : undefined}>
+                  <Icon name="folder" size={14} /> Choose their folder
+                </button>
+                <button type="button" className="ghost small" onClick={open}>
+                  Choose the files
+                </button>
+              </div>
             </div>
           )}
           {store.workspaceError && (
@@ -257,6 +306,95 @@ export function LightsList({ store, rig, roleInfo, selected, onSelect }: { store
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * A folder held more than one show file: which one? Newest first, with
+ * Lightsmith's own exports marked (usually you want the band's original).
+ */
+export function ShowChooser({ store }: { store: Store }) {
+  const pending = store.pendingShows;
+  if (!pending) return null;
+  const when = (ms?: number) => (ms ? new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
+  return (
+    <div className="dialog-backdrop" onPointerDown={(e) => e.target === e.currentTarget && store.cancelShowChoice()}>
+      <div
+        className="dialog show-chooser"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="show-chooser-title"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") store.cancelShowChoice();
+        }}
+      >
+        <div className="dialog-body">
+          <h2 id="show-chooser-title">What should Lightsmith open?</h2>
+          <p className="dialog-message">
+            This folder has more than one thing Lightsmith can open. A show file opens with the fixture definitions its lights use; a project brings your
+            songs back too.
+          </p>
+          {pending.projects.length > 0 && (
+            <>
+              <h3 className="show-choices-head">Your Lightsmith projects</h3>
+              <ul className="show-choices">
+                {pending.projects.map((f, i) => (
+                  <li key={f.name}>
+                    <button type="button" autoFocus={i === 0} onClick={() => said(store.chooseProject(f))}>
+                      <Icon name="music" size={16} />
+                      <span className="show-choice-text">
+                        <strong>{f.name}</strong>
+                        <span>Songs, looks and settings{f.lastModified ? `, saved ${when(f.lastModified)}` : ""}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {pending.shows.length > 0 && (
+            <>
+              <h3 className="show-choices-head">QLC+ show files</h3>
+              <ul className="show-choices">
+                {pending.shows.map((sh) => (
+                  <li key={sh.file.name}>
+                    <button
+                      type="button"
+                      autoFocus={!pending.projects.length && sh === pending.shows.find((x) => !x.madeByLightsmith && !x.autosave)}
+                      onClick={() => said(store.chooseShow(sh.file))}
+                    >
+                      <Icon name="file" size={16} />
+                      <span className="show-choice-text">
+                        <strong>{sh.file.name}</strong>
+                        <span>
+                          {sh.lights} {sh.lights === 1 ? "light" : "lights"}
+                          {sh.file.lastModified ? `, saved ${when(sh.file.lastModified)}` : ""}
+                        </span>
+                      </span>
+                      {sh.madeByLightsmith && (
+                        <span className="show-choice-tag" title="A copy exported by Lightsmith. Your original is usually the one to open.">
+                          Exported by Lightsmith
+                        </span>
+                      )}
+                      {sh.autosave && (
+                        <span className="show-choice-tag" title="QLC+'s own backup copy, saved automatically">
+                          QLC+ autosave
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <div className="dialog-actions">
+            <button type="button" className="ghost" onClick={() => store.cancelShowChoice()}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

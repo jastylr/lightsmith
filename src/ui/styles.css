@@ -9381,3 +9381,78 @@ dialog.shortcuts {
     display: none;
   }
 }
+
+/* Welcome: open the show's folder, under the drop zone. */
+.welcome-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  margin: -0.4rem 0 1.4rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.showfile-warn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Which show? (a folder with several show files) */
+.dialog.show-chooser {
+  width: min(560px, 100%);
+}
+.show-choices {
+  list-style: none;
+  margin: 0.8rem 0 0.4rem;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  max-height: 55vh;
+  overflow: auto;
+}
+.show-choices button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid #4a4452;
+  background: #1c1a20;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.show-choices button:hover,
+.show-choices button:focus-visible {
+  border-color: var(--tungsten);
+}
+.show-choice-text {
+  flex: 1;
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.show-choice-text strong {
+  overflow-wrap: anywhere;
+}
+.show-choice-text span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.show-choice-tag {
+  flex: none;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px dashed #5a5362;
+  color: var(--muted);
+}
+.show-choices-head {
+  margin: 0.9rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}

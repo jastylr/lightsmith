@@ -17,7 +17,12 @@ import {
   parseFixtureDef,
   parseWorkspace,
   UndoHistory,
+  definitionsFor,
+  showsInFolder,
+  projectsInFolder,
   type FixtureDef,
+  type FolderFile,
+  type ShowInFolder,
   type Project,
   type Rig,
   type Sequence,
@@ -130,6 +135,8 @@ export function useLightsmith() {
   });
   const [libraryStatus, setLibraryStatus] = useState<"idle" | "loading" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
+  /** A folder held more than one show file: which to open (with the folder's definitions). */
+  const [pendingShows, setPendingShows] = useState<{ shows: ShowInFolder[]; projects: FolderFile[]; files: FolderFile[] } | null>(null);
 
   useEffect(() => save(KEY_PROJECT, project), [project]);
   useEffect(() => save(KEY_WS, workspace), [workspace]);
@@ -220,24 +227,121 @@ export function useLightsmith() {
     }
   }, [openProject]);
 
-  const addFiles = useCallback(async (files: FileList | File[]) => {
+  /** Make a show file the one being worked on. */
+  const loadShow = useCallback(
+    (name: string, xml: string) => {
+      parseWorkspace(xml); // validate
+      setWorkspace({ name, xml });
+      // A newly loaded show file is the truth about where lights are:
+      // forget positions changed here, so QLC+'s 3D view wins.
+      change((p) => (p.rig.fixtures.some((f) => f.moved) ? { ...p, rig: { ...p.rig, fixtures: p.rig.fixtures.map(({ moved: _moved, ...f }) => f) } } : p), false);
+      // Your own show file: the project isn't the demo any more.
+      change((p) => {
+        if (!p.demo) return p;
+        const { demo: _demo, ...rest } = p;
+        return rest;
+      }, false);
+    },
+    [change],
+  );
+
+  /** Add definitions found in a folder, as the user's own. */
+  const addFound = useCallback((found: ReturnType<typeof definitionsFor>["found"]) => {
+    if (!found.length) return;
+    setDefs((prev) => {
+      const m = new Map(prev);
+      for (const d of found) m.set(d.key, { def: d.def, source: "added", xml: d.file.text });
+      return m;
+    });
+  }, []);
+
+  /**
+   * Open a show with the definitions beside it in its folder: only the ones
+   * its lights use, and only for lights the QLC+ library doesn't have (the
+   * band's own definitions, made in QLC+'s fixture editor, are the usual case;
+   * a folder's copy of a library light is used too, as it may be newer).
+   */
+  const openShowFromFolder = useCallback(
+    (show: FolderFile, files: FolderFile[]): string => {
+      setPendingShows(null);
+      loadShow(show.name.split("/").pop()!, show.text);
+      const fixtures = parseWorkspace(show.text).fixtures;
+      const { found } = definitionsFor(fixtures, files);
+      addFound(found);
+      const name = show.name.split("/").pop();
+      return found.length
+        ? `Opened ${name}, with ${found.length} fixture ${found.length === 1 ? "definition" : "definitions"} from its folder.`
+        : `Opened ${name}.`;
+    },
+    [loadShow, addFound],
+  );
+
+  /**
+   * A folder, chosen or dropped: its show file (asking which, when there are
+   * several) and the definitions its lights use. A folder with no show file
+   * but definitions adds the ones the current show is missing; a project
+   * opens as usual. Returns a line saying what happened, for a toast.
+   */
+  const openFolder = useCallback(
+    (files: FolderFile[]): string | null => {
+      setError(null);
+      const shows = showsInFolder(files);
+      const projects = projectsInFolder(files);
+      // More than one thing to open: ask which.
+      if (shows.length + projects.length > 1) {
+        setPendingShows({ shows, projects, files });
+        return null;
+      }
+      if (shows.length === 1) return openShowFromFolder(shows[0]!.file, files);
+      if (projects.length === 1) return openProjectFile(projects[0]!);
+      if (!fixtures.length) {
+        setError("That folder has no QLC+ show file (.qxw) in it.");
+        return null;
+      }
+      return addDefinitionsFrom(files);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [openShowFromFolder, openProject, fixtures, missing],
+  );
+
+  /** Open a saved project found in a folder. Returns a line for a toast. */
+  const openProjectFile = (file: FolderFile): string | null => {
+    setPendingShows(null);
+    try {
+      openProject(file.text);
+      return `Opened ${file.name.split("/").pop()}.`;
+    } catch (e) {
+      setError(`Couldn't read "${file.name}": ${(e as Error).message}`);
+      return null;
+    }
+  };
+
+  /** The definitions in a folder that the current show is missing. Returns a line saying what was found. */
+  const addDefinitionsFrom = (files: FolderFile[]): string => {
+    const needed = missing.map((m) => m.fixture);
+    const { found } = definitionsFor(needed, files);
+    addFound(found);
+    const left = needed.filter((f) => !found.some((d) => d.key === fixtureKey(f.manufacturer, f.model)));
+    if (!needed.length) return "Every light already has its definition.";
+    if (!found.length) return `None of the missing definitions are in that folder (${left.map((f) => f.name).join(", ")}).`;
+    return left.length
+      ? `Found ${found.length} of ${needed.length} missing definitions. Still missing: ${left.map((f) => f.name).join(", ")}.`
+      : `Found ${found.length === 1 ? "the missing definition" : `all ${found.length} missing definitions`}.`;
+  };
+
+  const addFiles = useCallback(async (files: FileList | File[]): Promise<string | null> => {
     setError(null);
-    for (const file of Array.from(files)) {
+    const list = Array.from(files);
+    // Several show files at once: ask which, as for a folder.
+    if (list.filter((f) => f.name.toLowerCase().endsWith(".qxw")).length > 1) {
+      return openFolder(await Promise.all(list.map(async (f) => ({ name: f.name, text: await f.text(), lastModified: f.lastModified }))));
+    }
+    for (const file of list) {
       const text = await file.text();
       const lower = file.name.toLowerCase();
       try {
         if (lower.endsWith(".qxw")) {
-          parseWorkspace(text); // validate
-          setWorkspace({ name: file.name, xml: text });
-          // A newly loaded show file is the truth about where lights are:
-          // forget positions changed here, so QLC+'s 3D view wins.
-          change((p) => (p.rig.fixtures.some((f) => f.moved) ? { ...p, rig: { ...p.rig, fixtures: p.rig.fixtures.map(({ moved: _moved, ...f }) => f) } } : p), false);
-          // Your own show file: the project isn't the demo any more.
-          change((p) => {
-            if (!p.demo) return p;
-            const { demo: _demo, ...rest } = p;
-            return rest;
-          }, false);
+          loadShow(file.name, text);
         } else if (lower.endsWith(".qxf")) {
           const def = parseFixtureDef(text);
           setDefs((prev) => new Map(prev).set(fixtureKey(def.manufacturer, def.model), { def, source: "added", xml: text }));
@@ -250,7 +354,8 @@ export function useLightsmith() {
         setError(`Couldn't read "${file.name}": ${(e as Error).message}`);
       }
     }
-  }, [openProject]);
+    return null;
+  }, [openProject, loadShow, openFolder]);
 
   const removeDef = useCallback((key: string) => {
     setDefs((prev) => {
@@ -331,6 +436,13 @@ export function useLightsmith() {
     error,
     setError,
     addFiles,
+    openFolder,
+    /** A folder held several show files: they're offered here until one is chosen. */
+    pendingShows,
+    chooseShow: (show: FolderFile) => (pendingShows ? openShowFromFolder(show, pendingShows.files) : ""),
+    chooseProject: openProjectFile,
+    cancelShowChoice: () => setPendingShows(null),
+    addDefinitionsFrom,
     openDemo,
     removeDef,
     setRig,

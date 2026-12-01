@@ -6,7 +6,7 @@ import { Logo } from "./Logo";
 import { Icon, type IconName } from "./icons";
 import { download, useLightsmith } from "./store";
 import { sectionMs } from "../core";
-import { Welcome } from "./ShowFile";
+import { ShowChooser, Welcome } from "./ShowFile";
 import { StagePage } from "./StagePage";
 import { SongsPage } from "./SongsPage";
 import { ExportPage } from "./ExportPage";
@@ -291,6 +291,7 @@ export function App() {
         {step === "export" && <ExportPage store={store} songId={songId} setSongId={setSongId} />}
       </main>
       <ConfirmHost />
+      <ShowChooser store={store} />
       <ToastHost onUndo={undo} />
       {palette && <CommandPalette items={paletteItems} onClose={() => setPalette(false)} />}
       {shortcuts && <ShortcutsSheet mod={mod} onClose={() => setShortcuts(false)} />}
