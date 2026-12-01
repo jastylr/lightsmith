@@ -11,7 +11,8 @@ import {
   splitStops,
   splitCallouts,
   sectionCueText,
-  countdownBeats,
+  cuePreview,
+  clickSettings,
   type ClickSettings,
   type Callout,
   restOf,
@@ -3027,8 +3028,8 @@ function SpokenCues({ s, index, onChange }: { s: Section; index: number; onChang
   const playhead = useContext(PlayheadContext);
   if (!click?.on || click.voice === false) return null;
   const words = sectionCueText(s);
-  const countdown = s.cue?.countdown !== false && click.countdowns !== false;
-  const numbers = [4, 3, 2, 1].slice(4 - countdownBeats(s.beatsPerBar)).join(", ");
+  const style = clickSettings(click).countStyle;
+  const countdown = s.cue?.countdown !== false && style !== "off";
   const callouts = s.callouts ?? [];
   const total = s.bars * s.beatsPerBar;
   const save = (next: Callout[]) => onChange({ callouts: next.length ? [...next].sort((a, b) => a.at - b.at) : undefined });
@@ -3051,11 +3052,11 @@ function SpokenCues({ s, index, onChange }: { s: Section; index: number; onChang
       {index === 0 ? (
         <p className="hint">The song's first section comes in after the count-in, so it says nothing before it.</p>
       ) : (
-        <Field label="Said before it starts" hint={words ? `“${words}${countdown ? `, ${numbers}` : ""}”, in the bar before ${s.name}.` : "Nothing is said before this section."}>
+        <Field label="Said before it starts" hint={words ? `“${cuePreview(words, countdown ? style : "off", s.beatsPerBar)}”, in the bar before ${s.name}.` : "Nothing is said before this section."}>
           <span className="say-row">
             <input className="say-input" value={s.cue?.text ?? ""} placeholder={s.cue?.text === "" ? "Nothing" : sectionCueText({ name: s.name })} maxLength={40} onChange={(e) => onChange({ cue: { ...s.cue, text: e.target.value === "" ? undefined : e.target.value } })} aria-label="Words said before this section starts" />
             <label className="check-inline">
-              <input type="checkbox" checked={countdown} disabled={click.countdowns === false} onChange={(e) => onChange({ cue: { ...s.cue, countdown: e.target.checked ? undefined : false } })} /> Count down
+              <input type="checkbox" checked={countdown} disabled={style === "off"} onChange={(e) => onChange({ cue: { ...s.cue, countdown: e.target.checked ? undefined : false } })} /> Count in
             </label>
             {s.cue?.text !== "" ? (
               <button type="button" className="ghost small" onClick={() => onChange({ cue: { ...s.cue, text: "" } })} title="Say nothing before this section (a part that carries straight on)">
@@ -3079,7 +3080,7 @@ function SpokenCues({ s, index, onChange }: { s: Section; index: number; onChang
                 <NumberInput label="Bar" value={bar} min={1} max={Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(c.id, { at: Math.min(total - 0.25, (Math.round(v) - 1) * s.beatsPerBar + (beat - 1)) })} />
                 <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar} step={0.5} suffix="beat" onChange={(v) => edit(c.id, { at: Math.min(total - 0.25, (bar - 1) * s.beatsPerBar + (v - 1)) })} />
               </span>
-              <label className="check-inline" title="Lead up to this moment with a countdown, like a section: “Last time, 3, 2, 1”. Otherwise it's said on the moment.">
+              <label className="check-inline" title="Lead up to this moment with a count, like a section (“Last time, 3, 2, 1”). Otherwise it's said on the moment.">
                 <input type="checkbox" checked={!!c.countdown} onChange={(e) => edit(c.id, { countdown: e.target.checked || undefined })} /> Count down to it
               </label>
               <button type="button" className="icon-button danger" onClick={() => save(callouts.filter((x) => x.id !== c.id))} aria-label="Remove this cue" title="Remove this cue">
@@ -3757,7 +3758,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                         </span>
                       </Field>
                       {click?.on && click.voice !== false && (
-                        <Field label="Say on the click" hint={st.say?.trim() ? `Counted in on the click track: “${st.say.trim()}, ${[4, 3, 2, 1].slice(4 - countdownBeats(s.beatsPerBar)).join(", ")}”.` : "Words the click track says before this event, then a countdown. Empty: nothing."}>
+                        <Field label="Say on the click" hint={st.say?.trim() ? `Counted in on the click track: “${cuePreview(st.say.trim(), clickSettings(click).countStyle, s.beatsPerBar)}”.` : "Words the click track says before this event, then a count into it. Empty: nothing."}>
                           <input className="say-input" value={st.say ?? ""} placeholder="Stop" maxLength={40} onChange={(e) => edit(st.id, { say: e.target.value || undefined })} aria-label="Words said before this event on the click track" />
                         </Field>
                       )}

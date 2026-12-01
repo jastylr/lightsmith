@@ -51,14 +51,56 @@ export interface ClickSettings {
   clickLevel: number;
   /** How loud the voice is, 0–1. */
   voiceLevel: number;
-  /** Count down to each change ("3, 2, 1"). Off: only the words. */
-  countdowns: boolean;
+  /** How the voice counts into a change, after announcing it. */
+  countStyle: CountStyle;
+  /** Older projects: false meant no countdowns (now countStyle "off"). */
+  countdowns?: boolean;
+  /** What the click sounds like. */
+  sound: ClickSound;
 }
 
-export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countdowns: true };
+/**
+ * How a cue counts into its moment. The words ("Chorus") are an announcement,
+ * said just before the count, not on a beat; the count is on the beats and
+ * ends on the last one before the change.
+ * - numbers: "Chorus … 3, 2, 1"
+ * - in: "Chorus in … 3, 2, 1"
+ * - ready-go: "Chorus … ready … go" (ready two beats before go)
+ * - off: just "Chorus", on the beat a bar before
+ */
+export type CountStyle = "numbers" | "in" | "ready-go" | "off";
+
+export const COUNT_STYLES: { id: CountStyle; label: string }[] = [
+  { id: "numbers", label: "Chorus, 3, 2, 1" },
+  { id: "in", label: "Chorus in 3, 2, 1" },
+  { id: "ready-go", label: "Chorus, ready, go" },
+  { id: "off", label: "Just “Chorus”" },
+];
+
+/** What a cue sounds like in a style, for showing: "Chorus in 3, 2, 1". */
+export function cuePreview(text: string, style: CountStyle, perBar = 4): string {
+  const nums = [4, 3, 2, 1].slice(4 - countdownBeats(perBar)).join(", ");
+  if (style === "numbers") return `${text}, ${nums}`;
+  if (style === "in") return `${text} in ${nums}`;
+  if (style === "ready-go") return `${text}, ready, go`;
+  return text;
+}
+
+export type ClickSound = "beep" | "wood" | "stick" | "cowbell" | "hihat" | "classic";
+
+export const CLICK_SOUNDS: { id: ClickSound; label: string; hint: string }[] = [
+  { id: "beep", label: "Beep", hint: "A clean electronic tone, higher on the one" },
+  { id: "wood", label: "Woodblock", hint: "Short and dry, cuts through without being harsh" },
+  { id: "stick", label: "Sticks", hint: "Like drumsticks clicked together" },
+  { id: "cowbell", label: "Cowbell", hint: "Loud and pitched, easy to hear over a band" },
+  { id: "hihat", label: "Hi-hat", hint: "A closed hat, open on the one" },
+  { id: "classic", label: "Metronome", hint: "A mechanical metronome: a bell on the one, a tick on the rest" },
+]
+
+export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countStyle: "numbers", sound: "beep" };
 
 export function clickSettings(p?: Partial<ClickSettings>): ClickSettings {
-  const s = { ...DEFAULT_CLICK, ...(p ?? {}) };
+  const s = { ...DEFAULT_CLICK, ...(p?.countdowns === false && !p.countStyle ? { countStyle: "off" as const } : {}), ...(p ?? {}) };
   return { ...s, countIn: Math.max(0, Math.min(4, Math.round(s.countIn))), clickLevel: clamp01(s.clickLevel), voiceLevel: clamp01(s.voiceLevel) };
 }
 
@@ -155,31 +197,40 @@ export function clickPlan(song: Pick<Song, "sections" | "bpm">, settings: Partia
     }
   }
 
-  // A cue leading up to a moment: its words on the beat a bar before it ("the one", when the
-  // moment starts a bar), then a countdown on the last beats ("Chorus, 3, 2, 1"). Words that
-  // need longer get a shorter countdown ("Last chorus, 2, 1"), and long ones start a bar earlier.
-  const lead = (target: number, text: string, wanted: boolean) => {
-    const countdown = wanted && set.countdowns;
+  // A cue leading up to a moment. With a count, the count is on the last beats before it,
+  // ending on the last one ("3, 2, 1" or "ready … go"), and the words are an announcement just
+  // before the count, wherever they fit, not on a beat. Without, the words go on the beat a bar
+  // before the moment.
+  const lead = (target: number, text: string, counted: boolean) => {
+    const style: CountStyle = counted ? set.countStyle : "off";
     const before = beats.filter((b) => b.ms < target - 1);
     if (!before.length || !text.trim()) return;
     const per = before.at(-1)!.perBar;
-    const dur = lengthOf(text);
-    const one = Math.max(0, before.length - per);
-    const fitsBefore = (k: number, ms: number) => before[k]!.ms + dur <= ms - 40;
-    if (!countdown) {
-      say(before[fitsBefore(one, target) || one < per ? one : one - per]!.ms, text, "cue");
+    const n = before.length;
+    if (style === "off") {
+      const one = Math.max(0, n - per);
+      const k = before[one]!.ms + lengthOf(text) <= target - 40 || one < per ? one : one - per;
+      say(before[k]!.ms, text, "cue");
       return;
     }
-    const full = Math.min(countdownBeats(per), before.length - 1);
-    let c = full;
-    while (c > Math.max(1, Math.ceil(full / 2)) && !fitsBefore(one, before[before.length - c]!.ms)) c--;
-    let k = one;
-    if (c < 1 || !fitsBefore(one, before[before.length - Math.max(1, c)]!.ms)) {
-      c = full;
-      k = Math.max(0, one - per);
+    const slots: { ms: number; word: string }[] = [];
+    if (style === "ready-go") {
+      slots.push({ ms: before[Math.max(0, n - (n >= 3 ? 3 : 2))]!.ms, word: "ready" }, { ms: before[n - 1]!.ms, word: "go" });
+      if (n < 2) slots.shift();
+    } else {
+      const c = Math.min(countdownBeats(per), n);
+      for (let i = 0; i < c; i++) slots.push({ ms: before[n - c + i]!.ms, word: String(c - i) });
     }
-    say(before[k]!.ms, text, "cue");
-    for (let i = 0; i < c; i++) say(before[before.length - c + i]!.ms, String(c - i), "count");
+    slots.forEach((x) => say(x.ms, x.word, "count"));
+    // The gap between the announcement and the count: a quarter of a beat, at least 60 ms.
+    const gap = Math.max(60, before.at(-1)!.beatMs * 0.25);
+    let end = slots[0]!.ms - gap;
+    if (style === "in") {
+      const inStart = slots[0]!.ms - 40 - lengthOf("in");
+      say(Math.max(0, inStart), "in", "count");
+      end = inStart - 40;
+    }
+    say(Math.max(0, end - lengthOf(text)), text, "cue");
   };
 
   if (set.voice) {
@@ -231,6 +282,76 @@ function tick(sampleRate: number, freq: number, level: number, ms = 30): Float32
   return out;
 }
 
+/** Noise that's the same every time (so a click file is too). */
+function noise(n: number, seed = 7): Float32Array {
+  const out = new Float32Array(n);
+  let x = seed;
+  for (let i = 0; i < n; i++) {
+    x = (x * 1103515245 + 12345) & 0x7fffffff;
+    out[i] = (x / 0x3fffffff) - 1;
+  }
+  return out;
+}
+
+/** A sound built sample by sample: `f(t)` for `ms`, scaled to `level`. */
+function shape(sampleRate: number, ms: number, level: number, f: (t: number, i: number) => number): Float32Array {
+  const n = Math.round((sampleRate * ms) / 1000);
+  const out = new Float32Array(n);
+  let peak = 0;
+  for (let i = 0; i < n; i++) {
+    out[i] = f(i / sampleRate, i) * Math.min(1, i / 16);
+    peak = Math.max(peak, Math.abs(out[i]!));
+  }
+  if (peak > 0) for (let i = 0; i < n; i++) out[i] = (out[i]! / peak) * level;
+  return out;
+}
+
+/** The click's three sounds (the one, the other beats, the softer off-beat) in a style. */
+export function clickSounds(sound: ClickSound, level: number, sampleRate = 44100): Record<TickKind, Float32Array> {
+  const sin = (f: number, t: number) => Math.sin(2 * Math.PI * f * t);
+  const make = (accent: boolean, soft = false): Float32Array => {
+    const lv = level * (soft ? 0.4 : accent ? 1 : 0.8);
+    switch (sound) {
+      case "wood": {
+        const f = accent ? 1250 : 950;
+        return shape(sampleRate, 60, lv, (t) => Math.exp(-t * 95) * (sin(f, t) + 0.45 * sin(f * 2.76, t) * Math.exp(-t * 200)));
+      }
+      case "stick": {
+        const nz = noise(Math.round(sampleRate * 0.03), accent ? 3 : 5);
+        const f = accent ? 2600 : 2100;
+        return shape(sampleRate, 30, lv, (t, i) => Math.exp(-t * 260) * (0.6 * nz[i]! + sin(f, t)));
+      }
+      case "cowbell": {
+        const [a, b] = accent ? [587, 845] : [540, 800];
+        const sq = (f: number, t: number) => (sin(f, t) >= 0 ? 1 : -1) * 0.5 + sin(f, t) * 0.5;
+        return shape(sampleRate, 160, lv, (t) => (Math.exp(-t * 60) * 0.7 + Math.exp(-t * 18) * 0.3) * (sq(a, t) + sq(b, t)));
+      }
+      case "hihat": {
+        const ms = accent ? 140 : 45;
+        const nz = noise(Math.round((sampleRate * ms) / 1000), accent ? 11 : 13);
+        // A high-pass (the difference of neighbouring samples) makes noise sound metallic.
+        return shape(sampleRate, ms, lv, (t, i) => Math.exp(-t * (accent ? 30 : 110)) * (nz[i]! - (nz[i - 1] ?? 0)));
+      }
+      case "classic":
+        return accent
+          ? shape(sampleRate, 180, lv, (t) => Math.exp(-t * 22) * (sin(2093, t) + 0.5 * sin(4186, t) + 0.3 * sin(3136, t)))
+          : shape(sampleRate, 25, lv, (t, i) => Math.exp(-t * 300) * (sin(3200, t) + 0.5 * noise(1200, 17)[i % 1200]!));
+      default: {
+        const f = accent ? 1760 : 1175;
+        return shape(sampleRate, soft ? 20 : 30, lv, (t) => Math.exp(-t * 160) * (0.8 * sin(f, t) + 0.2 * sin(2 * f, t)));
+      }
+    }
+  };
+  return { accent: make(true), beat: make(false), half: make(false, true) };
+}
+
+/** One bar of 4/4 at 120 BPM in a click style, for trying sounds. */
+export function clickSample(settings: Partial<ClickSettings>, sampleRate = 44100): Float32Array {
+  const set = clickSettings(settings);
+  const ticks: ClickPlan["ticks"] = [0, 1, 2, 3].flatMap((k) => [{ ms: k * 500, kind: (k ? "beat" : "accent") as TickKind }, ...(set.eighths ? [{ ms: k * 500 + 250, kind: "half" as TickKind }] : [])]);
+  return renderClick({ countInMs: 0, lengthMs: 2300, ticks, voice: [] }, () => undefined, set, sampleRate).pcm;
+}
+
 /** Where a phrase has no recording yet: a soft two-note chime, so the moment is still marked. */
 function chime(sampleRate: number, level: number): Float32Array {
   const a = tick(sampleRate, 1320, level * 0.5, 90);
@@ -268,11 +389,7 @@ export function renderClick(plan: ClickPlan, clips: (key: string) => Clip | unde
   const set = clickSettings(settings);
   const out = new Float32Array(Math.ceil((plan.lengthMs / 1000) * sampleRate));
   const at = (ms: number) => (ms / 1000) * sampleRate;
-  const sounds: Record<TickKind, Float32Array> = {
-    accent: tick(sampleRate, 1760, set.clickLevel),
-    beat: tick(sampleRate, 1175, set.clickLevel * 0.85),
-    half: tick(sampleRate, 1175, set.clickLevel * 0.4, 20),
-  };
+  const sounds = clickSounds(set.sound, set.clickLevel, sampleRate);
   for (const t of plan.ticks) addAt(out, sounds[t.kind], at(t.ms));
   const ready = new Map<string, Float32Array>();
   const missing = new Set<string>();

@@ -4,7 +4,7 @@
  * saving the click files next to the show file.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { clickFileName, clickSettings, macVoiceCommand, phrasesFor, type ClickSettings, type Song } from "../core";
+import { CLICK_SOUNDS, COUNT_STYLES, clickFileName, clickSample, clickSettings, macVoiceCommand, phrasesFor, type ClickSettings, type ClickSound, type CountStyle, type Song } from "../core";
 import { Dropdown, Segmented, Toggle } from "./controls";
 import { Icon } from "./icons";
 import { download, type Store } from "./store";
@@ -49,6 +49,23 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
                 ]}
               />
             </div>
+            <div className="field">
+              <span className="field-label">Click sound</span>
+              <span className="click-sound">
+                <Dropdown
+                  label="Click sound"
+                  value={set.sound}
+                  options={CLICK_SOUNDS.map((c) => ({ value: c.id, label: c.label, description: c.hint }))}
+                  onChange={(sound: ClickSound) => {
+                    save({ sound });
+                    playSamples(clickSample({ ...set, sound }));
+                  }}
+                />
+                <button type="button" className="ghost small icon-only" onClick={() => playSamples(clickSample(set))} aria-label="Hear a bar of this click" title="Hear a bar of this click">
+                  <Icon name="play" size={14} />
+                </button>
+              </span>
+            </div>
             <label className="field click-level">
               <span className="field-label">Click volume</span>
               <input type="range" min={0.1} max={1} step={0.05} value={set.clickLevel} onChange={(e) => save({ clickLevel: Number(e.target.value) })} aria-label="Click volume" />
@@ -59,11 +76,21 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
             </label>
           </div>
           <div className="click-toggles">
-            <Toggle checked={set.voice} onChange={(voice) => save({ voice })} label="Spoken cues" hint="Before each section, its name and a countdown: “Chorus, 3, 2, 1”. Change the words, or add cues of your own, on a section's Timing tab." />
-            <Toggle checked={set.countdowns} onChange={(countdowns) => save({ countdowns })} label="Count down to changes" hint="“3, 2, 1” after each cue's words. Off: only the words, a bar before the change." />
+            <Toggle checked={set.voice} onChange={(voice) => save({ voice })} label="Spoken cues" hint="Before each section, its name, then a count into it. Change the words, or add cues of your own, on a section's Timing tab." />
             <Toggle checked={set.countInVoice} onChange={(countInVoice) => save({ countInVoice })} label="Say the count-in" hint="“1, 2, 3, 4” over the last bar of the count-in." />
             <Toggle checked={set.eighths} onChange={(eighths) => save({ eighths })} label="Eighth notes" hint="A softer click between the beats." />
           </div>
+          {set.voice && (
+            <div className="field count-style">
+              <span className="field-label">Counting into a change</span>
+              <Segmented label="How the voice counts into a change" value={set.countStyle} onChange={(countStyle: CountStyle) => save({ countStyle })} options={COUNT_STYLES.map((c) => ({ value: c.id, label: c.label }))} />
+              <small className="hint">
+                {set.countStyle === "off"
+                  ? "Just the section's name, on the beat a bar before it."
+                  : `The count is on the beats and ends on the last one before the change${set.countStyle === "ready-go" ? " (“ready” two beats before “go”)" : ""}. The name is an announcement just before the count, wherever it fits.`}
+              </small>
+            </div>
+          )}
           <ClickListen songs={songs} settings={set} />
           {set.voice && <VoiceLibrary songs={songs} settings={set} />}
         </>

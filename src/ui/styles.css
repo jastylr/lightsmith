@@ -9700,3 +9700,22 @@ dialog.shortcuts {
 .gear-message .icon-button {
   margin-left: auto;
 }
+.click-sound {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+.click-sound .dropdown {
+  min-width: 10rem;
+}
+.count-style .segmented {
+  flex-wrap: wrap;
+}
+.count-style .hint {
+  display: block;
+  margin-top: 0.35rem;
+}
+.count-style .segmented {
+  width: fit-content;
+  max-width: 100%;
+}

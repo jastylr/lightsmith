@@ -3,7 +3,7 @@
 // timeline in QLC+ that plays it with the lights.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkWorkspace, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
+import { checkWorkspace, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, cuePreview, clickSounds, clickSample, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const sec = (type: string, name: string, bars: number, more: Partial<Section> = {}): Section => ({ ...newSection(type, 120), name, bars, beatsPerBar: 4, ...more });
@@ -19,28 +19,57 @@ test("a click on every beat, the first of each bar accented, after a bar of coun
   assert.equal(clickPlan(song([sec("intro", "Intro", 1)]), { countIn: 0, eighths: true }).ticks.filter((t) => t.kind === "half").length, 4);
 });
 
-test("the count-in is said, and a section says its name on beat 1 of the bar before, then counts down", () => {
+test("the count-in is said; a section is announced just before its countdown, which ends on the last beat", () => {
   const p = clickPlan(song([sec("intro", "Intro", 2), sec("chorus", "Chorus", 2)]), { countIn: 2 });
   const said = p.voice.map((v) => [v.ms, v.text]);
   // Two bars of count-in: "1 … 2 …", then "1, 2, 3, 4".
   assert.deepEqual(said.slice(0, 6), [[0, "1"], [1000, "2"], [2000, "1"], [2500, "2"], [3000, "3"], [3500, "4"]]);
-  // The chorus starts at 4 s (count-in) + 4 s (intro): its name at 6 s, then 3, 2, 1 on the last beats.
-  assert.deepEqual(said.slice(6), [[6000, "Chorus"], [6500, "3"], [7000, "2"], [7500, "1"]]);
+  // The chorus starts at 4 s (count-in) + 4 s (intro): 3, 2, 1 on the last three beats; "Chorus"
+  // (about 0.4 s to say) ends a quarter of a beat before the "3".
+  assert.deepEqual(said.slice(6), [[5975, "Chorus"], [6500, "3"], [7000, "2"], [7500, "1"]]);
 });
 
-test("a long phrase starts early enough to finish before its countdown; without a countdown it's a bar ahead", () => {
+test("a long announcement starts earlier, so the count stays whole; without a count it's on the beat a bar ahead", () => {
   const s = song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { text: "Big last chorus, everybody" } })]);
-  // A recording 1.4 s long doesn't fit before even a "2, 1": it starts a bar earlier, with the full countdown.
   const p = clickPlan(s, { countIn: 0 }, (k) => (k === "big last chorus, everybody" ? 1400 : 400));
-  assert.deepEqual(p.voice.map((v) => [v.ms, v.text]), [[4000, "Big last chorus, everybody"], [6500, "3"], [7000, "2"], [7500, "1"]]);
-  // 0.7 s fits before "2, 1".
-  const m = clickPlan(s, { countIn: 0 }, () => 700);
-  assert.deepEqual(m.voice.map((v) => [v.ms, v.text]), [[6000, "Big last chorus, everybody"], [7000, "2"], [7500, "1"]]);
+  assert.deepEqual(p.voice.map((v) => [v.ms, v.text]), [[4975, "Big last chorus, everybody"], [6500, "3"], [7000, "2"], [7500, "1"]]);
   // No countdown: said a bar before the section.
   const q = clickPlan(song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { countdown: false } })]), { countIn: 0 });
   assert.deepEqual(q.voice.map((v) => [v.ms, v.text]), [[6000, "Chorus"]]);
   // Empty words: nothing said.
   assert.deepEqual(clickPlan(song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { text: "" } })]), { countIn: 0 }).voice, []);
+});
+
+test("count styles: “Chorus in 3, 2, 1”, “Chorus, ready, go”, and just the name", () => {
+  const s = song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2)]);
+  const lengths = (k: string) => ({ chorus: 400, in: 150 })[k];
+  // "in" ends 40 ms before the "3"; the name ends 40 ms before "in".
+  assert.deepEqual(clickPlan(s, { countIn: 0, countStyle: "in" }, lengths).voice.map((v) => [v.ms, v.text]), [[5870, "Chorus"], [6310, "in"], [6500, "3"], [7000, "2"], [7500, "1"]]);
+  // Ready two beats before go; go on the last beat before the change.
+  assert.deepEqual(clickPlan(s, { countIn: 0, countStyle: "ready-go" }, lengths).voice.map((v) => [v.ms, v.text]), [[5975, "Chorus"], [6500, "ready"], [7500, "go"]]);
+  assert.deepEqual(clickPlan(s, { countIn: 0, countStyle: "off" }).voice.map((v) => [v.ms, v.text]), [[6000, "Chorus"]]);
+  // Older projects that switched countdowns off keep that.
+  assert.deepEqual(clickPlan(s, { countIn: 0, countdowns: false }).voice.map((v) => v.text), ["Chorus"]);
+  assert.equal(cuePreview("Chorus", "in"), "Chorus in 3, 2, 1");
+  assert.equal(cuePreview("Verse", "numbers", 3), "Verse, 2, 1");
+  assert.equal(cuePreview("Stop", "ready-go"), "Stop, ready, go");
+  assert.deepEqual(phrasesFor([s], { countStyle: "ready-go", countInVoice: false }).map((p) => p.key), ["chorus", "go", "ready"]);
+});
+
+test("click sounds: each style is its own sound, the one louder or different from the other beats", () => {
+  const seen = new Set<string>();
+  for (const id of ["beep", "wood", "stick", "cowbell", "hihat", "classic"] as const) {
+    const s = clickSounds(id, 0.8);
+    const peak = (a: Float32Array) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    assert.ok(peak(s.accent) > 0.79 && peak(s.accent) <= 0.8 + 1e-6, id);
+    assert.ok(peak(s.beat) < peak(s.accent) + 1e-6 && peak(s.half) < peak(s.beat), id);
+    seen.add(Array.from(s.accent.slice(0, 400)).map((v) => v.toFixed(3)).join());
+  }
+  assert.equal(seen.size, 6);
+  // A bar to try a sound: four clicks at 120 BPM.
+  const bar = clickSample({ sound: "wood" });
+  assert.equal(bar.length, Math.ceil(2.3 * 44100));
+  assert.ok(Math.abs(bar[22050 + 200]!) > 0);
 });
 
 test("callouts anywhere in a section, events counted in, and a different time signature", () => {
@@ -52,14 +81,14 @@ test("callouts anywhere in a section, events counted in, and a different time si
     stops: [{ ...newStop(14, 1), id: "x", say: "Stop" }, { ...newStop(15, 1), id: "y", say: "Ignored", off: true }],
   });
   const p = clickPlan(song([verse]), { countIn: 0 });
-  // "Last time" takes longer to say than a beat, so its countdown is "2, 1"; "Stop" gets "3, 2, 1".
+  // Each counted cue is announced just before its "3", however long its words.
   assert.deepEqual(
     p.voice.map((v) => [v.ms, v.text]),
-    [[1000, "Watch Jason"], [2000, "Last time"], [3000, "2"], [3500, "1"], [5000, "Stop"], [5500, "3"], [6000, "2"], [6500, "1"]],
+    [[1000, "Watch Jason"], [1755, "Last time"], [2500, "3"], [3000, "2"], [3500, "1"], [4975, "Stop"], [5500, "3"], [6000, "2"], [6500, "1"]],
   );
   // 3/4: a countdown of "2, 1".
   const waltz = clickPlan(song([sec("intro", "Intro", 2, { beatsPerBar: 3 }), sec("verse", "Verse", 2, { beatsPerBar: 3 })]), { countIn: 0 });
-  assert.deepEqual(waltz.voice.map((v) => [v.ms, v.text]), [[1500, "Verse"], [2000, "2"], [2500, "1"]]);
+  assert.deepEqual(waltz.voice.map((v) => [v.ms, v.text]), [[1475, "Verse"], [2000, "2"], [2500, "1"]]);
   // Voice off: click only.
   assert.deepEqual(clickPlan(song([verse]), { voice: false }).voice, []);
 });
@@ -80,8 +109,8 @@ test("rendering: clicks and words land where planned, a missing word chimes, and
   const word = new Float32Array(4410).fill(0.5);
   const { pcm, missing } = renderClick(p, (k) => (k === "chorus" ? { pcm: word, sampleRate: 44100 } : undefined), { clickLevel: 0 });
   assert.equal(pcm.length, Math.ceil((p.lengthMs / 1000) * 44100));
-  // "Chorus" on beat 1 of the intro (the bar before the chorus): 2 s in.
-  const at = 2 * 44100;
+  // "Chorus", just before the countdown in the intro (the bar before the chorus).
+  const at = Math.round((p.voice.find((v) => v.text === "Chorus")!.ms / 1000) * 44100);
   assert.equal(pcm[at - 10], 0);
   assert.ok(Math.abs(pcm[at + 100]! - 0.45) < 1e-6);
   assert.deepEqual(missing.sort(), ["1", "2", "3", "4"]);
