@@ -3,7 +3,7 @@
 // timeline in QLC+ that plays it with the lights.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkWorkspace, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, cuePreview, clickSounds, clickSample, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
+import { checkWorkspace, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, cuePreview, clickSounds, clickSample, clickBeats, offGrid, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const sec = (type: string, name: string, bars: number, more: Partial<Section> = {}): Section => ({ ...newSection(type, 120), name, bars, beatsPerBar: 4, ...more });
@@ -182,4 +182,26 @@ test("export, the set: each page gets “With click” under “With recording�
   const buttons = [...xml.matchAll(/<Button Caption="▶ With (recording|click)"[^>]*>\s*<WindowState [^>]*Y="(\d+)"/g)].map((m) => [m[1], Number(m[2])]);
   assert.deepEqual(buttons, [["recording", 124], ["click", 249], ["click", 249]]);
   assert.deepEqual(checkWorkspace(parseWorkspace(xml), profiles), []);
+});
+
+test("a section that isn't whole beats (marked on a live recording) keeps the click on one grid, so “1” is the beat before the change", () => {
+  // 120 BPM: an intro of 4.3 bars (17.2 beats) is clicked as 17 beats; the chorus starts on beat 18.
+  const s = song([sec("intro", "Intro", 4.3), sec("chorus", "Chorus", 2)]);
+  const p = clickPlan(s, { countIn: 0 });
+  const ticks = p.ticks.map((t) => t.ms);
+  assert.ok(ticks.every((ms, i) => i === 0 || Math.abs(ms - ticks[i - 1]! - 500) < 1e-6), "evenly spaced");
+  assert.deepEqual(p.voice.filter((v) => v.kind === "count").map((v) => [v.ms, v.text]), [[7000, "3"], [7500, "2"], [8000, "1"]]);
+  assert.equal(p.ticks.find((t) => t.ms === 8500)!.kind, "accent");
+  assert.equal(clickBeats({ bars: 4.3, beatsPerBar: 4 }), 17);
+  assert.equal(offGrid({ bars: 4.3 }), true);
+  assert.equal(offGrid({ bars: 4 }), false);
+});
+
+test("the “With click” timeline starts each section where the click does", () => {
+  const { ws, profiles, rig } = setup();
+  const r = generateSong({ ws, profiles, rig, song: song([sec("intro", "Intro", 4.3), sec("chorus", "Chorus", 2)]), click: { on: true, countIn: 1 } });
+  const out = parseWorkspace(serializeWorkspace(ws));
+  const show = childElements(out.engine, "Function").find((f) => getAttr(f, "ID") === String(r.clickShowId))!;
+  const lights = childElements(childElements(show, "Track").at(-1)!, "ShowFunction").map((x) => Number(getAttr(x, "StartTime")));
+  assert.deepEqual(lights, [2000, 2000 + 8500]);
 });

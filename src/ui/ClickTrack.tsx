@@ -4,11 +4,14 @@
  * saving the click files next to the show file.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CLICK_SOUNDS, COUNT_STYLES, clickFileName, clickSample, clickSettings, macVoiceCommand, phrasesFor, type ClickSettings, type ClickSound, type CountStyle, type Song } from "../core";
+import { CLICK_SOUNDS, COUNT_STYLES, clickFileName, offGrid, clickSample, clickSettings, macVoiceCommand, phrasesFor, type ClickSettings, type ClickSound, type CountStyle, type Song } from "../core";
 import { Dropdown, Segmented, Toggle } from "./controls";
 import { Icon } from "./icons";
 import { download, type Store } from "./store";
 import { addVoiceFiles, clipMs, deleteClip, playSamples, saveClip, songClickFile, startTake, useVoiceClips } from "./voice";
+
+/** The words that count into a change (numbers, "in", "ready", "go"), listed apart from the cues. */
+const COUNT_WORDS = /^(\d+|in|ready|go)$/;
 
 const MAC_VOICES = [
   { value: "Samantha", label: "Samantha", description: "American English" },
@@ -91,11 +94,49 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
               </small>
             </div>
           )}
+          <OffGridNotice store={store} songs={songs} />
           <ClickListen songs={songs} settings={set} />
           {set.voice && <VoiceLibrary songs={songs} settings={set} />}
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * Sections that aren't whole bars, usually marked on a recording that wasn't played
+ * to a click. The click keeps to whole beats anyway, but with a click the band plays
+ * exactly at each song's tempo, so the lengths need to be the bars actually played.
+ */
+function OffGridNotice({ store, songs }: { store: Store; songs: Song[] }) {
+  const odd = songs.flatMap((song) => song.sections.filter(offGrid).map((s) => ({ song, s })));
+  if (!odd.length) return null;
+  const example = odd[0]!;
+  const round = () => {
+    store.beginGesture();
+    for (const song of songs) {
+      if (!song.sections.some(offGrid)) continue;
+      store.updateSong({ ...song, sections: song.sections.map((s) => (offGrid(s) ? { ...s, bars: Math.max(1, Math.round(s.bars)) } : s)) });
+    }
+    store.endGesture();
+  };
+  return (
+    <div className="notice warn stacked click-offgrid">
+      <strong>
+        {odd.length} {odd.length === 1 ? "section isn't" : "sections aren't"} a whole number of bars
+      </strong>
+      <p>
+        Like {example.song.title || "Untitled song"}'s {example.s.name}, at {Math.round(example.s.bars * 100) / 100} bars. That usually means they were marked on a recording that wasn't played to a click. The click keeps to whole beats anyway, so every count lands on the beat. But with a click the band plays exactly at each song's tempo, so set each section to the bars you actually play (its Timing tab), and check each song's tempo.
+      </p>
+      <div className="row">
+        <button type="button" className="ghost small" onClick={round} title="Each of these sections to its nearest whole bar. Undo puts them back.">
+          Round them to whole bars
+        </button>
+        <span className="hint">
+          {[...new Set(odd.map((o) => o.song.title || "Untitled song"))].join(", ")}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -198,8 +239,14 @@ function VoiceLibrary({ songs, settings }: { songs: Song[]; settings: ClickSetti
       <p className="hint">
         Each phrase is recorded once and used wherever it's said, in every song. {phrases.length - missing.length} of {phrases.length} recorded.
       </p>
+      {[
+        { title: "The count", list: phrases.filter((p) => COUNT_WORDS.test(p.key)) },
+        { title: "Cues", list: phrases.filter((p) => !COUNT_WORDS.test(p.key)) },
+      ].filter((g) => g.list.length).map((g) => (
+      <div key={g.title} className="voice-group">
+      <h4>{g.title}</h4>
       <ul className="voice-list">
-        {phrases.map((p) => {
+        {g.list.map((p) => {
           const c = clips.get(p.key);
           const taking = take?.key === p.key;
           return (
@@ -226,6 +273,8 @@ function VoiceLibrary({ songs, settings }: { songs: Song[]; settings: ClickSetti
           );
         })}
       </ul>
+      </div>
+      ))}
       {note && <p className="hint voice-note">{note}</p>}
       <div className="row">
         <input

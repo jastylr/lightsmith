@@ -17,7 +17,7 @@ import { capabilityNamed, extraChannels, restingValue, openGobo, prismRange, str
 import { newSection, stepLightColor, qlcInputChannel, stepCuesFor, triggerFor, triggerLabel, type SafeLookStyle, type Section, type ShowControl, type Trigger } from "./model";
 import { aimOf, moverTiming, moverShapeAt, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
 import { toMs } from "./sequences";
-import { clickFileName, clickPlan, type ClickSettings } from "./click";
+import { clickFileName, clickPlan, clickSectionMs, type ClickSettings } from "./click";
 import { ensureGear, gearValues, primeValues } from "./gear";
 import { hasClock, phaseLook, sectionPhases, touchedLights, type SectionPhase } from "./stops";
 import { fadeInMs, LOOK_COLOR, strobeRateOf, isBlackout, patternSpeedOf, sectionMs } from "./model";
@@ -932,7 +932,7 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     const plan = clickPlan(song, click);
     const audioId = b.audio(`${title} click`, songPath, clickFile, plan.lengthMs);
     const edges = [plan.countInMs];
-    for (const s of song.sections) edges.push(edges.at(-1)! + sectionMs(s));
+    for (const s of song.sections) edges.push(edges.at(-1)! + clickSectionMs(s));
     const at = edges.map(Math.round);
     // QLC+ sends a value only when it changes: during the count-in, nudge the first section's
     // gear values for a moment so its own values go out even if the gear was left on them.

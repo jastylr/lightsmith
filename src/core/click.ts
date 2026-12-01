@@ -16,7 +16,7 @@
  * them with one Terminal command). A phrase with no recording yet plays a
  * short chime, so the timing is still there.
  */
-import { sectionMs, type Section, type Song } from "./model";
+import type { Section, Song } from "./model";
 
 /** What a section says as it comes up. */
 export interface SectionCue {
@@ -119,6 +119,18 @@ export function splitCallouts(callouts: Callout[] | undefined, cut: number): [Ca
   return [a.length ? a : undefined, b.length ? b : undefined];
 }
 
+/**
+ * How long a section lasts on the click track: its length rounded to whole
+ * beats, so the click runs on one unbroken grid. A section marked against a
+ * recording that wasn't played to a click ends partway through a beat; the
+ * click (and the lights with it) keeps to the beat instead.
+ */
+export const clickBeats = (s: Pick<Section, "bars" | "beatsPerBar">) => Math.max(1, Math.round(s.bars * s.beatsPerBar));
+export const clickSectionMs = (s: Pick<Section, "bars" | "beatsPerBar" | "bpm">) => clickBeats(s) * (60000 / s.bpm);
+
+/** Sections that aren't a whole number of bars, which a click track can't follow as they are. */
+export const offGrid = (s: Pick<Section, "bars" | "beatsPerBar">) => Math.abs(s.bars - Math.round(s.bars)) > 1e-6;
+
 /** How many beats a countdown takes in a bar of this many beats: 3 in 4/4, 2 in 3/4, never more than 4. */
 export const countdownBeats = (perBar: number) => Math.max(1, Math.min(4, Math.round(perBar) - 1));
 
@@ -168,7 +180,7 @@ export function clickPlan(song: Pick<Song, "sections" | "bpm">, settings: Partia
     starts.push(t);
     const beatMs = 60000 / s.bpm;
     const per = Math.max(1, Math.round(s.beatsPerBar));
-    const len = sectionMs(s);
+    const len = clickSectionMs(s);
     for (let k = 0; k * beatMs < len - 1; k++) beats.push({ ms: t + k * beatMs, inBar: k % per, perBar: per, beatMs });
     t += len;
   }
