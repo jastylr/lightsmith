@@ -6,21 +6,25 @@ import assert from "node:assert/strict";
 import { checkWorkspace, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, cuePreview, clickSounds, clickSample, clickBeats, offGrid, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
+// These tests are about what they name; the song's name, announced before the count-in, is tested on its own.
+const planOf = (s: Parameters<typeof clickPlan>[0], set: Parameters<typeof clickPlan>[1] = {}, f?: Parameters<typeof clickPlan>[2]) => clickPlan(s, { announceSong: false, ...set }, f);
+const phrasesOf = (s: Parameters<typeof phrasesFor>[0], set: Parameters<typeof phrasesFor>[1] = {}) => phrasesFor(s, { announceSong: false, ...set });
+
 const sec = (type: string, name: string, bars: number, more: Partial<Section> = {}): Section => ({ ...newSection(type, 120), name, bars, beatsPerBar: 4, ...more });
 // 120 BPM, 4/4: a beat is 500 ms, a bar 2 s.
 const song = (sections: Section[]): Song => ({ id: "s", title: "First Time", bpm: 120, sections });
 
 test("a click on every beat, the first of each bar accented, after a bar of count-in", () => {
-  const p = clickPlan(song([sec("intro", "Intro", 2), sec("verse", "Verse", 1)]), { countIn: 1 });
+  const p = planOf(song([sec("intro", "Intro", 2), sec("verse", "Verse", 1)]), { countIn: 1 });
   assert.equal(p.countInMs, 2000);
   assert.equal(p.ticks.length, 4 + 8 + 4);
   assert.deepEqual(p.ticks.slice(0, 6).map((t) => [t.ms, t.kind]), [[0, "accent"], [500, "beat"], [1000, "beat"], [1500, "beat"], [2000, "accent"], [2500, "beat"]]);
   // Eighths add a soft click between the beats.
-  assert.equal(clickPlan(song([sec("intro", "Intro", 1)]), { countIn: 0, eighths: true }).ticks.filter((t) => t.kind === "half").length, 4);
+  assert.equal(planOf(song([sec("intro", "Intro", 1)]), { countIn: 0, eighths: true }).ticks.filter((t) => t.kind === "half").length, 4);
 });
 
 test("the count-in is said; a section is announced just before its countdown, which ends on the last beat", () => {
-  const p = clickPlan(song([sec("intro", "Intro", 2), sec("chorus", "Chorus", 2)]), { countIn: 2 });
+  const p = planOf(song([sec("intro", "Intro", 2), sec("chorus", "Chorus", 2)]), { countIn: 2 });
   const said = p.voice.map((v) => [v.ms, v.text]);
   // Two bars of count-in: "1 … 2 …", then "1, 2, 3, 4".
   assert.deepEqual(said.slice(0, 6), [[0, "1"], [1000, "2"], [2000, "1"], [2500, "2"], [3000, "3"], [3500, "4"]]);
@@ -31,29 +35,29 @@ test("the count-in is said; a section is announced just before its countdown, wh
 
 test("a long announcement starts earlier, so the count stays whole; without a count it's on the beat a bar ahead", () => {
   const s = song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { text: "Big last chorus, everybody" } })]);
-  const p = clickPlan(s, { countIn: 0 }, (k) => (k === "big last chorus, everybody" ? 1400 : 400));
+  const p = planOf(s, { countIn: 0 }, (k) => (k === "big last chorus, everybody" ? 1400 : 400));
   assert.deepEqual(p.voice.map((v) => [v.ms, v.text]), [[4975, "Big last chorus, everybody"], [6500, "3"], [7000, "2"], [7500, "1"]]);
   // No countdown: said a bar before the section.
-  const q = clickPlan(song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { countdown: false } })]), { countIn: 0 });
+  const q = planOf(song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { countdown: false } })]), { countIn: 0 });
   assert.deepEqual(q.voice.map((v) => [v.ms, v.text]), [[6000, "Chorus"]]);
   // Empty words: nothing said.
-  assert.deepEqual(clickPlan(song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { text: "" } })]), { countIn: 0 }).voice, []);
+  assert.deepEqual(planOf(song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2, { cue: { text: "" } })]), { countIn: 0 }).voice, []);
 });
 
 test("count styles: “Chorus in 3, 2, 1”, “Chorus, ready, go”, and just the name", () => {
   const s = song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2)]);
   const lengths = (k: string) => ({ chorus: 400, in: 150 })[k];
   // "in" ends 40 ms before the "3"; the name ends 40 ms before "in".
-  assert.deepEqual(clickPlan(s, { countIn: 0, countStyle: "in" }, lengths).voice.map((v) => [v.ms, v.text]), [[5870, "Chorus"], [6310, "in"], [6500, "3"], [7000, "2"], [7500, "1"]]);
+  assert.deepEqual(planOf(s, { countIn: 0, countStyle: "in" }, lengths).voice.map((v) => [v.ms, v.text]), [[5870, "Chorus"], [6310, "in"], [6500, "3"], [7000, "2"], [7500, "1"]]);
   // Ready two beats before go; go on the last beat before the change.
-  assert.deepEqual(clickPlan(s, { countIn: 0, countStyle: "ready-go" }, lengths).voice.map((v) => [v.ms, v.text]), [[5975, "Chorus"], [6500, "ready"], [7500, "go"]]);
-  assert.deepEqual(clickPlan(s, { countIn: 0, countStyle: "off" }).voice.map((v) => [v.ms, v.text]), [[6000, "Chorus"]]);
+  assert.deepEqual(planOf(s, { countIn: 0, countStyle: "ready-go" }, lengths).voice.map((v) => [v.ms, v.text]), [[5975, "Chorus"], [6500, "ready"], [7500, "go"]]);
+  assert.deepEqual(planOf(s, { countIn: 0, countStyle: "off" }).voice.map((v) => [v.ms, v.text]), [[6000, "Chorus"]]);
   // Older projects that switched countdowns off keep that.
-  assert.deepEqual(clickPlan(s, { countIn: 0, countdowns: false }).voice.map((v) => v.text), ["Chorus"]);
+  assert.deepEqual(planOf(s, { countIn: 0, countdowns: false }).voice.map((v) => v.text), ["Chorus"]);
   assert.equal(cuePreview("Chorus", "in"), "Chorus in 3, 2, 1");
   assert.equal(cuePreview("Verse", "numbers", 3), "Verse, 2, 1");
   assert.equal(cuePreview("Stop", "ready-go"), "Stop, ready, go");
-  assert.deepEqual(phrasesFor([s], { countStyle: "ready-go", countInVoice: false }).map((p) => p.key), ["chorus", "go", "ready"]);
+  assert.deepEqual(phrasesOf([s], { countStyle: "ready-go", countInVoice: false }).map((p) => p.key), ["chorus", "go", "ready"]);
 });
 
 test("click sounds: each style is its own sound, the one louder or different from the other beats", () => {
@@ -80,22 +84,22 @@ test("callouts anywhere in a section, events counted in, and a different time si
     ],
     stops: [{ ...newStop(14, 1), id: "x", say: "Stop" }, { ...newStop(15, 1), id: "y", say: "Ignored", off: true }],
   });
-  const p = clickPlan(song([verse]), { countIn: 0 });
+  const p = planOf(song([verse]), { countIn: 0 });
   // Each counted cue is announced just before its "3", however long its words.
   assert.deepEqual(
     p.voice.map((v) => [v.ms, v.text]),
     [[1000, "Watch Jason"], [1755, "Last time"], [2500, "3"], [3000, "2"], [3500, "1"], [4975, "Stop"], [5500, "3"], [6000, "2"], [6500, "1"]],
   );
   // 3/4: a countdown of "2, 1".
-  const waltz = clickPlan(song([sec("intro", "Intro", 2, { beatsPerBar: 3 }), sec("verse", "Verse", 2, { beatsPerBar: 3 })]), { countIn: 0 });
+  const waltz = planOf(song([sec("intro", "Intro", 2, { beatsPerBar: 3 }), sec("verse", "Verse", 2, { beatsPerBar: 3 })]), { countIn: 0 });
   assert.deepEqual(waltz.voice.map((v) => [v.ms, v.text]), [[1475, "Verse"], [2000, "2"], [2500, "1"]]);
   // Voice off: click only.
-  assert.deepEqual(clickPlan(song([verse]), { voice: false }).voice, []);
+  assert.deepEqual(planOf(song([verse]), { voice: false }).voice, []);
 });
 
 test("the phrases to record: numbers first, then words, each once", () => {
   const songs = [song([sec("intro", "Intro", 2), sec("chorus", "Chorus", 2)]), song([sec("intro", "Intro", 2), sec("chorus", "chorus.", 2)])];
-  assert.deepEqual(phrasesFor(songs).map((p) => [p.key, p.uses]), [["1", 4], ["2", 4], ["3", 4], ["4", 2], ["chorus", 2]]);
+  assert.deepEqual(phrasesOf(songs).map((p) => [p.key, p.uses]), [["1", 4], ["2", 4], ["3", 4], ["4", 2], ["chorus", 2]]);
   assert.equal(sayKey("  Last   Chorus! "), "last chorus");
   // A section's number, or a note in brackets, isn't said.
   assert.equal(sectionCueText({ name: "Verse 2" }), "Verse");
@@ -105,7 +109,7 @@ test("the phrases to record: numbers first, then words, each once", () => {
 });
 
 test("rendering: clicks and words land where planned, a missing word chimes, and the WAV is well formed", () => {
-  const p = clickPlan(song([sec("intro", "Intro", 1), sec("chorus", "Chorus", 1)]), { countIn: 1 });
+  const p = planOf(song([sec("intro", "Intro", 1), sec("chorus", "Chorus", 1)]), { countIn: 1 });
   const word = new Float32Array(4410).fill(0.5);
   const { pcm, missing } = renderClick(p, (k) => (k === "chorus" ? { pcm: word, sampleRate: 44100 } : undefined), { clickLevel: 0 });
   assert.equal(pcm.length, Math.ceil((p.lengthMs / 1000) * 44100));
@@ -154,7 +158,7 @@ const setup = () => {
 test("export: a timeline plays the click file from the top and the lights after its count-in, from a “With click” button", () => {
   const { ws, profiles, rig } = setup();
   const s = song([sec("intro", "Intro", 2), sec("chorus", "Chorus", 2)]);
-  const r = generateSong({ ws, profiles, rig, song: s, click: { on: true, countIn: 2 } });
+  const r = generateSong({ ws, profiles, rig, song: s, click: { on: true, announceSong: false, countIn: 2 } });
   assert.equal(r.clickFile, "First Time - click.wav");
   const xml = serializeWorkspace(ws);
   const fns = childElements(parseWorkspace(xml).engine, "Function");
@@ -176,7 +180,7 @@ test("export, the set: each page gets “With click” under “With recording�
   const { ws, profiles, rig } = setup();
   const a = { ...song([sec("intro", "Intro", 2)]), id: "a", title: "One", audio: { key: "k", name: "one.mp3", durationMs: 9000, offsetMs: 0 } };
   const b = { ...song([sec("intro", "Intro", 2)]), id: "b", title: "Two" };
-  const r = generateSet({ ws, profiles, rig, songs: [a, b], click: { on: true } });
+  const r = generateSet({ ws, profiles, rig, songs: [a, b], click: { on: true, announceSong: false } });
   assert.deepEqual(r.clickFiles, ["One - click.wav", "Two - click.wav"]);
   const xml = serializeWorkspace(ws);
   const buttons = [...xml.matchAll(/<Button Caption="▶ With (recording|click)"[^>]*>\s*<WindowState [^>]*Y="(\d+)"/g)].map((m) => [m[1], Number(m[2])]);
@@ -187,7 +191,7 @@ test("export, the set: each page gets “With click” under “With recording�
 test("a section that isn't whole beats (marked on a live recording) keeps the click on one grid, so “1” is the beat before the change", () => {
   // 120 BPM: an intro of 4.3 bars (17.2 beats) is clicked as 17 beats; the chorus starts on beat 18.
   const s = song([sec("intro", "Intro", 4.3), sec("chorus", "Chorus", 2)]);
-  const p = clickPlan(s, { countIn: 0 });
+  const p = planOf(s, { countIn: 0 });
   const ticks = p.ticks.map((t) => t.ms);
   assert.ok(ticks.every((ms, i) => i === 0 || Math.abs(ms - ticks[i - 1]! - 500) < 1e-6), "evenly spaced");
   assert.deepEqual(p.voice.filter((v) => v.kind === "count").map((v) => [v.ms, v.text]), [[7000, "3"], [7500, "2"], [8000, "1"]]);
@@ -199,9 +203,27 @@ test("a section that isn't whole beats (marked on a live recording) keeps the cl
 
 test("the “With click” timeline starts each section where the click does", () => {
   const { ws, profiles, rig } = setup();
-  const r = generateSong({ ws, profiles, rig, song: song([sec("intro", "Intro", 4.3), sec("chorus", "Chorus", 2)]), click: { on: true, countIn: 1 } });
+  const r = generateSong({ ws, profiles, rig, song: song([sec("intro", "Intro", 4.3), sec("chorus", "Chorus", 2)]), click: { on: true, announceSong: false, countIn: 1 } });
   const out = parseWorkspace(serializeWorkspace(ws));
   const show = childElements(out.engine, "Function").find((f) => getAttr(f, "ID") === String(r.clickShowId))!;
   const lights = childElements(childElements(show, "Track").at(-1)!, "ShowFunction").map((x) => Number(getAttr(x, "StartTime")));
   assert.deepEqual(lights, [2000, 2000 + 8500]);
+});
+
+test("the song's name is announced over the click before the count-in, which can count up or down", () => {
+  // 120 BPM, 4/4. "First Time" takes about 0.62 s to say: after one click, it needs a bar of lead-in.
+  const s = song([sec("intro", "Intro", 2)]);
+  const p = clickPlan(s, { countIn: 1 });
+  assert.equal(p.countInMs, 4000);
+  assert.deepEqual(p.voice.map((v) => [v.ms, v.text, v.kind]), [[500, "First Time", "song"], [2000, "1", "count"], [2500, "2", "count"], [3000, "3", "count"], [3500, "4", "count"]]);
+  // Clicks run through the lead-in, so the tempo is there before anyone speaks.
+  assert.deepEqual(p.ticks.slice(0, 5).map((t) => [t.ms, t.kind]), [[0, "accent"], [500, "beat"], [1000, "beat"], [1500, "beat"], [2000, "accent"]]);
+  // A long name gets more lead-in; a lead-in chosen by hand is kept.
+  assert.equal(clickPlan(s, { countIn: 1 }, () => 2600).countInMs, 6000);
+  assert.equal(clickPlan(s, { countIn: 1, leadIn: 2 }).countInMs, 6000);
+  // Counting down: "4, 3, 2, 1", the 1 on the beat before the song.
+  assert.deepEqual(clickPlan(s, { countIn: 1, countInWords: "down", announceSong: false }).voice.map((v) => [v.ms, v.text]), [[0, "4"], [500, "3"], [1000, "2"], [1500, "1"]]);
+  // Off: no lead-in.
+  assert.equal(clickPlan(s, { countIn: 1, announceSong: false }).countInMs, 2000);
+  assert.deepEqual(phrasesFor([s]).map((x) => x.key), ["1", "2", "3", "4", "first time"]);
 });

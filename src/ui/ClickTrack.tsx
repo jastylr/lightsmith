@@ -4,7 +4,7 @@
  * saving the click files next to the show file.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CLICK_SOUNDS, COUNT_STYLES, clickFileName, offGrid, clickSample, clickSettings, macVoiceCommand, phrasesFor, type ClickSettings, type ClickSound, type CountStyle, type Song } from "../core";
+import { CLICK_SOUNDS, COUNT_STYLES, clickFileName, offGrid, sayKey, clickSample, clickSettings, macVoiceCommand, phrasesFor, type ClickSettings, type ClickSound, type CountStyle, type Song } from "../core";
 import { Dropdown, Segmented, Toggle } from "./controls";
 import { Icon } from "./icons";
 import { download, type Store } from "./store";
@@ -78,9 +78,40 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
               <input type="range" min={0.1} max={1} step={0.05} value={set.voiceLevel} onChange={(e) => save({ voiceLevel: Number(e.target.value) })} disabled={!set.voice} aria-label="Voice volume" />
             </label>
           </div>
+          <div className="click-settings click-before">
+            <div className="field">
+              <span className="field-label">Click before the count-in</span>
+              <Segmented
+                label="Bars of click before the count-in"
+                value={String(set.leadIn)}
+                onChange={(v) => save({ leadIn: Number(v) })}
+                options={[
+                  { value: "0", label: set.voice && set.announceSong ? "Just enough" : "None" },
+                  { value: "1", label: "1 bar" },
+                  { value: "2", label: "2 bars" },
+                  { value: "4", label: "4 bars" },
+                ]}
+              />
+            </div>
+            {set.voice && set.countInVoice && set.countIn > 0 && (
+              <div className="field">
+                <span className="field-label">Count-in words</span>
+                <Segmented
+                  label="Count-in words"
+                  value={set.countInWords}
+                  onChange={(countInWords: "up" | "down") => save({ countInWords })}
+                  options={[
+                    { value: "up", label: "1, 2, 3, 4" },
+                    { value: "down", label: "4, 3, 2, 1" },
+                  ]}
+                />
+              </div>
+            )}
+          </div>
           <div className="click-toggles">
+            <Toggle checked={set.announceSong} onChange={(announceSong) => save({ announceSong })} label="Announce the song" hint="Its name over the click before the count-in, so the band hears the tempo first. “Just enough” gives the name the bars it needs." />
             <Toggle checked={set.voice} onChange={(voice) => save({ voice })} label="Spoken cues" hint="Before each section, its name, then a count into it. Change the words, or add cues of your own, on a section's Timing tab." />
-            <Toggle checked={set.countInVoice} onChange={(countInVoice) => save({ countInVoice })} label="Say the count-in" hint="“1, 2, 3, 4” over the last bar of the count-in." />
+            <Toggle checked={set.countInVoice} onChange={(countInVoice) => save({ countInVoice })} label="Say the count-in" hint="The count over the last bar of the count-in, its last word on the beat before the song starts." />
             <Toggle checked={set.eighths} onChange={(eighths) => save({ eighths })} label="Eighth notes" hint="A softer click between the beats." />
           </div>
           {set.voice && (
@@ -190,6 +221,7 @@ function VoiceLibrary({ songs, settings }: { songs: Song[]; settings: ClickSetti
   const clips = useVoiceClips();
   const phrases = useMemo(() => phrasesFor(songs, settings), [songs, settings]);
   const missing = phrases.filter((p) => !clips.has(p.key));
+  const titles = new Set(songs.map((x) => sayKey(x.title)));
   const [take, setTake] = useState<{ key: string; text: string; stop: () => Promise<Float32Array>; cancel: () => void } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [voice, setVoice] = useState(() => localStorage.getItem("lightsmith-mac-voice") ?? "Samantha");
@@ -241,7 +273,8 @@ function VoiceLibrary({ songs, settings }: { songs: Song[]; settings: ClickSetti
       </p>
       {[
         { title: "The count", list: phrases.filter((p) => COUNT_WORDS.test(p.key)) },
-        { title: "Cues", list: phrases.filter((p) => !COUNT_WORDS.test(p.key)) },
+        { title: "Songs", list: phrases.filter((p) => titles.has(p.key) && !COUNT_WORDS.test(p.key)) },
+        { title: "Cues", list: phrases.filter((p) => !COUNT_WORDS.test(p.key) && !titles.has(p.key)) },
       ].filter((g) => g.list.length).map((g) => (
       <div key={g.title} className="voice-group">
       <h4>{g.title}</h4>

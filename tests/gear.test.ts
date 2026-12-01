@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import { checkWorkspace, childElements, childText, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, matchProfiles, newSection, parseFixtureDef, parseWorkspace, sceneOf, serializeWorkspace, textOf, withScene, type FixtureDef, type GearDevice, type Section, type ShowControl, type Song } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
+// These tests are about what they name; the song's name, announced before the count-in, is tested on its own.
+const planOf = (s: Parameters<typeof clickPlan>[0], set: Parameters<typeof clickPlan>[1] = {}, f?: Parameters<typeof clickPlan>[2]) => clickPlan(s, { announceSong: false, ...set }, f);
+
 const setup = (xml = WORKSPACE_QXW) => {
   const defs = new Map<string, FixtureDef>();
   for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
@@ -78,7 +81,7 @@ test("a patched MIDI output is set to Control Change on the device's channel; a 
 test("the click timeline nudges the first section's gear during the count-in, so its scene is sent even if unchanged", () => {
   const { ws, profiles, rig } = setup();
   const song: Song = { id: "s", title: "One", bpm: 120, sections: [sec("Intro", { gear: [{ device: "qc", cc: 43, value: 0 }] }), sec("Verse")] };
-  const r = generateSong({ ws, profiles, rig, song, control, click: { on: true, countIn: 1 } });
+  const r = generateSong({ ws, profiles, rig, song, control, click: { on: true, announceSong: false, countIn: 1 } });
   const out = parseWorkspace(serializeWorkspace(ws));
   const fns = childElements(out.engine, "Function");
   const show = fns.find((f) => getAttr(f, "ID") === String(r.clickShowId))!;
@@ -96,6 +99,6 @@ test("the click timeline nudges the first section's gear during the count-in, so
 });
 
 test("countdowns can be switched off for the whole click track", () => {
-  const p = clickPlan({ bpm: 120, sections: [sec("Intro"), sec("Chorus")] }, { countIn: 0, countdowns: false });
+  const p = planOf({ bpm: 120, sections: [sec("Intro"), sec("Chorus")] }, { countIn: 0, countdowns: false });
   assert.deepEqual(p.voice.map((v) => [v.ms, v.text]), [[2000, "Chorus"]]);
 });

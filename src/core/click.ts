@@ -57,6 +57,15 @@ export interface ClickSettings {
   countdowns?: boolean;
   /** What the click sounds like. */
   sound: ClickSound;
+  /** Say the song's name over the click before the count-in. */
+  announceSong: boolean;
+  /**
+   * Bars of click before the count-in (the musicians hear the tempo first), 0–4.
+   * 0 with the name announced: just enough bars for the name.
+   */
+  leadIn: number;
+  /** The count-in's words: "1, 2, 3, 4" (up) or "4, 3, 2, 1" (down). */
+  countInWords: "up" | "down";
 }
 
 /**
@@ -97,11 +106,11 @@ export const CLICK_SOUNDS: { id: ClickSound; label: string; hint: string }[] = [
   { id: "classic", label: "Metronome", hint: "A mechanical metronome: a bell on the one, a tick on the rest" },
 ]
 
-export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countStyle: "numbers", sound: "beep" };
+export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countStyle: "numbers", sound: "beep", announceSong: true, leadIn: 0, countInWords: "up" };
 
 export function clickSettings(p?: Partial<ClickSettings>): ClickSettings {
   const s = { ...DEFAULT_CLICK, ...(p?.countdowns === false && !p.countStyle ? { countStyle: "off" as const } : {}), ...(p ?? {}) };
-  return { ...s, countIn: Math.max(0, Math.min(4, Math.round(s.countIn))), clickLevel: clamp01(s.clickLevel), voiceLevel: clamp01(s.voiceLevel) };
+  return { ...s, leadIn: Math.max(0, Math.min(4, Math.round(s.leadIn))), countIn: Math.max(0, Math.min(4, Math.round(s.countIn))), clickLevel: clamp01(s.clickLevel), voiceLevel: clamp01(s.voiceLevel) };
 }
 
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.8);
@@ -143,7 +152,7 @@ export interface ClickPlan {
   lengthMs: number;
   ticks: { ms: number; kind: TickKind }[];
   /** Every word said, in order: where it starts, the words, and the key of its recording. */
-  voice: { ms: number; text: string; key: string; kind: "count" | "cue" }[];
+  voice: { ms: number; text: string; key: string; kind: "count" | "cue" | "song" }[];
 }
 
 interface Beat {
@@ -162,18 +171,24 @@ export const guessSayMs = (text: string) => 180 + 220 * text.trim().split(/\s+/)
  * recording is (when known), so a long phrase can start early enough to
  * finish before its countdown.
  */
-export function clickPlan(song: Pick<Song, "sections" | "bpm">, settings: Partial<ClickSettings> = {}, sayMs: (key: string) => number | undefined = () => undefined): ClickPlan {
+export function clickPlan(song: Pick<Song, "sections" | "bpm"> & { title?: string }, settings: Partial<ClickSettings> = {}, sayMs: (key: string) => number | undefined = () => undefined): ClickPlan {
   const set = clickSettings(settings);
   const sections = song.sections;
   const first = sections[0];
   const inBpm = first?.bpm ?? song.bpm ?? 120;
   const inPer = Math.max(1, Math.round(first?.beatsPerBar ?? 4));
   const inBeatMs = 60000 / inBpm;
-  const countInMs = set.countIn * inPer * inBeatMs;
+  const barMs = inPer * inBeatMs;
+  // The song's name, said over the click after its first beat, finished a beat before the count-in.
+  const title = set.voice && set.announceSong ? (song.title ?? "").trim() : "";
+  const titleMs = title ? (sayMs(sayKey(title)) ?? guessSayMs(title)) : 0;
+  const leadIn = Math.max(set.leadIn, title ? Math.ceil((2 * inBeatMs + titleMs) / barMs) : 0);
+  const bars = leadIn + set.countIn;
+  const countInMs = bars * barMs;
 
-  // Every beat of the file: the count-in, then each section's beats at its own tempo.
+  // Every beat of the file: the lead-in and count-in, then each section's beats at its own tempo.
   const beats: Beat[] = [];
-  for (let k = 0; k < set.countIn * inPer; k++) beats.push({ ms: k * inBeatMs, inBar: k % inPer, perBar: inPer, beatMs: inBeatMs });
+  for (let k = 0; k < bars * inPer; k++) beats.push({ ms: k * inBeatMs, inBar: k % inPer, perBar: inPer, beatMs: inBeatMs });
   const starts: number[] = [];
   let t = countInMs;
   for (const s of sections) {
@@ -193,17 +208,18 @@ export function clickPlan(song: Pick<Song, "sections" | "bpm">, settings: Partia
   }
 
   const voice: ClickPlan["voice"] = [];
-  const say = (ms: number, text: string, kind: "count" | "cue") => {
+  const say = (ms: number, text: string, kind: "count" | "cue" | "song") => {
     const words = text.trim();
     if (words && ms >= 0) voice.push({ ms, text: words, key: sayKey(words), kind });
   };
   const lengthOf = (text: string) => sayMs(sayKey(text)) ?? guessSayMs(text);
 
-  // The count-in: "1, 2, 3, 4" over its last bar, "1 … 2 …" over the bar before (in 4/4).
+  if (title) say(inBeatMs, title, "song");
+  // The count-in: "1, 2, 3, 4" (or "4, 3, 2, 1") over its last bar, "1 … 2 …" over the bar before (in 4/4).
   if (set.voice && set.countInVoice && set.countIn > 0) {
-    const last = (set.countIn - 1) * inPer;
-    for (let k = 0; k < inPer; k++) say((last + k) * inBeatMs, String(k + 1), "count");
-    if (set.countIn >= 2 && inPer === 4) {
+    const last = (bars - 1) * inPer;
+    for (let k = 0; k < inPer; k++) say((last + k) * inBeatMs, String(set.countInWords === "down" ? inPer - k : k + 1), "count");
+    if (set.countIn >= 2 && inPer === 4 && set.countInWords === "up") {
       say((last - 4) * inBeatMs, "1", "count");
       say((last - 2) * inBeatMs, "2", "count");
     }
