@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { checkWorkspace, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, cuePreview, clickSounds, clickSample, clickBeats, offGrid, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
-// These tests are about what they name; the song's name, announced before the count-in, is tested on its own.
-const planOf = (s: Parameters<typeof clickPlan>[0], set: Parameters<typeof clickPlan>[1] = {}, f?: Parameters<typeof clickPlan>[2]) => clickPlan(s, { announceSong: false, ...set }, f);
-const phrasesOf = (s: Parameters<typeof phrasesFor>[0], set: Parameters<typeof phrasesFor>[1] = {}) => phrasesFor(s, { announceSong: false, ...set });
+// These tests are about what they name (and count "3, 2, 1" unless they say otherwise); the song's name, announced before the count-in, is tested on its own.
+const planOf = (s: Parameters<typeof clickPlan>[0], set: Parameters<typeof clickPlan>[1] = {}, f?: Parameters<typeof clickPlan>[2]) => clickPlan(s, { announceSong: false, countStyle: "numbers", ...set }, f);
+const phrasesOf = (s: Parameters<typeof phrasesFor>[0], set: Parameters<typeof phrasesFor>[1] = {}) => phrasesFor(s, { announceSong: false, countStyle: "numbers", ...set });
 
 const sec = (type: string, name: string, bars: number, more: Partial<Section> = {}): Section => ({ ...newSection(type, 120), name, bars, beatsPerBar: 4, ...more });
 // 120 BPM, 4/4: a beat is 500 ms, a bar 2 s.
@@ -53,7 +53,7 @@ test("count styles: “Chorus in 3, 2, 1”, “Chorus, ready, go”, and just t
   assert.deepEqual(planOf(s, { countIn: 0, countStyle: "ready-go" }, lengths).voice.map((v) => [v.ms, v.text]), [[5975, "Chorus"], [6500, "ready"], [7500, "go"]]);
   assert.deepEqual(planOf(s, { countIn: 0, countStyle: "off" }).voice.map((v) => [v.ms, v.text]), [[6000, "Chorus"]]);
   // Older projects that switched countdowns off keep that.
-  assert.deepEqual(planOf(s, { countIn: 0, countdowns: false }).voice.map((v) => v.text), ["Chorus"]);
+  assert.deepEqual(clickPlan(s, { countIn: 0, countdowns: false, announceSong: false }).voice.map((v) => v.text), ["Chorus"]);
   assert.equal(cuePreview("Chorus", "in"), "Chorus in 3, 2, 1");
   assert.equal(cuePreview("Verse", "numbers", 3), "Verse, 2, 1");
   assert.equal(cuePreview("Stop", "ready-go"), "Stop, ready, go");
@@ -140,7 +140,7 @@ test("a recorded phrase loses the silence around it", () => {
 test("the Mac command makes one file per phrase, quoted safely", () => {
   const cmd = macVoiceCommand(["Chorus", "Jason's solo"]);
   assert.match(cmd, /^mkdir -p ~\/'Desktop\/Lightsmith voice' && cd ~\/'Desktop\/Lightsmith voice'/);
-  assert.match(cmd, /say -v 'Samantha' -r 185 -o 'Chorus\.wav' --file-format=WAVE --data-format=LEI16@44100 'Chorus'/);
+  assert.match(cmd, /say -v 'Samantha' -r 210 -o 'Chorus\.wav' --file-format=WAVE --data-format=LEI16@44100 'Chorus'/);
   assert.match(cmd, /'Jason'\\''s solo'/);
 });
 
@@ -226,4 +226,19 @@ test("the song's name is announced over the click before the count-in, which can
   // Off: no lead-in.
   assert.equal(clickPlan(s, { countIn: 1, announceSong: false }).countInMs, 2000);
   assert.deepEqual(phrasesFor([s]).map((x) => x.key), ["1", "2", "3", "4", "first time"]);
+});
+
+test("the guide-track style (the default): the name on the one of the bar before, then “2, 3, 4” into the change", () => {
+  // 4/4 at 120: the chorus starts at 8 s; the bar before starts at 6 s.
+  const s = song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2)]);
+  const p = clickPlan(s, { countIn: 0, announceSong: false });
+  assert.deepEqual(p.voice.map((v) => [v.ms, v.text]), [[6000, "Chorus"], [6500, "2"], [7000, "3"], [7500, "4"]]);
+  // A name longer than a beat starts early, to be done before the "2".
+  const long = clickPlan(s, { countIn: 0, announceSong: false }, () => 900);
+  assert.equal(long.voice[0]!.ms, 6500 - 75 - 900);
+  // 3/4: "Verse, 2, 3".
+  const waltz = clickPlan(song([sec("intro", "Intro", 2, { beatsPerBar: 3 }), sec("verse", "Verse", 2, { beatsPerBar: 3 })]), { countIn: 0, announceSong: false });
+  assert.deepEqual(waltz.voice.map((v) => [v.ms, v.text]), [[1500, "Verse"], [2000, "2"], [2500, "3"]]);
+  assert.equal(cuePreview("Chorus", "bar"), "Chorus, 2, 3, 4");
+  assert.equal(cuePreview("Verse", "bar", 3), "Verse, 2, 3");
 });

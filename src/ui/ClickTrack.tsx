@@ -119,7 +119,9 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
               <span className="field-label">Counting into a change</span>
               <Segmented label="How the voice counts into a change" value={set.countStyle} onChange={(countStyle: CountStyle) => save({ countStyle })} options={COUNT_STYLES.map((c) => ({ value: c.id, label: c.label }))} />
               <small className="hint">
-                {set.countStyle === "off"
+                {set.countStyle === "bar"
+                  ? "The way guide tracks cue a band: the name on the first beat of the bar before the change, then that bar's own beats, “2, 3, 4”. You're counting the bar you already feel, so the change is simply the next one."
+                  : set.countStyle === "off"
                   ? "Just the section's name, on the beat a bar before it."
                   : `The count is on the beats and ends on the last one before the change${set.countStyle === "ready-go" ? " (“ready” two beats before “go”)" : ""}. The name is an announcement just before the count, wherever it fits.`}
               </small>

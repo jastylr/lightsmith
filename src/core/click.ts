@@ -72,14 +72,17 @@ export interface ClickSettings {
  * How a cue counts into its moment. The words ("Chorus") are an announcement,
  * said just before the count, not on a beat; the count is on the beats and
  * ends on the last one before the change.
+ * - bar: "Chorus, 2, 3, 4", the way guide tracks cue a band: the name on the first beat of the
+ *   bar before the change, then that bar's own beats counted up, so the change is the next "1"
  * - numbers: "Chorus … 3, 2, 1"
  * - in: "Chorus in … 3, 2, 1"
  * - ready-go: "Chorus … ready … go" (ready two beats before go)
  * - off: just "Chorus", on the beat a bar before
  */
-export type CountStyle = "numbers" | "in" | "ready-go" | "off";
+export type CountStyle = "bar" | "numbers" | "in" | "ready-go" | "off";
 
 export const COUNT_STYLES: { id: CountStyle; label: string }[] = [
+  { id: "bar", label: "Chorus, 2, 3, 4" },
   { id: "numbers", label: "Chorus, 3, 2, 1" },
   { id: "in", label: "Chorus in 3, 2, 1" },
   { id: "ready-go", label: "Chorus, ready, go" },
@@ -89,6 +92,7 @@ export const COUNT_STYLES: { id: CountStyle; label: string }[] = [
 /** What a cue sounds like in a style, for showing: "Chorus in 3, 2, 1". */
 export function cuePreview(text: string, style: CountStyle, perBar = 4): string {
   const nums = [4, 3, 2, 1].slice(4 - countdownBeats(perBar)).join(", ");
+  if (style === "bar") return [text, ...Array.from({ length: Math.max(0, Math.round(perBar) - 1) }, (_, i) => String(i + 2))].join(", ");
   if (style === "numbers") return `${text}, ${nums}`;
   if (style === "in") return `${text} in ${nums}`;
   if (style === "ready-go") return `${text}, ready, go`;
@@ -106,7 +110,7 @@ export const CLICK_SOUNDS: { id: ClickSound; label: string; hint: string }[] = [
   { id: "classic", label: "Metronome", hint: "A mechanical metronome: a bell on the one, a tick on the rest" },
 ]
 
-export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countStyle: "numbers", sound: "beep", announceSong: true, leadIn: 0, countInWords: "up" };
+export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countStyle: "bar", sound: "beep", announceSong: true, leadIn: 0, countInWords: "up" };
 
 export function clickSettings(p?: Partial<ClickSettings>): ClickSettings {
   const s = { ...DEFAULT_CLICK, ...(p?.countdowns === false && !p.countStyle ? { countStyle: "off" as const } : {}), ...(p ?? {}) };
@@ -239,6 +243,16 @@ export function clickPlan(song: Pick<Song, "sections" | "bpm"> & { title?: strin
       const one = Math.max(0, n - per);
       const k = before[one]!.ms + lengthOf(text) <= target - 40 || one < per ? one : one - per;
       say(before[k]!.ms, text, "cue");
+      return;
+    }
+    if (style === "bar") {
+      // The name takes the place of "one" in the bar before the change, then "2, 3, 4". A name
+      // longer than a beat starts early enough to be finished before the "2".
+      const one = Math.max(0, n - per);
+      const two = before[one + 1];
+      const gap = Math.max(60, before[one]!.beatMs * 0.15);
+      say(Math.max(0, two ? Math.min(before[one]!.ms, two.ms - gap - lengthOf(text)) : before[one]!.ms), text, "cue");
+      for (let k = one + 1; k < n; k++) say(before[k]!.ms, String(k - one + 1), "count");
       return;
     }
     const slots: { ms: number; word: string }[] = [];
@@ -512,6 +526,6 @@ export const keyFromFileName = (name: string) => sayKey(name.replace(/\.[a-z0-9]
 export function macVoiceCommand(texts: string[], voice = "Samantha", folder = "~/Desktop/Lightsmith voice"): string {
   const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
   const dir = folder.replace(/^~\//, "");
-  const lines = texts.map((t) => `say -v ${q(voice)} -r 185 -o ${q(voiceFileName(t))} --file-format=WAVE --data-format=LEI16@44100 ${q(t)}`);
+  const lines = texts.map((t) => `say -v ${q(voice)} -r 210 -o ${q(voiceFileName(t))} --file-format=WAVE --data-format=LEI16@44100 ${q(t)}`);
   return [`mkdir -p ~/${q(dir)} && cd ~/${q(dir)}`, ...lines].join(" && \\\n");
 }
