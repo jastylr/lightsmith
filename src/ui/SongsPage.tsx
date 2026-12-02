@@ -364,6 +364,22 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
     setSelected(second.id);
   };
   const split = (s: Section) => splitInto(s, s.bars / 2);
+  /**
+   * Split a section into two separate sections, each waiting for its own cue: like a duplicate
+   * cut in half, with each part keeping the events and click-track callouts in its own half.
+   * The second doesn't take the first's own MIDI trigger (two sections can't answer one pad).
+   */
+  const splitSeparate = (s: Section) => {
+    const i = song.sections.findIndex((x) => x.id === s.id);
+    const cut = s.bars / 2;
+    const [firstStops, secondStops] = splitStops(s.stops, cut * s.beatsPerBar);
+    const [firstCalls, secondCalls] = splitCallouts(s.callouts, cut * s.beatsPerBar);
+    const base = s.name.replace(/ \((?:1 of 2|1)\)$/, "");
+    const first: Section = { ...s, bars: cut, name: `${base} (1)`, autoAdvance: false, stops: firstStops, callouts: firstCalls };
+    const second: Section = { ...s, id: newId("sec"), bars: s.bars - cut, name: `${base} (2)`, trigger: undefined, effects: { ...s.effects }, colors: [...s.colors], stops: secondStops, callouts: secondCalls };
+    set({ sections: [...song.sections.slice(0, i), first, second, ...song.sections.slice(i + 1)] });
+    setSelected(second.id);
+  };
   /** Split on the beat nearest the playhead, which has to be inside the section. */
   const splitAtPlayhead = (s: Section) => {
     const i = song.sections.findIndex((x) => x.id === s.id);
@@ -594,6 +610,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
                     items={[
                       { label: "Split into two linked halves", hint: "Same look, one cue plays both", icon: "split", onPick: () => split(current) },
                       { label: "Split at the playhead", hint: "Two linked parts, cut on the beat nearest the playhead", icon: "split", onPick: () => splitAtPlayhead(current) },
+                      { label: "Split into two sections", hint: "Same look, each half waits for its own cue", icon: "split", onPick: () => splitSeparate(current) },
                       { label: "Duplicate", hint: "Add a copy after this section", icon: "copy", onPick: () => duplicate(current) },
                       { label: "Delete", hint: "Undo brings it back", icon: "trash", danger: true, onPick: () => remove(current) },
                     ]}
