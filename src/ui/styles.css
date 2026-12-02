@@ -10088,7 +10088,7 @@ dialog.shortcuts {
   gap: 0.5rem;
   min-width: 0;
 }
-.prow-control input[type="range"] {
+.prow-control > input[type="range"] {
   width: 14rem;
 }
 .prow-control > input:not([type]),
@@ -10136,7 +10136,7 @@ dialog.shortcuts {
     margin-left: 0;
     justify-content: flex-start;
   }
-  .prow-control input[type="range"],
+  .prow-control > input[type="range"],
   .prow-control > input:not([type]),
   .prow-control > input[type="text"] {
     width: 100%;
