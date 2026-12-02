@@ -358,3 +358,16 @@ test("events are kept in the order they happen, so their numbers read left to ri
   const after = sectionPhases(s).map((p) => p.active.map((x) => x.ev.id).join(","));
   assert.deepEqual(after, before);
 });
+
+test("events past a shortened section's end are found, and brought in on the same beat of the phrase", async () => {
+  const { stopsPastEnd, bringStopsIn } = await import("../src/core/index");
+  // Bridge cut from 32 bars to 16: events at bar 28 beat 1 and bar 30 beat 3, plus one at bar 4.
+  const s = { ...newSection("bridge", 120), bars: 16, beatsPerBar: 4, stops: [{ ...newStop(108, 2), id: "a" }, { ...newStop(118, 6), id: "b" }, { ...newStop(12, 1), id: "c" }] };
+  assert.deepEqual(stopsPastEnd(s).map((x) => x.id), ["a", "b"]);
+  const fixed = bringStopsIn(s)!;
+  assert.deepEqual(fixed.map((x) => [x.id, x.at, x.length]), [["a", 44, 2], ["b", 54, 6], ["c", 12, 1]], "bar 28 → bar 12, bar 30 beat 3 → bar 14 beat 3");
+  assert.equal(stopsPastEnd({ ...s, stops: fixed }).length, 0);
+  // Cut to fit where the end comes first.
+  const tight = bringStopsIn({ ...s, stops: [{ ...newStop(126, 8), id: "d" }] })!;
+  assert.deepEqual([tight[0]!.at, tight[0]!.length], [62, 2]);
+});

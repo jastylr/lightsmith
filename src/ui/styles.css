@@ -10869,3 +10869,30 @@ body.resizing-timeline {
 .motion-trace .mt-warn {
   color: var(--warn);
 }
+/* Events past a shortened section's end: a mark on the block's right edge, and the notice. */
+.block-past {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  z-index: 2;
+  pointer-events: auto;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: #1b1405;
+  background: var(--warn);
+  cursor: help;
+}
+.events-past {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.events-past > span:not(.events-past-actions) {
+  flex: 1 1 18rem;
+}
+.events-past-actions {
+  display: flex;
+  gap: 0.4rem;
+}

@@ -99,6 +99,8 @@ import {
   type Song,
   type Transition,
   stopsInTimeOrder,
+  stopsPastEnd,
+  bringStopsIn,
 } from "../core";
 import { AddColor, cssColor, MAX_COLORS, PaletteEditor } from "./ColorPicker";
 import { makePosition, PositionEditor, unusedSuggestions } from "./PositionsCard";
@@ -1538,6 +1540,15 @@ function Timeline({
                         </span>
                       );
                     })}
+                    {/* Events left past the end after the section was shortened: a mark on its right edge. */}
+                    {(() => {
+                      const past = stopsPastEnd(s);
+                      return past.length > 0 ? (
+                        <span className="block-past" title={`${past.length} ${past.length === 1 ? "event starts" : "events start"} after ${s.name} ends and never ${past.length === 1 ? "plays" : "play"}: open its Events tab to bring ${past.length === 1 ? "it" : "them"} in or delete ${past.length === 1 ? "it" : "them"}`}>
+                          +{past.length}
+                        </span>
+                      ) : null;
+                    })()}
                     {/* Events inside the section: slices where something happens for a moment
                         (and outlines where one is switched off). */}
                     {!isBlackout(s) &&
@@ -3834,6 +3845,8 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
   // read left to right); `played` is how they play, where one overlapping the next is cut short.
   const stops = s.stops ?? [];
   const played = new Map(stopsOf(s).map((x) => [x.id, x]));
+  // Events left past the end when the section was shortened: they never play.
+  const past = stopsPastEnd(s);
   // Count bars from the start of the section, or of the song (as the timeline and transport do).
   const [count, setCountNow] = useState<"section" | "song">(() => {
     try {
@@ -3928,6 +3941,22 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
           <Icon name="plus" size={14} /> Add an event
         </button>
       </div>
+      {past.length > 0 && (
+        <div className="notice warn events-past">
+          <Icon name="info" />
+          <span>
+            {past.length === 1 ? "One event starts" : `${past.length} events start`} after {s.name} ends ({s.bars} {s.bars === 1 ? "bar" : "bars"}), so {past.length === 1 ? "it never plays" : "they never play"} and the timeline can't show {past.length === 1 ? "it" : "them"}: {past.map((st) => `${stops.indexOf(st) + 1}`).join(", ")}.
+          </span>
+          <span className="events-past-actions">
+            <button type="button" className="small" onClick={() => save(bringStopsIn(s) ?? [])} title="Each keeps its place in the phrase: bar 28 of 32 goes to bar 12 of 16, on the same beat">
+              Bring {past.length === 1 ? "it" : "them"} in
+            </button>
+            <button type="button" className="ghost small" onClick={() => save(stops.filter((x) => !past.includes(x)))}>
+              <Icon name="trash" size={14} /> Delete {past.length === 1 ? "it" : "them"}
+            </button>
+          </span>
+        </div>
+      )}
       {stops.length === 0 ? (
         <p className="hint events-empty">No events yet. Add one for a stop in the music, a drum hit, or a spotlight on a solo: it starts at the bar and beat you choose and lasts as long as you set, then the section's look carries on.</p>
       ) : (

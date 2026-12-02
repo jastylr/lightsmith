@@ -170,6 +170,30 @@ export interface SectionPhase {
  * before the cut stay in the first, those after move to the second (counted from its
  * start), and one that runs across the cut carries on into the second for the rest of it.
  */
+/** A section's events that start at or past its end (after it was shortened): they never play. */
+export function stopsPastEnd(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): SectionStop[] {
+  const total = s.bars * s.beatsPerBar;
+  return (s.stops ?? []).filter((st) => st.at >= total - 1e-9);
+}
+
+/**
+ * Bring events past a shortened section's end back inside it, each at the same place in the
+ * phrase: a 32-bar section cut to 16 puts bar 28's event on bar 12, on the same beat. Lengths
+ * are cut to fit. Events already inside are left as they are.
+ */
+export function bringStopsIn(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): SectionStop[] | undefined {
+  const total = s.bars * s.beatsPerBar;
+  if (!s.stops?.length || total <= 0) return s.stops;
+  const bar = s.beatsPerBar;
+  // Whole bars, so an event keeps its beat; a section shorter than a bar wraps on its own length.
+  const span = Math.floor(total / bar) * bar || total;
+  return s.stops.map((st) => {
+    if (st.at < total - 1e-9) return st;
+    const at = st.at % span;
+    return { ...st, at, length: Math.max(0.25, Math.min(st.length, total - at)) };
+  });
+}
+
 export function splitStops(stops: SectionStop[] | undefined, cut: number): [SectionStop[] | undefined, SectionStop[] | undefined] {
   const first: SectionStop[] = [];
   const second: SectionStop[] = [];
