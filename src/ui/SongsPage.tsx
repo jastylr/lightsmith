@@ -125,7 +125,8 @@ import { LookLibraryDialog } from "./LookLibrary";
 import { PreviewWindow } from "./PreviewWindow";
 import { RecordingControls, WaveLane, type WaveSize } from "./Recording";
 import { MiniTransport, songSignature, TransportBar } from "./Transport";
-import { loadAudioFile, useSongAudio, type AudioTrack } from "./songAudio";
+import { loadAudioFile, SongPlayer, useSongAudio, type AudioTrack } from "./songAudio";
+import { metronomeSamples, useVoiceClips, VOICE_RATE } from "./voice";
 import { PlayheadContext, SongSectionsContext, StagePreview } from "./StagePreview";
 import type { Store } from "./store";
 import { moveItem, useSortable } from "./useSortable";
@@ -926,6 +927,48 @@ function Timeline({
   // The recording can run on past the last section: the timeline shows all of it.
   const totalSec = timelineMs(song.sections.reduce((t, s) => t + sectionMs(s), 0), audio) / 1000;
   const el = audioTrack.status === "ready" ? audioTrack.el : null;
+  // ---- The metronome: a click with the timeline (and the click track's spoken cues, when
+  // they're on), each section at its exact length. With no recording it's the clock.
+  const clickSettingsNow = useContext(ClickContext);
+  const [metronome, setMetronomeNow] = useState(() => {
+    try {
+      return localStorage.getItem("lightsmith.metronome.v1") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setMetronome = (v: boolean) => {
+    setMetronomeNow(v);
+    try {
+      localStorage.setItem("lightsmith.metronome.v1", v ? "1" : "0");
+    } catch {
+      /* not remembered */
+    }
+  };
+  const voiceClips = useVoiceClips();
+  const [ticker, setTicker] = useState<SongPlayer | null>(null);
+  const tickSig = JSON.stringify([song.bpm, song.sections.map((x) => [x.bpm, x.bars, x.beatsPerBar, x.name, x.cue, x.callouts, x.stops?.map((st) => [st.at, st.say, st.off])]), clickSettingsNow]);
+  useEffect(() => {
+    if (!metronome || !song.sections.length) {
+      setTicker(null);
+      return;
+    }
+    let live = true;
+    let made: SongPlayer | null = null;
+    // Made again a moment after the song stops changing (a drag changes it many times a second).
+    const wait = window.setTimeout(() => {
+      void metronomeSamples(song, clickSettingsNow ?? {}).then((pcm) => {
+        if (!live) return;
+        made = new SongPlayer({ pcm, sampleRate: VOICE_RATE }, "metronome");
+        setTicker(made);
+      });
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(wait);
+      made?.dispose();
+    };
+  }, [metronome, tickSig, voiceClips]); // eslint-disable-line react-hooks/exhaustive-deps
   // The zoom that shows the whole song: the furthest out the timeline goes.
   const [fitScale, setFitScale] = useState(2);
   const latest = useRef({ song, onResize, scale, snap, totalSec, fitScale });
@@ -992,6 +1035,7 @@ function Timeline({
     const t = Math.max(0, Math.min(totalMs, ms));
     posRef.current = t;
     setPos(t);
+    if (ticker && !ticker.paused) ticker.currentTime = t / 1000;
     if (el && audio && !el.paused) {
       const r = recordingMs(t, audio);
       // Before the recording comes in or after it ends: silence, and the music waits (or stops).
@@ -1016,8 +1060,8 @@ function Timeline({
   const resyncTimer = useRef(0);
   const onPlayFromRef = useRef(onPlayFrom);
   onPlayFromRef.current = onPlayFrom;
-  const latestPlay = useRef({ song, selected, onSelect: onPlaying, totalMs, scale, el });
-  latestPlay.current = { song, selected, onSelect: onPlaying, totalMs, scale, el };
+  const latestPlay = useRef({ song, selected, onSelect: onPlaying, totalMs, scale, el, ticker });
+  latestPlay.current = { song, selected, onSelect: onPlaying, totalMs, scale, el, ticker };
   // When playback stops, hand the section under the playhead to the page to select.
   const onPlayingRef = useRef(onPlaying);
   onPlayingRef.current = onPlaying;
@@ -1029,7 +1073,7 @@ function Timeline({
     let raf = 0;
     let last = performance.now();
     const frame = (now: number) => {
-      const { song: sg, selected: sel, onSelect: pick, totalMs: total, scale: sc, el: music } = latestPlay.current;
+      const { song: sg, selected: sel, onSelect: pick, totalMs: total, scale: sc, el: music, ticker: tk } = latestPlay.current;
       let t = posRef.current + (now - last);
       last = now;
       // With a recording, the music is the clock: the playhead follows it, so lights and sound can't drift apart.
@@ -1043,6 +1087,14 @@ function Timeline({
             void music.play().catch(() => undefined);
           }
         }
+      } else if (tk && !tk.paused && Number.isFinite(tk.duration) && !tk.ended) t = tk.currentTime * 1000;
+      // The metronome follows the playhead: started where it is, and kept within 40 ms of the
+      // recording when there is one (both run on the sound card's clock, so it rarely moves).
+      if (tk && Number.isFinite(tk.duration)) {
+        if (tk.paused && t < tk.duration * 1000) {
+          tk.currentTime = t / 1000;
+          void tk.play().catch(() => undefined);
+        } else if (!tk.paused && music && a && !music.paused && Math.abs(tk.currentTime * 1000 - t) > 40) tk.currentTime = t / 1000;
       }
       if (t >= total) {
         posRef.current = total;
@@ -1067,6 +1119,7 @@ function Timeline({
     return () => {
       cancelAnimationFrame(raf);
       latestPlay.current.el?.pause();
+      latestPlay.current.ticker?.pause();
     };
   }, [playing]);
   const togglePlay = () => {
@@ -1538,7 +1591,7 @@ function Timeline({
         {addButton}
       </div>
       <div className="timeline-foot">
-        {transportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} />, transportSlot)}
+        {transportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} metronome={metronome} onMetronome={setMetronome} />, transportSlot)}
         {!stageFullScreen &&
           pinTransportSlot &&
           createPortal(
@@ -1557,7 +1610,7 @@ function Timeline({
             />,
             pinTransportSlot,
           )}
-        {stageFullScreen && stageTransportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} />, stageTransportSlot)}
+        {stageFullScreen && stageTransportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} metronome={metronome} onMetronome={setMetronome} />, stageTransportSlot)}
         {recording({ playheadMs: pos, onSeek: seek, waveSize, onWaveSize: setWaveSize })}
         {!audio && <p className="hint">Drag a block to reorder it, or its right edge to change its length. Select one and press Delete to remove it.</p>}
         {/* The timeline's tools, kept together: when the row is too narrow they move as one. */}

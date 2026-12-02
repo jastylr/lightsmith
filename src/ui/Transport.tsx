@@ -84,7 +84,12 @@ export function TransportBar({
   onSeek,
   onTempo,
   onSignature,
+  metronome,
+  onMetronome,
 }: {
+  /** The metronome: a click with the timeline. */
+  metronome?: boolean;
+  onMetronome?: (on: boolean) => void;
   /** Set the song's tempo (sections that follow it change with it). */
   onTempo: (bpm: number) => void;
   /** Set the song's time signature (beats per bar) on the sections that follow it. */
@@ -124,6 +129,18 @@ export function TransportBar({
         <button type="button" className="transport-btn" onClick={() => toMarker(1)} disabled={sectionJump(sections, posMs, 1) === null} aria-label="Next section" title="Next section (Right arrow)">
           <Icon name="chevronRight" size={18} />
         </button>
+        {onMetronome && (
+          <button
+            type="button"
+            className={metronome ? "transport-btn metronome on" : "transport-btn metronome"}
+            onClick={() => onMetronome(!metronome)}
+            aria-pressed={!!metronome}
+            aria-label="Metronome"
+            title={metronome ? "Metronome on: a click with the timeline, at each section's tempo (and the click track's spoken cues, when they're on). Click to switch it off." : "Metronome: hear a click with the timeline, at each section's tempo"}
+          >
+            <Icon name="metronome" size={17} />
+          </button>
+        )}
       </div>
       <div className="lcd">
         <div className="lcd-cell lcd-pos">

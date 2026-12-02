@@ -16,7 +16,7 @@
  * them with one Terminal command). A phrase with no recording yet plays a
  * short chime, so the timing is still there.
  */
-import type { Section, Song } from "./model";
+import { sectionMs, type Section, type Song } from "./model";
 
 /** What a section says as it comes up. */
 export interface SectionCue {
@@ -175,7 +175,16 @@ export const guessSayMs = (text: string) => 180 + 220 * text.trim().split(/\s+/)
  * recording is (when known), so a long phrase can start early enough to
  * finish before its countdown.
  */
-export function clickPlan(song: Pick<Song, "sections" | "bpm"> & { title?: string }, settings: Partial<ClickSettings> = {}, sayMs: (key: string) => number | undefined = () => undefined): ClickPlan {
+export function clickPlan(
+  song: Pick<Song, "sections" | "bpm"> & { title?: string },
+  settings: Partial<ClickSettings> = {},
+  sayMs: (key: string) => number | undefined = () => undefined,
+  /**
+   * `exact`: each section at its exact length, as the timeline plays it (the metronome while
+   * you work), instead of rounded to whole beats as the click track is.
+   */
+  opts: { exact?: boolean } = {},
+): ClickPlan {
   const set = clickSettings(settings);
   const sections = song.sections;
   const first = sections[0];
@@ -199,7 +208,7 @@ export function clickPlan(song: Pick<Song, "sections" | "bpm"> & { title?: strin
     starts.push(t);
     const beatMs = 60000 / s.bpm;
     const per = Math.max(1, Math.round(s.beatsPerBar));
-    const len = clickSectionMs(s);
+    const len = opts.exact ? sectionMs(s) : clickSectionMs(s);
     for (let k = 0; k * beatMs < len - 1; k++) beats.push({ ms: t + k * beatMs, inBar: k % per, perBar: per, beatMs });
     t += len;
   }

@@ -112,11 +112,20 @@ export class SongPlayer {
   private startedAt = 0;
   private dead = false;
 
-  constructor(blob: Blob | Promise<Blob>, src: string) {
+  /** A sound file (decoded here), or samples ready to play (the metronome). */
+  constructor(blob: Blob | Promise<Blob> | { pcm: Float32Array; sampleRate: number }, src: string) {
     this.src = src;
-    this.decoding = Promise.resolve(blob)
-      .then((b) => b.arrayBuffer())
-      .then((bytes) => context().decodeAudioData(bytes))
+    const ready =
+      "pcm" in blob
+        ? Promise.resolve().then(() => {
+            const b = context().createBuffer(1, Math.max(1, blob.pcm.length), blob.sampleRate);
+            b.copyToChannel(blob.pcm as Float32Array<ArrayBuffer>, 0);
+            return b;
+          })
+        : Promise.resolve(blob)
+            .then((b) => b.arrayBuffer())
+            .then((bytes) => context().decodeAudioData(bytes));
+    this.decoding = ready
       .then((b) => {
         if (this.dead) return;
         this.buffer = b;

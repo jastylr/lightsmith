@@ -180,3 +180,18 @@ export async function songClickFile(song: Pick<Song, "sections" | "bpm">, settin
   const { pcm, missing } = renderClick(plan, (k): Clip | undefined => clips.get(k), set, VOICE_RATE);
   return { wav: new Blob([wavBytes(pcm, VOICE_RATE) as BlobPart], { type: "audio/wav" }), missing, countInMs: plan.countInMs };
 }
+
+/**
+ * The metronome for the timeline: a song's click from its first beat (no count-in or
+ * announcement), each section at its exact length, so it lines up with the timeline. The
+ * spoken cues come too when the click track has them on.
+ */
+export async function metronomeSamples(song: Pick<Song, "sections" | "bpm">, settings: Partial<ClickSettings>): Promise<Float32Array> {
+  const clips = await allClips();
+  const set = { ...settings, countIn: 0, leadIn: 0, announceSong: false, voice: !!settings.on && settings.voice !== false };
+  const plan = clickPlan(song, set, (k) => {
+    const c = clips.get(k);
+    return c ? clipMs(c) : undefined;
+  }, { exact: true });
+  return renderClick(plan, (k): Clip | undefined => clips.get(k), set, VOICE_RATE).pcm;
+}

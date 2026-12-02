@@ -9739,3 +9739,12 @@ dialog.shortcuts {
 .section-len .number input {
   width: 4.2rem;
 }
+/* The metronome: lit while it's on. */
+.transport-btn.metronome {
+  margin-left: 0.35rem;
+}
+.transport-btn.metronome.on {
+  background: rgba(242, 167, 59, 0.14);
+  border-color: var(--tungsten);
+  color: var(--tungsten-hi);
+}
