@@ -182,16 +182,20 @@ export async function songClickFile(song: Pick<Song, "sections" | "bpm">, settin
 }
 
 /**
- * The metronome for the timeline: a song's click from its first beat (no count-in or
- * announcement), each section at its exact length, so it lines up with the timeline. The
- * spoken cues come too when the click track has them on.
+ * The metronome for the timeline: a song's click, each section at its exact length, so it lines
+ * up with the timeline. With the click track on, the spoken cues come too, and so does what plays
+ * before the song (the announcement, the lead-in and the count-in): `preMs` long, played before
+ * the first beat when the timeline starts from the top.
  */
-export async function metronomeSamples(song: Pick<Song, "sections" | "bpm">, settings: Partial<ClickSettings>): Promise<Float32Array> {
+export async function metronomeSamples(song: Pick<Song, "sections" | "bpm"> & { title?: string }, settings: Partial<ClickSettings>): Promise<{ pcm: Float32Array; preMs: number }> {
   const clips = await allClips();
-  const set = { ...settings, countIn: 0, leadIn: 0, announceSong: false, voice: !!settings.on && settings.voice !== false };
+  const on = !!settings.on;
+  const set = on
+    ? { ...settings, voice: settings.voice !== false }
+    : { ...settings, countIn: 0, leadIn: 0, announceSong: false, voice: false };
   const plan = clickPlan(song, set, (k) => {
     const c = clips.get(k);
     return c ? clipMs(c) : undefined;
   }, { exact: true });
-  return renderClick(plan, (k): Clip | undefined => clips.get(k), set, VOICE_RATE).pcm;
+  return { pcm: renderClick(plan, (k): Clip | undefined => clips.get(k), set, VOICE_RATE).pcm, preMs: plan.countInMs };
 }

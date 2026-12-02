@@ -946,21 +946,26 @@ function Timeline({
     }
   };
   const voiceClips = useVoiceClips();
-  const [ticker, setTicker] = useState<SongPlayer | null>(null);
+  const [tick, setTick] = useState<{ player: SongPlayer; pre: number } | null>(null);
+  const ticker = tick?.player ?? null;
+  const pre = tick?.pre ?? 0;
+  // Pressed play at the top with a pre-roll: the playhead waits at 0 while the announcement and
+  // count-in play, then the song (and the recording) starts on the downbeat.
+  const preroll = useRef(false);
   const tickSig = JSON.stringify([song.bpm, song.sections.map((x) => [x.bpm, x.bars, x.beatsPerBar, x.name, x.cue, x.callouts, x.stops?.map((st) => [st.at, st.say, st.off])]), clickSettingsNow]);
   useEffect(() => {
     if (!metronome || !song.sections.length) {
-      setTicker(null);
+      setTick(null);
       return;
     }
     let live = true;
     let made: SongPlayer | null = null;
     // Made again a moment after the song stops changing (a drag changes it many times a second).
     const wait = window.setTimeout(() => {
-      void metronomeSamples(song, clickSettingsNow ?? {}).then((pcm) => {
+      void metronomeSamples(song, clickSettingsNow ?? {}).then(({ pcm, preMs }) => {
         if (!live) return;
         made = new SongPlayer({ pcm, sampleRate: VOICE_RATE }, "metronome");
-        setTicker(made);
+        setTick({ player: made, pre: preMs });
       });
     }, 250);
     return () => {
@@ -1035,7 +1040,8 @@ function Timeline({
     const t = Math.max(0, Math.min(totalMs, ms));
     posRef.current = t;
     setPos(t);
-    if (ticker && !ticker.paused) ticker.currentTime = t / 1000;
+    preroll.current = false;
+    if (ticker && !ticker.paused) ticker.currentTime = (t + pre) / 1000;
     if (el && audio && !el.paused) {
       const r = recordingMs(t, audio);
       // Before the recording comes in or after it ends: silence, and the music waits (or stops).
@@ -1060,8 +1066,8 @@ function Timeline({
   const resyncTimer = useRef(0);
   const onPlayFromRef = useRef(onPlayFrom);
   onPlayFromRef.current = onPlayFrom;
-  const latestPlay = useRef({ song, selected, onSelect: onPlaying, totalMs, scale, el, ticker });
-  latestPlay.current = { song, selected, onSelect: onPlaying, totalMs, scale, el, ticker };
+  const latestPlay = useRef({ song, selected, onSelect: onPlaying, totalMs, scale, el, ticker, pre });
+  latestPlay.current = { song, selected, onSelect: onPlaying, totalMs, scale, el, ticker, pre };
   // When playback stops, hand the section under the playhead to the page to select.
   const onPlayingRef = useRef(onPlaying);
   onPlayingRef.current = onPlaying;
@@ -1072,10 +1078,31 @@ function Timeline({
     if (!playing) return;
     let raf = 0;
     let last = performance.now();
+    let settle = 0;
+    let joining = false;
     const frame = (now: number) => {
-      const { song: sg, selected: sel, onSelect: pick, totalMs: total, scale: sc, el: music, ticker: tk } = latestPlay.current;
+      const { song: sg, selected: sel, onSelect: pick, totalMs: total, scale: sc, el: music, ticker: tk, pre: lead } = latestPlay.current;
       let t = posRef.current + (now - last);
       last = now;
+      if (preroll.current) {
+        // The announcement and count-in: the playhead holds at the top until the downbeat.
+        if (!tk) preroll.current = false;
+        else {
+          if (tk.paused && !tk.ended) {
+            tk.currentTime = 0;
+            void tk.play().catch(() => undefined);
+          }
+          if (tk.currentTime * 1000 < lead) {
+            raf = requestAnimationFrame(frame);
+            return;
+          }
+          preroll.current = false;
+          joining = true;
+          t = tk.currentTime * 1000 - lead;
+          const first = sg.sections[0];
+          if (first) onPlayFromRef.current(first.id, Math.max(0, t / 1000));
+        }
+      }
       // With a recording, the music is the clock: the playhead follows it, so lights and sound can't drift apart.
       const a = sg.audio;
       if (music && a) {
@@ -1085,16 +1112,25 @@ function Timeline({
           if (r !== null && r >= 0) {
             music.currentTime = r / 1000;
             void music.play().catch(() => undefined);
+            // Joining a metronome that's already going (after the count-in): straight in, on its beat.
+            if (joining) music.currentTime = r / 1000;
+            settle = now + 400;
           }
         }
-      } else if (tk && !tk.paused && Number.isFinite(tk.duration) && !tk.ended) t = tk.currentTime * 1000;
+      } else if (tk && !tk.paused && Number.isFinite(tk.duration) && !tk.ended) t = tk.currentTime * 1000 - lead;
       // The metronome follows the playhead: started where it is, and kept within 40 ms of the
       // recording when there is one (both run on the sound card's clock, so it rarely moves).
       if (tk && Number.isFinite(tk.duration)) {
-        if (tk.paused && t < tk.duration * 1000) {
-          tk.currentTime = t / 1000;
+        // (A player holds still until its first sound reaches the speakers, so just after either
+        // one starts they look apart: they're left to settle before being compared.)
+        if (tk.paused && t + lead < tk.duration * 1000) {
+          tk.currentTime = (t + lead) / 1000;
           void tk.play().catch(() => undefined);
-        } else if (!tk.paused && music && a && !music.paused && Math.abs(tk.currentTime * 1000 - t) > 40) tk.currentTime = t / 1000;
+          settle = now + 400;
+        } else if (now > settle && !tk.paused && music && a && !music.paused && Math.abs(tk.currentTime * 1000 - lead - t) > 40) {
+          tk.currentTime = (t + lead) / 1000;
+          settle = now + 400;
+        }
       }
       if (t >= total) {
         posRef.current = total;
@@ -1105,6 +1141,7 @@ function Timeline({
       }
       posRef.current = t;
       setPos(t);
+      joining = false;
       // Select the section under the playhead.
       let acc = 0;
       const cur = sg.sections.find((s) => (acc += sectionMs(s)) > t);
@@ -1129,7 +1166,11 @@ function Timeline({
       // Start the preview's clock at the playhead, so sequences and patterns line up with the song.
       let start = 0;
       const s = song.sections.find((x) => (start += sectionMs(x)) > from) ?? song.sections[0];
-      if (s) {
+      if (s && from < 1 && ticker && pre > 0) {
+        // From the top with the click track on: the announcement and count-in first.
+        preroll.current = true;
+        onPlaying(s.id);
+      } else if (s) {
         onPlayFrom(s.id, Math.max(0, (from - (start - sectionMs(s))) / 1000));
         onPlaying(s.id);
       }

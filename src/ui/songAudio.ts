@@ -150,7 +150,9 @@ export class SongPlayer {
   }
   set currentTime(t: number) {
     this.from = Math.max(0, t);
-    if (!this.paused) this.begin();
+    // A jump while it plays carries straight on from here: the sound starts later than now (by
+    // the output delay), so it starts that much further in, and the position doesn't stall.
+    if (!this.paused) this.begin(true);
   }
 
   play(): Promise<void> {
@@ -187,7 +189,7 @@ export class SongPlayer {
     return this.buffer ? Math.min(t, this.buffer.duration) : t;
   }
 
-  private begin() {
+  private begin(jump = false) {
     this.halt();
     const b = this.buffer;
     if (!b) return;
@@ -204,10 +206,12 @@ export class SongPlayer {
     node.connect(gain);
     // Start a moment ahead, on the context's clock, so the time it starts is known exactly.
     const at = ctx.currentTime + 0.02;
-    node.start(at, this.from);
+    const now = heardTime();
+    const ahead = jump ? Math.max(0, at - now) : 0;
+    node.start(at, Math.min(this.from + ahead, b.duration));
     this.node = node;
     this.gain = gain;
-    this.startedAt = at;
+    this.startedAt = jump ? at - ahead : at;
   }
 
   private halt() {
