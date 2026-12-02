@@ -3250,15 +3250,24 @@ input.zoom-slider::-moz-range-thumb {
   border-radius: var(--r-sm);
   padding: 0.35rem 0.55rem;
 }
+/* Each head a column, as many as fit side by side (at least 270px each, so the sliders stay
+   usable); the rest wrap to the next row. */
 .position-heads {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 0.6rem 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 0.8rem 1.4rem;
 }
 .position-head {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+  min-width: 0;
+}
+/* Fills its column, even inside a row (whose ranges are a fixed 14rem). */
+.slider-row input[type="range"],
+.prow-control .slider-row input[type="range"] {
+  min-width: 0;
+  width: 100%;
 }
 .position-head-name {
   display: flex;
