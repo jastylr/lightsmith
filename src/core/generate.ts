@@ -662,7 +662,10 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
           const color = shown(r, o, o.off ? BLACK : focused ? WARM_WHITE : (o.color ?? colorFor(job, k, 0)));
           for (const h of p.heads) {
             const whiteOnly = h.red === undefined && h.white !== undefined;
-            if (whiteOnly) setVal(v, r.fixtureId, h.white, o.off || o.hide ? 0 : focused ? 255 : o.color || o.level !== undefined ? 255 * lv : 0);
+            // A head of white LEDs only (an RGB panel's white center, say) takes the color's white
+            // share, as an RGBW head's white LED does: full for white, half for warm white, none
+            // for a saturated color. Warm white with the white LEDs at full reads as a cold glare.
+            if (whiteOnly) setVal(v, r.fixtureId, h.white, o.off || o.hide ? 0 : focused || o.color ? Math.min(...color) * lv : o.level !== undefined ? 255 * lv : 0);
             else headColor(v, r.fixtureId, h, color, sc);
           }
         }
