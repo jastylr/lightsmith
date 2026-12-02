@@ -9971,3 +9971,283 @@ dialog.shortcuts {
     flex: 1 1 12rem;
   }
 }
+
+/* ------------------------------------------------------------- panels: grouped settings
+   The way a native settings window groups things: a bold title over an inset box, one setting
+   a row, the name on the left and the control on the right, hairlines between. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.panel + .panel,
+.panel-stack > .panel + .panel {
+  margin-top: 0.9rem;
+}
+.panel-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.25rem;
+}
+.panel-title h2 {
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  color: var(--text);
+  line-height: 1.3;
+}
+.panel-title p {
+  color: var(--soft);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  margin-top: 0.2rem;
+  max-width: 78ch;
+}
+.panel-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex: none;
+}
+.panel-box {
+  background: var(--deck);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+  min-width: 0;
+}
+.panel-foot {
+  padding: 0 0.25rem;
+  color: var(--soft);
+  font-size: 0.84rem;
+}
+.prow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem 2rem;
+  padding: 0.85rem 1.1rem;
+  min-height: 3.1rem;
+  min-width: 0;
+}
+.prow + .prow {
+  border-top: 1px solid var(--line-soft);
+}
+.prow.stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.prow.stack > .prow-control {
+  justify-content: flex-start;
+}
+.prow-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.prow-name {
+  font-size: 0.93rem;
+  font-weight: 560;
+  color: var(--text);
+}
+.prow-label small {
+  color: var(--soft);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  max-width: 68ch;
+}
+.prow-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.prow-control input[type="range"] {
+  width: 14rem;
+}
+.prow-control > input:not([type]),
+.prow-control > input[type="text"] {
+  width: 16rem;
+}
+.prow-switch {
+  cursor: pointer;
+}
+.prow-switch.disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.prow-switch .toggle-track {
+  margin-top: 0;
+}
+/* A heading inside a box, for a few rows that belong together (the count, songs, cues). */
+.prow-sub {
+  padding: 0.6rem 1.1rem 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: var(--house);
+  border-top: 1px solid var(--line-soft);
+}
+.panel-box > .prow-sub:first-child {
+  border-top: 0;
+  border-radius: var(--r-md) var(--r-md) 0 0;
+}
+.prow-sub + .prow {
+  border-top: 1px solid var(--line-soft);
+}
+.panel-box > .notice {
+  margin: 0.75rem 1.1rem;
+}
+@media (max-width: 640px) {
+  .prow {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.8rem 0.9rem;
+  }
+  .prow-switch {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .prow-control {
+    justify-content: flex-start;
+  }
+  .prow-control input[type="range"],
+  .prow-control > input:not([type]),
+  .prow-control > input[type="text"] {
+    width: 100%;
+  }
+}
+
+/* The Export page in panels. */
+.click-card.panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.click-card.panel-stack > .panel + .panel {
+  margin-top: 0;
+}
+.panel .voice-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 0.55rem 1.1rem;
+  min-height: 2.8rem;
+  border-radius: 0;
+  background: none;
+}
+.panel .voice-row .prow-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.panel .voice-row .prow-label {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.panel .voice-row.taking {
+  background: rgba(255, 116, 102, 0.08);
+}
+.panel .voice-row:not(.has) .prow-label small {
+  color: var(--warn);
+}
+.panel .mac-voice {
+  margin: 0;
+}
+.panel .set-list {
+  gap: 0;
+}
+.panel .set-song {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0.6rem 0.9rem 0.6rem 1.1rem;
+}
+.panel .set-song + .set-song {
+  border-top: 1px solid var(--line-soft);
+}
+.panel .prow .export-strip {
+  width: 100%;
+}
+.export-build {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.4rem;
+  padding: 0.85rem 1.1rem;
+  background: color-mix(in srgb, var(--raised) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+}
+.export-build-what {
+  color: var(--muted);
+  font-size: 0.9rem;
+  min-width: 0;
+}
+.export-build-what strong {
+  color: var(--text);
+}
+@media (max-width: 640px) {
+  .export-build {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+/* Controls in a row: one size, so a row of a menu, buttons and a switch lines up. */
+.prow-control button,
+.prow-control input:not([type="range"]):not([type="checkbox"]),
+.prow-control .segmented button {
+  font-size: 0.88rem;
+}
+.prow-control button:not(.icon-only):not(.dropdown-option) {
+  padding: 0.4rem 0.8rem;
+}
+.prow-control .dropdown-button {
+  min-height: 2.15rem;
+  min-width: 11rem;
+}
+.prow-control input:not([type="range"]):not([type="checkbox"]) {
+  padding: 0.4rem 0.6rem;
+}
+.prow-warn .prow-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--warn);
+}
+.prow-control button.icon-only {
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  justify-content: center;
+}
+.panel .mac-voice summary {
+  font-size: 0.88rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+@media (max-width: 640px) {
+  .export-build {
+    flex-direction: row;
+    padding: 0.55rem 0.7rem;
+  }
+  .export-build-what {
+    display: none;
+  }
+  .export-build .primary.large {
+    width: 100%;
+    justify-content: center;
+    padding: 0.6rem 1rem;
+    font-size: 1rem;
+  }
+}

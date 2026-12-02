@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { checkWorkspace, formatClock, generateSet, generateSong, moodById, newId, parseWorkspace, PATH_ROOT, sectionMs, serializeWorkspace, setlistsOf, setMs, setOrder, songMs, songPathFor, type Setlist, type GenerateSummary, type Issue, type SetSummary, type Song } from "../core";
 import { ClickTrackCard, saveClickFiles } from "./ClickTrack";
 import { cssColor } from "./ColorPicker";
-import { Dropdown, Segmented, Toggle } from "./controls";
+import { Dropdown, Panel, Row, Segmented, SwitchRow } from "./controls";
 import { startNewProject } from "./newProject";
 import { Icon } from "./icons";
 import { download, type Store } from "./store";
@@ -44,6 +44,11 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
     saveOrder(next);
   };
 
+  // A new result is shown where you can see it (the build bar stays at the bottom of the window).
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (result) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [result]);
   const build = () => {
     if (!store.workspace) return;
     setFailure(null);
@@ -83,83 +88,100 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
         <p className="lead">The moment of truth. Lightsmith adds your songs to a copy of your QLC+ show: everything else in it stays exactly as it was, and exporting again simply replaces what Lightsmith made last time.</p>
       </header>
 
-      <Segmented
-        label="What to export"
-        value={mode}
-        options={[
-          { value: "set", label: "The whole set" },
-          { value: "song", label: "One song" },
-        ]}
-        onChange={(m: Mode) => {
-          setMode(m);
-          setResult(null);
-        }}
-      />
+      <Panel title="What to export">
+        <Row label="Export" hint={mode === "set" ? "Every song in the set, a page of section buttons each, in one show file." : "A single song's sections and buttons, added to the show file."}>
+          <Segmented
+            label="What to export"
+            value={mode}
+            options={[
+              { value: "set", label: "The whole set" },
+              { value: "song", label: "One song" },
+            ]}
+            onChange={(m: Mode) => {
+              setMode(m);
+              setResult(null);
+            }}
+          />
+        </Row>
+        {mode === "set" ? (
+          <SetPicker store={store} sets={sets} set={set} onSave={saveSet} onPicked={() => setResult(null)} />
+        ) : (
+          <>
+            <Row label="Song">
+              <Dropdown
+                label="Song to export"
+                value={song?.id ?? ""}
+                options={songs.map((s) => ({ value: s.id, label: s.title || "Untitled song" }))}
+                onChange={(id) => {
+                  setSongId(id);
+                  setResult(null);
+                }}
+                className="wide"
+              />
+            </Row>
+            {song && (
+              <Row stack hint={song.sections.length ? `${song.sections.length} sections, ${formatClock(songMs(song))}` : "No sections yet"}>
+                <SongStrip song={song} />
+              </Row>
+            )}
+          </>
+        )}
+      </Panel>
 
-      {mode === "set" ? (
-        <div className="export-card set">
-          <div className="export-pick">
-            <SetPicker store={store} sets={sets} set={set} onSave={saveSet} onNew={newSet} onPicked={() => setResult(null)} />
-            <p className="hint">Songs in the order you play them. Each one gets a page of section buttons in QLC+, in this order. Untick a song to leave it out of this set.</p>
-            <ol className="set-list" aria-label="Songs in the set">
-              {order.map((o, i) => (
-                <li key={o.song.id} className={o.included ? "set-song" : "set-song out"}>
-                  <span className="set-num">{o.included ? inSet.indexOf(o.song) + 1 || "–" : "–"}</span>
-                  <label className="set-check">
-                    <input type="checkbox" checked={o.included} onChange={(e) => saveOrder(order.map((x, k) => (k === i ? { ...x, included: e.target.checked } : x)))} aria-label={`Include ${o.song.title || "Untitled song"} in the set`} />
-                    <span className="set-title">{o.song.title || "Untitled song"}</span>
-                  </label>
-                  <span className="set-meta">{o.song.sections.length ? `${o.song.sections.length} sections, ${formatClock(songMs(o.song))}` : "No sections yet"}</span>
-                  <SongStrip song={o.song} />
-                  <span className="set-move">
-                    <button type="button" className="icon-btn" onClick={() => moveSong(i, -1)} disabled={i === 0} aria-label={`Move ${o.song.title} earlier`} title="Earlier in the set">
-                      <Icon name="chevronUp" size={16} />
-                    </button>
-                    <button type="button" className="icon-btn" onClick={() => moveSong(i, 1)} disabled={i === order.length - 1} aria-label={`Move ${o.song.title} later`} title="Later in the set">
-                      <Icon name="chevronDown" size={16} />
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <button className="primary large" onClick={build} disabled={!canBuild}>
-            <Icon name="play" /> Build show file
-          </button>
-        </div>
-      ) : (
-        <div className="export-card">
-          <div className="export-pick">
-            <Dropdown
-              label="Song to export"
-              value={song?.id ?? ""}
-              options={songs.map((s) => ({ value: s.id, label: s.title || "Untitled song" }))}
-              onChange={(id) => {
-                setSongId(id);
-                setResult(null);
-              }}
-              className="wide"
-            />
-            {song && <SongStrip song={song} />}
-          </div>
-          <button className="primary large" onClick={build} disabled={!canBuild}>
-            <Icon name="play" /> Build show file
-          </button>
-        </div>
+      {mode === "set" && (
+        <Panel
+          title="Songs in the set"
+          description="In the order you play them; each gets a page of section buttons in QLC+, in this order. Untick a song to leave it out."
+          actions={
+            <>
+              <button type="button" className="ghost small" onClick={newSet} title="A copy of this set, to trim or reorder for another gig">
+                <Icon name="plus" size={14} /> New set
+              </button>
+              {sets.length > 1 && (
+                <button type="button" className="ghost small danger" onClick={() => store.deleteSet(set.id)} title="Delete this set (the songs stay)">
+                  <Icon name="trash" size={14} /> Delete set
+                </button>
+              )}
+            </>
+          }
+          footer={<SetTime store={store} set={set} />}
+        >
+          <ol className="set-list" aria-label="Songs in the set">
+            {order.map((o, i) => (
+              <li key={o.song.id} className={o.included ? "set-song" : "set-song out"}>
+                <span className="set-num">{o.included ? inSet.indexOf(o.song) + 1 || "–" : "–"}</span>
+                <label className="set-check">
+                  <input type="checkbox" checked={o.included} onChange={(e) => saveOrder(order.map((x, k) => (k === i ? { ...x, included: e.target.checked } : x)))} aria-label={`Include ${o.song.title || "Untitled song"} in the set`} />
+                  <span className="set-title">{o.song.title || "Untitled song"}</span>
+                </label>
+                <span className="set-meta">{o.song.sections.length ? `${o.song.sections.length} sections, ${formatClock(songMs(o.song))}` : "No sections yet"}</span>
+                <SongStrip song={o.song} />
+                <span className="set-move">
+                  <button type="button" className="icon-btn" onClick={() => moveSong(i, -1)} disabled={i === 0} aria-label={`Move ${o.song.title} earlier`} title="Earlier in the set">
+                    <Icon name="chevronUp" size={16} />
+                  </button>
+                  <button type="button" className="icon-btn" onClick={() => moveSong(i, 1)} disabled={i === order.length - 1} aria-label={`Move ${o.song.title} later`} title="Later in the set">
+                    <Icon name="chevronDown" size={16} />
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Panel>
       )}
 
       {recorded > 0 && (
-        <div className="export-option">
-          <Toggle
+        <Panel title="Recordings">
+          <SwitchRow
             checked={withRecording}
             onChange={(v) => {
               setWithRecording(v);
               setResult(null);
             }}
             label="Play along with the recording"
-            hint={`For ${recorded === 1 && mode === "song" ? "this song" : recorded === 1 ? "the 1 song with a recording" : `the ${recorded} songs with a recording`}: a timeline in QLC+'s Show Manager that plays the recording and every section in time with it, with a "▶ With recording" button to start it. Handy for songs played to a click or backing track.`}
+            hint={`For ${recorded === 1 && mode === "song" ? "this song" : recorded === 1 ? "the 1 song with a recording" : `the ${recorded} songs with a recording`}: a timeline in QLC+ that plays the recording with every section in time, started by a “▶ With recording” button. Handy for songs played to a backing track.`}
           />
-        </div>
+        </Panel>
       )}
 
       <ClickTrackCard store={store} songs={exported} onChange={() => setResult(null)} />
@@ -172,6 +194,25 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
           </span>
         </div>
       )}
+      <div className="export-build">
+        <span className="export-build-what">
+          {mode === "set" ? (
+            <>
+              <strong>{set.name || "Untitled set"}</strong> · {inSet.length} {inSet.length === 1 ? "song" : "songs"}
+              {store.project.click?.on ? ", with click tracks" : ""}
+            </>
+          ) : (
+            <>
+              <strong>{song?.title || "Untitled song"}</strong>
+              {store.project.click?.on ? ", with its click track" : ""}
+            </>
+          )}
+        </span>
+        <button className="primary large" onClick={build} disabled={!canBuild}>
+          <Icon name="play" /> Build show file
+        </button>
+      </div>
+
       {failure && (
         <div className="notice error">
           <Icon name="alert" />
@@ -180,7 +221,7 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
       )}
 
       {result && (
-        <div className="result">
+        <div className="result" ref={resultRef}>
           <div className={errors.length ? "result-head bad" : "result-head good"}>
             <Icon name={errors.length ? "alert" : "check"} size={26} />
             <div>
@@ -236,10 +277,8 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
         </div>
       )}
 
-      <section className="backup">
-        <h2>Keep a copy of your work</h2>
-        <p className="hint">Your work is kept in this browser as you go. To back it up or move it to another computer, save a project file (.lightsmith): it holds your stage, songs, set and show control, plus the QLC+ show file and the fixture definitions you added. Drop it on the show file bar on the Stage page (or the first page, for a new project) to open it.</p>
-        <div className="row">
+      <Panel title="Project file" description="Your work is kept in this browser as you go. A project file (.lightsmith) holds your stage, songs, sets and show control, with the QLC+ show file and the fixture definitions you added.">
+        <Row label="Save a copy" hint="To back up your work, or move it to another computer. Open it by dropping it on the show file bar on the Stage page.">
           <button
             className="ghost"
             onClick={() => {
@@ -249,14 +288,13 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
           >
             <Icon name="download" size={16} /> Save project file
           </button>
-          <button
-            className="ghost"
-            onClick={() => void startNewProject(store)}
-          >
+        </Row>
+        <Row label="Start again" hint="A new, empty project. Save a copy of this one first if you want to keep it.">
+          <button className="ghost" onClick={() => void startNewProject(store)}>
             <Icon name="plus" size={16} /> New project
           </button>
-        </div>
-      </section>
+        </Row>
+      </Panel>
     </section>
   );
 }
@@ -341,74 +379,62 @@ function SongStrip({ song }: { song: Song }) {
   );
 }
 
-/**
- * Which set: a gig with a 30-minute slot gets its own set with fewer songs,
- * and the running time says whether it fits.
- */
-function SetPicker({ store, sets, set, onSave, onNew, onPicked }: { store: Store; sets: Setlist[]; set: Setlist; onSave: (c: Partial<Setlist>) => void; onNew: () => void; onPicked: () => void }) {
+/** Which set, its name and slot: a gig with a 30-minute slot gets its own set with fewer songs. */
+function SetPicker({ store, sets, set, onSave, onPicked }: { store: Store; sets: Setlist[]; set: Setlist; onSave: (c: Partial<Setlist>) => void; onPicked: () => void }) {
+  return (
+    <>
+      {sets.length > 1 && (
+        <Row label="Set">
+          <Dropdown
+            label="Which set"
+            value={set.id}
+            options={sets.map((x) => ({ value: x.id, label: x.name, description: formatClock(setMs(store.project, x)) }))}
+            onChange={(id) => {
+              store.chooseSet(id);
+              onPicked();
+            }}
+          />
+        </Row>
+      )}
+      <Row label="Name">
+        <input value={set.name} onChange={(e) => onSave({ name: e.target.value })} onBlur={(e) => !e.target.value.trim() && onSave({ name: "Untitled set" })} aria-label="Name of this set" />
+      </Row>
+      <Row label="Slot length" hint="How long you're on stage, to see whether the set fits.">
+        <span className="set-slot-input">
+          <input
+            type="number"
+            min={1}
+            max={600}
+            inputMode="numeric"
+            placeholder="None"
+            value={set.minutes ?? ""}
+            onChange={(e) => {
+              const v = Math.round(Number(e.target.value));
+              onSave({ minutes: e.target.value && v > 0 ? v : undefined });
+            }}
+            aria-label="Slot length in minutes"
+          />
+          <span>min</span>
+        </span>
+      </Row>
+    </>
+  );
+}
+
+/** The set's running time, and whether it fits its slot. */
+function SetTime({ store, set }: { store: Store; set: Setlist }) {
   const ms = setMs(store.project, set);
   const songs = setOrder(store.project, set).filter((o) => o.included).length;
   const slotMs = set.minutes ? set.minutes * 60_000 : 0;
   const spare = slotMs - ms;
   return (
-    <div className="set-picker">
-      <div className="set-picker-row">
-        {sets.length > 1 && (
-          <label className="field">
-            <span className="field-label">Set</span>
-            <Dropdown
-              label="Which set"
-              value={set.id}
-              options={sets.map((x) => ({ value: x.id, label: x.name, description: formatClock(setMs(store.project, x)) }))}
-              onChange={(id) => {
-                store.chooseSet(id);
-                onPicked();
-              }}
-            />
-          </label>
-        )}
-        <label className="field set-name">
-          <span className="field-label">Name</span>
-          <input value={set.name} onChange={(e) => onSave({ name: e.target.value })} onBlur={(e) => !e.target.value.trim() && onSave({ name: "Untitled set" })} aria-label="Name of this set" />
-        </label>
-        <label className="field set-slot">
-          <span className="field-label">Slot length</span>
-          <span className="set-slot-input">
-            <input
-              type="number"
-              min={1}
-              max={600}
-              inputMode="numeric"
-              placeholder="None"
-              value={set.minutes ?? ""}
-              onChange={(e) => {
-                const v = Math.round(Number(e.target.value));
-                onSave({ minutes: e.target.value && v > 0 ? v : undefined });
-              }}
-              aria-label="Slot length in minutes"
-            />
-            <span>min</span>
-          </span>
-        </label>
-        <span className="set-picker-actions">
-          <button type="button" className="ghost small" onClick={onNew} title="A copy of this set, to trim or reorder for another gig">
-            <Icon name="plus" size={14} /> New set
-          </button>
-          {sets.length > 1 && (
-            <button type="button" className="ghost small danger" onClick={() => store.deleteSet(set.id)} title="Delete this set (the songs stay)">
-              <Icon name="trash" size={14} /> Delete set
-            </button>
-          )}
-        </span>
-      </div>
-      <p className={slotMs && spare < 0 ? "set-time over" : "set-time"}>
-        <strong>
-          {songs} {songs === 1 ? "song" : "songs"}, {formatClock(ms)}
-        </strong>{" "}
-        of music
-        {slotMs > 0 && (spare >= 0 ? <>: {formatClock(spare)} to spare in a {set.minutes}-minute slot, for talking, tuning and applause.</> : <>: {formatClock(-spare)} over a {set.minutes}-minute slot. Untick a song or two.</>)}
-        {!slotMs && "."}
-      </p>
-    </div>
+    <p className={slotMs && spare < 0 ? "set-time over" : "set-time"}>
+      <strong>
+        {songs} {songs === 1 ? "song" : "songs"}, {formatClock(ms)}
+      </strong>{" "}
+      of music
+      {slotMs > 0 && (spare >= 0 ? <>: {formatClock(spare)} to spare in a {set.minutes}-minute slot, for talking, tuning and applause.</> : <>: {formatClock(-spare)} over a {set.minutes}-minute slot. Untick a song or two.</>)}
+      {!slotMs && "."}
+    </p>
   );
 }

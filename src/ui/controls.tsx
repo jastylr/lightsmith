@@ -254,6 +254,64 @@ export function EnergyMeter({ value, onChange, labels }: { value: number; onChan
   );
 }
 
+/**
+ * A group of settings, the way a native app's settings window lays them out: a bold title (and
+ * a line on what the group is for) over a box of rows, one setting a row.
+ */
+export function Panel({ title, description, actions, children, footer, className, id }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string; id?: string }) {
+  return (
+    <section className={`panel ${className ?? ""}`} aria-label={title} id={id}>
+      <header className="panel-head">
+        <div className="panel-title">
+          <h2>{title}</h2>
+          {description && <p>{description}</p>}
+        </div>
+        {actions && <div className="panel-actions">{actions}</div>}
+      </header>
+      <div className="panel-box">{children}</div>
+      {footer && <div className="panel-foot">{footer}</div>}
+    </section>
+  );
+}
+
+/**
+ * One setting in a Panel: its name (and a short explanation) on the left, the control on the
+ * right. `stack` puts the control under the name, for wide things (a list, a player).
+ */
+export function Row({ label, hint, children, stack, className }: { label?: ReactNode; hint?: ReactNode; children?: ReactNode; stack?: boolean; className?: string }) {
+  return (
+    <div className={`prow${stack ? " stack" : ""} ${className ?? ""}`}>
+      {(label || hint) && (
+        <div className="prow-label">
+          {label && <span className="prow-name">{label}</span>}
+          {hint && <small>{hint}</small>}
+        </div>
+      )}
+      {children !== undefined && <div className="prow-control">{children}</div>}
+    </div>
+  );
+}
+
+/** A Row that's an on/off switch: the whole row's text is its label. */
+export function SwitchRow({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: ReactNode; disabled?: boolean }) {
+  return (
+    <label className={`prow prow-switch${disabled ? " disabled" : ""}`}>
+      <div className="prow-label">
+        <span className="prow-name">{label}</span>
+        {hint && <small>{hint}</small>}
+      </div>
+      <div className="prow-control">
+        <span className="toggle">
+          <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+          <span className="toggle-track" aria-hidden="true">
+            <span className="toggle-thumb" />
+          </span>
+        </span>
+      </div>
+    </label>
+  );
+}
+
 export function Field({ label, children, hint, className }: { label: string; children: ReactNode; hint?: string; className?: string }) {
   return (
     <div className={`field ${className ?? ""}`}>
