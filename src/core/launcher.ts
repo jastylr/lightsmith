@@ -28,10 +28,15 @@ export function macLaunchCommand(showFile: string): string {
     `SHOW=${sh(showFile)}`,
     // QLC+ 4 installs as QLC+.app; prefer it, else any QLC+ app (QLC+ 5).
     `APP=""; for a in /Applications/QLC+.app "$HOME/Applications/QLC+.app" /Applications/QLC+*.app "$HOME"/Applications/QLC+*.app; do [ -d "$a" ] && { APP="$a"; break; }; done`,
-    `if [ -z "$APP" ]; then echo "QLC+ isn't in your Applications folder."; exit 1; fi`,
-    // The newest file with exactly the show's name.
-    `FILE=""; NEWEST=0; while IFS= read -r f; do [ "$(basename "$f")" = "$SHOW" ] || continue; t=$(stat -f %m "$f"); [ "$t" -gt "$NEWEST" ] && { NEWEST=$t; FILE="$f"; }; done < <(mdfind -name "$SHOW" 2>/dev/null)`,
-    `if [ -z "$FILE" ]; then echo "Couldn't find $SHOW. Open it from QLC+'s File menu."; open -a "$APP"; exit 1; fi`,
+    `if [ -z "$APP" ]; then echo "QLC+ isn't in your Applications folder."; read -r -p "Press Return to close. "; exit 1; fi`,
+    // The newest file with exactly the show's name: Spotlight first, then a look through the usual
+    // folders, for a show Spotlight hasn't indexed yet (just saved) or doesn't index at all.
+    `FILE=""; NEWEST=0; pick() { while IFS= read -r f; do [ "$(basename "$f")" = "$SHOW" ] || continue; t=$(stat -f %m "$f"); [ "$t" -gt "$NEWEST" ] && { NEWEST=$t; FILE="$f"; }; done; }`,
+    `pick < <(mdfind -name "$SHOW" 2>/dev/null)`,
+    `[ -z "$FILE" ] && echo "Looking for $SHOW…" && pick < <(find "$HOME/Documents" "$HOME/Desktop" "$HOME/Downloads" "$HOME/Music" "$HOME/Library/Mobile Documents" -maxdepth 6 -type f -name "*.qxw" 2>/dev/null)`,
+    `if [ -z "$FILE" ]; then echo "Couldn't find $SHOW. Open QLC+ and open it from the File menu."; read -r -p "Press Return to close. "; exit 1; fi`,
+    // A running QLC+ ignores a file passed to it, so it has to be quit first.
+    `while pgrep -x "qlcplus|qlcplus-qml" >/dev/null 2>&1; do echo "QLC+ is already open, so it can't take this show. Quit QLC+ (save first if you changed anything), then press Return."; read -r; done`,
     `if [ -e "$APP/Contents/MacOS/qlcplus-qml" ]; then open -a "$APP" --args -o "$FILE" -f -w; else open -a "$APP" --args -o "$FILE" -p -f -w; fi`,
     `echo "Opening $FILE in QLC+."`,
     `exit 0`,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +21,7 @@ function fakeMac(qml: boolean) {
   };
   stub("mdfind", `find ${JSON.stringify(root)} -name "*$2*"`);
   stub("stat", `echo 1`);
+  stub("pgrep", `exit 1`);
   stub("open", `printf '%s\\n' "$@"`);
   return { root, env: { PATH: `${join(root, "bin")}:/usr/bin:/bin`, HOME: join(root, "home") } };
 }
@@ -38,6 +39,20 @@ test("the Mac launcher opens the show it names in QLC+, ready to play", () => {
   const plist = macLauncher("Bob's <Band> & Co.qxw");
   assert.match(plist, /<key>CommandString<\/key>/);
   assert.ok(plist.includes("&lt;Band&gt; &amp; Co.qxw") && !plist.includes("<Band>"));
+});
+
+test("the Mac launcher finds a show Spotlight hasn't indexed, and says so when it can't", () => {
+  const { root, env } = fakeMac(false);
+  writeFileSync(join(root, "bin", "mdfind"), "#!/bin/bash\nexit 0\n");
+  mkdirSync(join(root, "home/Documents/Band"), { recursive: true });
+  writeFileSync(join(root, "home/Documents/Band", "New show.qxw"), "<Workspace/>");
+  const out = execFileSync("bash", ["-c", macLaunchCommand("New show.qxw")], { env }).toString();
+  assert.ok(out.includes(join(root, "home/Documents/Band", "New show.qxw")));
+  const run = spawnSync("bash", ["-c", macLaunchCommand("Nowhere.qxw")], { env, input: "\n" });
+  const missing = run.stdout.toString();
+  assert.equal(run.status, 1);
+  assert.match(missing, /Couldn't find Nowhere.qxw/);
+  assert.ok(!missing.includes("--args"));
 });
 
 test("the Windows launcher opens the show beside it; names are safe for files", () => {
