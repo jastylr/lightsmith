@@ -3,7 +3,7 @@
  * what each section sends them as it starts (on a section's Timing tab).
  */
 import { GEAR_KINDS, newId, sceneOf, withScene, type GearDevice, type GearKind, type GearMessage, type Section, type ShowControl, type WsFixture } from "../core";
-import { Dropdown, Field, NumberInput } from "./controls";
+import { Dropdown, Field, NumberInput, PageSection, Panel, Row } from "./controls";
 import { Icon } from "./icons";
 
 const KIND_OPTIONS = (Object.keys(GEAR_KINDS) as GearKind[]).map((k) => ({ value: k, label: GEAR_KINDS[k].label }));
@@ -23,61 +23,55 @@ export function GearCard({ control, onChange, fixtures, inputUniverses }: { cont
   const clash = (d: GearDevice) =>
     fixtures.some((f) => f.universe + 1 === d.universe) ? "Lights are on this universe: pick an empty one." : gear.some((x) => x.id !== d.id && x.universe === d.universe) ? `${gear.find((x) => x.id !== d.id && x.universe === d.universe)!.name} uses this universe too: give each its own.` : undefined;
   return (
-    <section className="control-card no-print gear-card">
-      <h2>Your gear</h2>
-      <p className="hint">
-        Gear the show switches for you: a section can change your amp modeler's scene as it starts, so one GO press (or the click track's timeline) changes the lights and your sound together. QLC+ sends it as MIDI from a universe of its own, patched in QLC+'s Inputs/Outputs to the MIDI port that reaches the device. Choose the scenes on each section's Timing tab.
-      </p>
-      {gear.length === 0 ? (
-        <p className="empty-line">No gear yet.</p>
-      ) : (
-        <ul className="device-list">
-          {gear.map((d) => (
-            <li key={d.id} className="device-row gear-row">
-              <Field label="Name">
-                <input className="text-input" value={d.name} onChange={(e) => update({ ...d, name: e.target.value })} aria-label="Gear name" />
-              </Field>
-              <Field label="Kind">
-                <Dropdown label="Kind of gear" value={d.kind} options={KIND_OPTIONS} onChange={(kind) => update({ ...d, kind })} />
-              </Field>
-              <Field label="QLC+ universe" hint={clash(d)}>
-                <NumberInput label="QLC+ universe" value={d.universe} min={1} max={64} onChange={(u) => update({ ...d, universe: Math.round(u) })} />
-              </Field>
-              <Field label="Its MIDI channel">
-                <NumberInput label="MIDI channel it listens on" value={d.channel} min={1} max={16} onChange={(c) => update({ ...d, channel: Math.round(c) })} />
-              </Field>
-              <button type="button" className="ghost small danger" onClick={() => save(gear.filter((x) => x.id !== d.id))} aria-label={`Remove ${d.name}`} title="Remove this gear (sections forget what they sent it)">
+    <PageSection className="no-print gear-card" title="Your gear" description="Gear the show switches for you: a section can change your amp modeler's scene as it starts, so one GO press (or the click track's timeline) changes the lights and your sound together. Choose the scenes on each section's Timing tab.">
+      <Panel
+        title="Devices"
+        description="QLC+ sends to each from a universe of its own, patched in QLC+'s Inputs/Outputs to the MIDI port that reaches it."
+        actions={
+          <Dropdown
+            label="Add gear"
+            value={"" as GearKind}
+            placeholder="Add gear…"
+            options={KIND_OPTIONS}
+            onChange={(kind: GearKind) => {
+              const name = kind === "quad-cortex" ? "Quad Cortex" : kind === "ax8" ? "AX8" : `Gear ${gear.length + 1}`;
+              save([...gear, { id: newId("gear"), name, kind, universe: free(), channel: GEAR_KINDS[kind].channel }]);
+            }}
+          />
+        }
+      >
+        {gear.length === 0 ? (
+          <Row hint="No gear yet. Add your amp modeler with Add gear." />
+        ) : (
+          gear.map((d) => (
+            <Row key={d.id} className={`device-prow${clash(d) ? " prow-warn" : ""}`} label={<input className="text-input device-name" value={d.name} onChange={(e) => update({ ...d, name: e.target.value })} aria-label="Gear name" />} hint={clash(d)}>
+              <Dropdown label="Kind of gear" value={d.kind} options={KIND_OPTIONS} onChange={(kind) => update({ ...d, kind })} />
+              <span className="inline-label">Universe</span>
+              <NumberInput label="QLC+ universe" value={d.universe} min={1} max={64} onChange={(u) => update({ ...d, universe: Math.round(u) })} />
+              <span className="inline-label">Channel</span>
+              <NumberInput label="MIDI channel it listens on" value={d.channel} min={1} max={16} onChange={(c) => update({ ...d, channel: Math.round(c) })} />
+              <button type="button" className="ghost small icon-only danger" onClick={() => save(gear.filter((x) => x.id !== d.id))} aria-label={`Remove ${d.name}`} title="Remove this gear (sections forget what they sent it)">
                 <Icon name="trash" size={15} />
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="row">
-        <Dropdown
-          label="Add gear"
-          value={"" as GearKind}
-          placeholder="Add gear…"
-          options={KIND_OPTIONS}
-          onChange={(kind: GearKind) => {
-            const name = kind === "quad-cortex" ? "Quad Cortex" : kind === "ax8" ? "AX8" : `Gear ${gear.length + 1}`;
-            save([...gear, { id: newId("gear"), name, kind, universe: free(), channel: GEAR_KINDS[kind].channel }]);
-          }}
-        />
-      </div>
-      {gear.length > 0 && (
-        <details className="gear-help">
-          <summary>Setting it up in QLC+ and on the gear</summary>
-          <ol>
-            <li>In QLC+'s Inputs/Outputs, select each gear's universe ({gear.map((d) => `${d.universe} for ${d.name}`).join(", ")}) and tick <strong>Output</strong> on a MIDI port of your interface. On the H4MIDI WC, use a different USB port for each (Port 2, Port 3…), then in HxMIDI Tools route that port to the output that reaches the device.</li>
-            <li>Save the show, load it here again (Replace or add files on the Stage page), and export. Lightsmith sets each output to Control Change on the gear's channel.</li>
-            <li>On the gear, set the MIDI channel it listens on to the one above. On the Quad Cortex, scenes answer CC 43; on the AX8, Scene Select is CC 34 by default (I/O → MIDI).</li>
-            <li>Check it before a gig: with MIDI Monitor (free, for the Mac) watching the port, start sections in QLC+ and see the messages go out.</li>
-          </ol>
-          <p className="hint">QLC+ sends a value only when it changes. If you switch a scene by hand mid-song, a section asking for the scene QLC+ last sent won't send it again. The click track's timeline sends each song's first scene for sure.</p>
-        </details>
-      )}
-    </section>
+            </Row>
+          ))
+        )}
+        {gear.length > 0 && (
+          <Row stack>
+            <details className="gear-help">
+              <summary>Setting it up in QLC+ and on the gear</summary>
+              <ol>
+                <li>In QLC+'s Inputs/Outputs, select each gear's universe ({gear.map((d) => `${d.universe} for ${d.name}`).join(", ")}) and tick <strong>Output</strong> on a MIDI port of your interface. On the H4MIDI WC, use a different USB port for each (Port 2, Port 3…), then in HxMIDI Tools route that port to the output that reaches the device.</li>
+                <li>Save the show, load it here again (Replace or add files on the Stage page), and export. Lightsmith sets each output to Control Change on the gear's channel.</li>
+                <li>On the gear, set the MIDI channel it listens on to the one above. On the Quad Cortex, scenes answer CC 43; on the AX8, Scene Select is CC 34 by default (I/O → MIDI).</li>
+                <li>Check it before a gig: with MIDI Monitor (free, for the Mac) watching the port, start sections in QLC+ and see the messages go out.</li>
+              </ol>
+              <p className="hint">QLC+ sends a value only when it changes. If you switch a scene by hand mid-song, a section asking for the scene QLC+ last sent won't send it again. The click track's timeline sends each song's first scene for sure.</p>
+            </details>
+          </Row>
+        )}
+      </Panel>
+    </PageSection>
   );
 }
 

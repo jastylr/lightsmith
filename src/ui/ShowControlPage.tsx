@@ -2,7 +2,7 @@ import { COLORS, SAFE_LOOK_DEFAULT_LEVEL, emptyShowControl, safeLookSong, setlis
 import { cssColor } from "./ColorPicker";
 import { GearCard } from "./Gear";
 import { StagePreview } from "./StagePreview";
-import { ChoiceCards, Dropdown, Field, NumberInput, Segmented } from "./controls";
+import { ChoiceCards, Dropdown, NumberInput, PageSection, Panel, Row, Segmented } from "./controls";
 import { Icon } from "./icons";
 import { useLastHeard, useMidi } from "./midi";
 import type { Store } from "./store";
@@ -108,135 +108,120 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
         </div>
       )}
 
-      <section className="control-card no-print">
-        <h2>Devices</h2>
-        <p className="hint">Each thing that sends MIDI, which QLC+ universe its input is patched to (QLC+'s Inputs/Outputs tab), and the MIDI channel it sends on. Learn adds a device by itself when it hears one for the first time.</p>
-        {control.devices.length === 0 ? (
-          <p className="empty-line">No devices yet. Use Learn on any trigger below, or add one by hand.</p>
-        ) : (
-          <ul className="device-list">
-            {control.devices.map((d) => (
-              <li key={d.id} className="device-row">
-                <Field label="Name">
-                  <input className="text-input" value={d.name} onChange={(e) => updateDevice({ ...d, name: e.target.value })} aria-label="Device name" />
-                </Field>
-                <Field label="QLC+ input" hint={d.port ? `Heard as “${d.port}”` : undefined}>
-                  <Dropdown label="QLC+ input universe" value={String(d.universe)} options={universeOptions} onChange={(u) => updateDevice({ ...d, universe: Number(u) })} />
-                </Field>
-                <Field label="MIDI channel">
-                  <NumberInput label="MIDI channel" value={d.channel} min={1} max={16} onChange={(c) => updateDevice({ ...d, channel: Math.round(c) })} />
-                </Field>
-                <button type="button" className="ghost small danger" onClick={() => removeDevice(d)} aria-label={`Remove ${d.name}`} title="Remove this device and its triggers">
+      <PageSection className="no-print" title="Devices" description="Each thing on stage that sends MIDI: the QLC+ universe its input is patched to (QLC+'s Inputs/Outputs tab), and the MIDI channel it sends on. Learn adds a device by itself the first time it hears one.">
+        <Panel
+          title="On stage"
+          actions={
+            <button type="button" className="ghost small" onClick={() => set({ devices: [...control.devices, { id: newId("dev"), name: `Device ${control.devices.length + 1}`, universe: inputs.find((i) => i.plugin === "MIDI")?.universe ?? 3, channel: 1 }] })}>
+              <Icon name="plus" size={14} /> Add a device
+            </button>
+          }
+        >
+          {control.devices.length === 0 ? (
+            <Row hint="No devices yet. Use Learn on any trigger below, or add one by hand." />
+          ) : (
+            control.devices.map((d) => (
+              <Row key={d.id} className="device-prow" label={<input className="text-input device-name" value={d.name} onChange={(e) => updateDevice({ ...d, name: e.target.value })} aria-label="Device name" />} hint={d.port ? `Heard as “${d.port}”` : undefined}>
+                <span className="inline-label">QLC+ input</span>
+                <Dropdown label="QLC+ input universe" value={String(d.universe)} options={universeOptions} onChange={(u) => updateDevice({ ...d, universe: Number(u) })} />
+                <span className="inline-label">Channel</span>
+                <NumberInput label="MIDI channel" value={d.channel} min={1} max={16} onChange={(c) => updateDevice({ ...d, channel: Math.round(c) })} />
+                <button type="button" className="ghost small icon-only danger" onClick={() => removeDevice(d)} aria-label={`Remove ${d.name}`} title="Remove this device and its triggers">
                   <Icon name="trash" size={15} />
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="row">
-          <button type="button" className="ghost small" onClick={() => set({ devices: [...control.devices, { id: newId("dev"), name: `Device ${control.devices.length + 1}`, universe: inputs.find((i) => i.plugin === "MIDI")?.universe ?? 3, channel: 1 }] })}>
-            <Icon name="plus" size={15} /> Add a device by hand
-          </button>
-        </div>
-        <Field label="QLC+ listens to" hint={control.listen === "own" ? "Each input only hears its device's channel. Use this if you've mapped QLC+ buttons yourself that would stop working otherwise." : "Every MIDI channel, so devices sharing one input (through a MIDI hub) still tell apart. Lightsmith sets this on each input it uses."}>
-          <Segmented
-            label="QLC+ listens to"
-            value={control.listen ?? "any"}
-            options={[
-              { value: "any", label: "Any channel" },
-              { value: "own", label: "Each device's channel" },
-            ]}
-            onChange={(listen: "any" | "own") => set({ listen })}
-          />
-        </Field>
-      </section>
+              </Row>
+            ))
+          )}
+        </Panel>
+        <Panel title="In QLC+">
+          <Row label="QLC+ listens to" hint={control.listen === "own" ? "Each input only hears its device's channel. Use this if you've mapped QLC+ buttons yourself that would stop working otherwise." : "Every MIDI channel, so devices sharing one input (through a MIDI hub) still tell apart. Lightsmith sets this on each input it uses."}>
+            <Segmented
+              label="QLC+ listens to"
+              value={control.listen ?? "any"}
+              options={[
+                { value: "any", label: "Any channel" },
+                { value: "own", label: "Each device's channel" },
+              ]}
+              onChange={(listen: "any" | "own") => set({ listen })}
+            />
+          </Row>
+        </Panel>
+      </PageSection>
 
-      <section className="control-card no-print">
-        <h2>How sections are cued</h2>
-        <ChoiceCards
-          label="How sections are cued"
-          value={control.cueing ?? "jump"}
-          onChange={(cueing: "jump" | "step") => set({ cueing })}
-          options={[
-            { value: "step", title: "Step through each song", text: "Each cue moves the song on to its next section, in order. Best when the cues come from what the band already does, like a guitarist's scene switches, which repeat through a song." },
-            { value: "jump", title: "A trigger per section", text: "Each section has its own trigger that starts it straight away. Best with a pad or button per section, or someone at the laptop." },
-          ]}
-        />
-      </section>
-
-      {step ? (
-        <section className="control-card no-print">
-          <h2>Cues</h2>
-          <p className="hint">Any of these messages moves whichever song is showing on to its next section. Add every switch that marks a section change, such as each scene switch on a guitar modeler; leave out switches that don't. A section can also have a cue of its own, like the sample pad that starts it, in its Timing card on the Songs page. Linked sections move on by themselves.</p>
-          <ol className="slot-list">
-            {(control.cues ?? []).map((t, i) => (
-              <li key={`${t.device}/${t.kind}/${t.number}/${i}`} className="slot-row">
-                <span className="slot-num">{i + 1}</span>
-                <span className="slot-names">Moves the song on</span>
-                <TriggerField label={`cue ${i + 1}`} value={t} control={control} inputs={inputs} onChange={setCue(i)} />
-              </li>
-            ))}
-            <li className="slot-row">
-              <span className="slot-num">
-                <Icon name="plus" size={14} />
-              </span>
-              <span className="slot-names">
-                <em>Add a cue: Learn, then press the switch</em>
-              </span>
-              <TriggerField key={`add-${(control.cues ?? []).length}`} label="a new cue" value={undefined} inherited="Not set" control={control} inputs={inputs} onChange={setCue((control.cues ?? []).length)} />
-            </li>
-          </ol>
-          <p className="hint">QLC+ 5 answers every message in this list. QLC+ 4 answers only one message per control, so with QLC+ 4 have each device also send one shared message (many modelers can send two messages per switch, and MIDI interfaces such as CME's can add one) and make that your only cue.</p>
-          <h3 className="subhead">When a cue is missed or doubled</h3>
-          <div className="control-pairs">
-            <Field label="Next section">
-              <TriggerField label="Next section" value={control.nextSection} control={control} inputs={inputs} onChange={setTrigger("nextSection")} />
-            </Field>
-            <Field label="Previous section">
-              <TriggerField label="Previous section" value={control.previousSection} control={control} inputs={inputs} onChange={setTrigger("previousSection")} />
-            </Field>
-          </div>
-        </section>
-      ) : (
-        <section className="control-card no-print">
-          <h2>Sections</h2>
-          <p className="hint">One trigger per place in the song: the first starts section 1 of whichever song is showing, the second section 2, and so on. Set it up once for the whole set. A section can have its own trigger instead, in its Timing card on the Songs page.</p>
-          <ol className="slot-list">
+      <PageSection className="no-print" title="Sections" description="How a song moves from one section to the next. A section can also have a trigger of its own, on its Timing tab on the Songs page.">
+        <Panel title="How sections are cued">
+          <Row stack>
+            <ChoiceCards
+              label="How sections are cued"
+              value={control.cueing ?? "jump"}
+              onChange={(cueing: "jump" | "step") => set({ cueing })}
+              options={[
+                { value: "step", title: "Step through each song", text: "Each cue moves the song on to its next section, in order. Best when the cues come from what the band already does, like a guitarist's scene switches, which repeat through a song." },
+                { value: "jump", title: "A trigger per section", text: "Each section has its own trigger that starts it straight away. Best with a pad or button per section, or someone at the laptop." },
+              ]}
+            />
+          </Row>
+        </Panel>
+        {step ? (
+          <>
+            <Panel
+              title="Cues"
+              description="Any of these moves whichever song is showing on to its next section. Add every switch that marks a section change, such as each scene switch on a guitar modeler. Linked sections move on by themselves."
+              footer="QLC+ 5 answers every message in this list. QLC+ 4 answers only one message per control, so with QLC+ 4 have each device also send one shared message (many modelers can send two per switch) and make that your only cue."
+            >
+              {(control.cues ?? []).map((t, i) => (
+                <Row key={`${t.device}/${t.kind}/${t.number}/${i}`} label={`Cue ${i + 1}`} hint="Moves the song on">
+                  <TriggerField label={`cue ${i + 1}`} value={t} control={control} inputs={inputs} onChange={setCue(i)} />
+                </Row>
+              ))}
+              <Row label="Add a cue" hint="Learn, then press the switch">
+                <TriggerField key={`add-${(control.cues ?? []).length}`} label="a new cue" value={undefined} inherited="Not set" control={control} inputs={inputs} onChange={setCue((control.cues ?? []).length)} />
+              </Row>
+            </Panel>
+            <Panel title="When a cue is missed or doubled">
+              <Row label="Next section">
+                <TriggerField label="Next section" value={control.nextSection} control={control} inputs={inputs} onChange={setTrigger("nextSection")} />
+              </Row>
+              <Row label="Previous section">
+                <TriggerField label="Previous section" value={control.previousSection} control={control} inputs={inputs} onChange={setTrigger("previousSection")} />
+              </Row>
+            </Panel>
+          </>
+        ) : (
+          <Panel title="A trigger per place in the song" description="The first starts section 1 of whichever song is showing, the second section 2, and so on: set it up once for the whole set.">
             {Array.from({ length: slotCount }, (_, i) => {
               const names = songs.flatMap((s) => (s.sections[i] ? [s.sections[i]!.name] : []));
               const unique = [...new Set(names)];
               return (
-                <li key={i} className="slot-row">
-                  <span className="slot-num">{i + 1}</span>
-                  <span className="slot-names" title={names.join(", ")}>
-                    {unique.length ? unique.slice(0, 4).join(", ") + (unique.length > 4 ? " …" : "") : <em>No song has this many sections yet</em>}
-                  </span>
+                <Row key={i} className="slot-prow" label={`Section ${i + 1}`} hint={unique.length ? unique.slice(0, 4).join(", ") + (unique.length > 4 ? " …" : "") : "No song has this many sections yet"}>
                   <TriggerField label={`section ${i + 1}`} value={control.slots[i] ?? undefined} control={control} inputs={inputs} onChange={setSlot(i)} />
-                </li>
+                </Row>
               );
             })}
-          </ol>
-        </section>
-      )}
+          </Panel>
+        )}
+      </PageSection>
 
-      <section className="control-card no-print">
-        <h2>Between songs</h2>
-        <p className="hint">Next and previous move through the set in order{sets.length > 1 ? <> (now <strong>{currentSet.name}</strong>; choose another set on the Export page)</> : null}. A song can also have its own trigger that jumps straight to it, such as a different preset on your amp modeler for each song.</p>
-        <div className="control-pairs">
-          <Field label="Next song">
+      <PageSection
+        className="no-print"
+        title="Songs"
+        description={
+          <>
+            Moving through the set{sets.length > 1 ? <> (now <strong>{currentSet.name}</strong>; choose another set on the Export page)</> : null}, in order or straight to a song.
+          </>
+        }
+      >
+        <Panel title="Next and previous">
+          <Row label="Next song">
             <TriggerField label="Next song" value={control.nextSong} control={control} inputs={inputs} onChange={setTrigger("nextSong")} />
-          </Field>
-          <Field label="Previous song">
+          </Row>
+          <Row label="Previous song">
             <TriggerField label="Previous song" value={control.previousSong} control={control} inputs={inputs} onChange={setTrigger("previousSong")} />
-          </Field>
-        </div>
-        <ol className="slot-list">
+          </Row>
+        </Panel>
+        <Panel title="Jump to a song" description="Optional: a trigger that goes straight to a song, such as a different preset on your amp modeler for each one.">
           {order.map(({ song }, i) => (
-            <li key={song.id} className="slot-row">
-              <span className="slot-num">{i + 1}</span>
-              <span className="slot-names">
-                <strong>{song.title || "Untitled song"}</strong>
-              </span>
+            <Row key={song.id} label={`${i + 1}. ${song.title || "Untitled song"}`}>
               <TriggerField
                 label={`jump to ${song.title}`}
                 value={song.trigger}
@@ -247,35 +232,37 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
                   store.updateSong({ ...song, trigger: t });
                 }}
               />
-            </li>
+            </Row>
           ))}
-        </ol>
-      </section>
+        </Panel>
+      </PageSection>
 
-      <section className="control-card no-print">
-        <h2>Safe look and blackout</h2>
-        <p className="hint">One of each for the whole set, beside the song pages. Safe look stops whatever is running and brings up a steady wash with the moving heads at home: use it while you talk between songs, or to get out of trouble. After it, the next cue carries on from where the song was. Blackout switches QLC+'s blackout on, and off again.</p>
-        <div className="control-pairs">
-          <Field label="Safe look">
+      <PageSection className="no-print" title="Safe look and blackout" description="One of each for the whole set, beside the song pages in QLC+.">
+        <Panel title="Triggers">
+          <Row label="Safe look" hint="Stops whatever is running and brings up a steady wash, the moving heads at home: for talking between songs, or getting out of trouble. The next cue carries on from where the song was.">
             <TriggerField label="Safe look" value={control.safeLook} control={control} inputs={inputs} onChange={setTrigger("safeLook")} />
-          </Field>
-          <Field label="Blackout">
+          </Row>
+          <Row label="Blackout" hint="Switches QLC+'s blackout on, and off again.">
             <TriggerField label="Blackout" value={control.blackout} control={control} inputs={inputs} onChange={setTrigger("blackout")} />
-          </Field>
-        </div>
+          </Row>
+        </Panel>
         <SafeLookEditor style={control.safeLookStyle ?? {}} rig={store.project.rig} onChange={(safeLookStyle) => set({ safeLookStyle: Object.keys(safeLookStyle).length ? safeLookStyle : undefined })} />
-      </section>
+      </PageSection>
 
       <GearCard control={control} onChange={store.setControl} fixtures={store.fixtures} inputUniverses={inputs.map((i) => i.universe)} />
 
-      <section className="control-card cheat-sheet">
-        <div className="cheat-head">
-          <h2>Cheat sheet{sets.length > 1 ? `: ${currentSet.name}` : ""}</h2>
+      <PageSection
+        className="cheat-sheet"
+        title={`Cheat sheet${sets.length > 1 ? `: ${currentSet.name}` : ""}`}
+        description={<span className="no-print">What each pad, switch and preset does, song by song. Print it and tape it to the floor or the laptop.</span>}
+        control={
           <button type="button" className="ghost no-print" onClick={() => window.print()}>
             <Icon name="printer" size={16} /> Print
           </button>
-        </div>
-        <p className="hint no-print">What each pad, switch and preset does, song by song. Print it and tape it to the floor or the laptop.</p>
+        }
+      >
+        <div className="cheat-body">
+        <Panel title="The whole set">
         <table className="cheat-table cheat-global">
           <tbody>
             {(
@@ -300,12 +287,9 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
             ))}
           </tbody>
         </table>
+        </Panel>
         {order.map(({ song }, n) => (
-          <div key={song.id} className="cheat-song">
-            <h3>
-              {n + 1}. {song.title || "Untitled song"}
-              {song.trigger && <small> · jump here with {triggerText(song.trigger, control)}</small>}
-            </h3>
+          <Panel key={song.id} className="cheat-song" title={`${n + 1}. ${song.title || "Untitled song"}`} description={song.trigger ? `Jump here with ${triggerText(song.trigger, control)}` : undefined}>
             <table className="cheat-table">
               <tbody>
                 {song.sections.map((s, i) => {
@@ -338,9 +322,10 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
                 })}
               </tbody>
             </table>
-          </div>
+          </Panel>
         ))}
-      </section>
+        </div>
+      </PageSection>
 
       <div className="page-actions no-print">
         <button className="primary" onClick={onNext}>
@@ -373,34 +358,31 @@ function SafeLookEditor({ style, rig, onChange }: { style: SafeLookStyle; rig: R
   const section = safeLookSong(style).sections[0]!;
   const named = (c: string) => (c.startsWith("#") ? c : (COLORS.find((x) => x.id === c)?.label ?? c));
   return (
-    <div className="safe-look">
-      <h3>The safe look</h3>
-      <div className="safe-look-body">
+    <Panel title="The safe look" className="safe-look">
+      <Row stack className="safe-look-preview-row">
         <div className="safe-look-preview" aria-hidden="true">
           {rig.fixtures.length ? <StagePreview section={section} rig={rig} compact /> : <p className="hint">Set up your stage to see a preview.</p>}
         </div>
-        <div className="safe-look-fields">
-          <Field label="Color" hint={`${named(color)}. A color you choose goes on every light, the front lights too.`}>
-            <div className="safe-swatches" role="radiogroup" aria-label="Safe look color">
-              {[...SAFE_SWATCHES, ...(SAFE_SWATCHES.includes(color) || color.startsWith("#") ? [] : [color])].map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={color === c} className={color === c ? "lo on" : "lo"} onClick={() => put({ color: c })} title={named(c)} aria-label={named(c)}>
-                  <i style={{ background: cssColor(c) }} />
-                </button>
-              ))}
-              <label className={color.startsWith("#") ? "safe-custom on" : "safe-custom"} title="Any color">
-                <input type="color" value={color.startsWith("#") ? color : "#ffbe78"} onChange={(e) => put({ color: e.target.value })} aria-label="Custom safe look color" />
-                Other
-              </label>
-            </div>
-          </Field>
-          <Field label="Brightness">
-            <Segmented label="Safe look brightness" value={String(SAFE_LEVELS.find((x) => x.level === level)?.level ?? SAFE_LOOK_DEFAULT_LEVEL)} onChange={(v) => put({ level: Number(v) })} options={SAFE_LEVELS.map((x) => ({ value: String(x.level), label: x.label, title: `${Math.round(x.level * 100)}%` }))} />
-          </Field>
-          <Field label="Moving heads" hint="Either way they go to their home position, so they're ready for the next song.">
-            <Segmented label="Moving heads in the safe look" value={style.heads ?? "home"} onChange={(v) => put({ heads: v as SafeLookStyle["heads"] })} options={[{ value: "home", label: "Lit" }, { value: "off", label: "Dark" }]} />
-          </Field>
+      </Row>
+      <Row label="Color" hint={`${named(color)}. A color you choose goes on every light, the front lights too.`}>
+        <div className="safe-swatches" role="radiogroup" aria-label="Safe look color">
+          {[...SAFE_SWATCHES, ...(SAFE_SWATCHES.includes(color) || color.startsWith("#") ? [] : [color])].map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={color === c} className={color === c ? "lo on" : "lo"} onClick={() => put({ color: c })} title={named(c)} aria-label={named(c)}>
+              <i style={{ background: cssColor(c) }} />
+            </button>
+          ))}
+          <label className={color.startsWith("#") ? "safe-custom on" : "safe-custom"} title="Any color">
+            <input type="color" value={color.startsWith("#") ? color : "#ffbe78"} onChange={(e) => put({ color: e.target.value })} aria-label="Custom safe look color" />
+            Other
+          </label>
         </div>
-      </div>
-    </div>
+      </Row>
+      <Row label="Brightness">
+        <Segmented label="Safe look brightness" value={String(SAFE_LEVELS.find((x) => x.level === level)?.level ?? SAFE_LOOK_DEFAULT_LEVEL)} onChange={(v) => put({ level: Number(v) })} options={SAFE_LEVELS.map((x) => ({ value: String(x.level), label: x.label, title: `${Math.round(x.level * 100)}%` }))} />
+      </Row>
+      <Row label="Moving heads" hint="Either way they go to their home position, ready for the next song.">
+        <Segmented label="Moving heads in the safe look" value={style.heads ?? "home"} onChange={(v) => put({ heads: v as SafeLookStyle["heads"] })} options={[{ value: "home", label: "Lit" }, { value: "off", label: "Dark" }]} />
+      </Row>
+    </Panel>
   );
 }

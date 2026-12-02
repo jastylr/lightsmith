@@ -10330,3 +10330,98 @@ dialog.shortcuts {
     padding: 1rem 0.85rem 1.1rem;
   }
 }
+
+/* Show control in sections. */
+.inline-label {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-left: 0.4rem;
+}
+.device-prow .device-name {
+  max-width: 18rem;
+  font-weight: 560;
+}
+.prow-control .trigger-field {
+  width: min(100%, 30rem);
+  background: var(--deck);
+}
+.prow-control .choices {
+  width: 100%;
+}
+.slot-prow .prow-label small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.safe-look-preview-row .safe-look-preview {
+  width: 100%;
+  max-width: 40rem;
+  margin: 0 auto;
+}
+.cheat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.panel .gear-help summary {
+  font-size: 0.88rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+@media print {
+  .psection.cheat-sheet {
+    background: #fff !important;
+    color: #000 !important;
+    border: 0;
+    padding: 0;
+  }
+  .psection.cheat-sheet .psection-title h2 {
+    color: #000;
+  }
+  .psection.cheat-sheet .psection-body {
+    border: 0;
+  }
+}
+.panel.safe-look {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cheat-body {
+  gap: 1.2rem;
+}
+.panel .cheat-table th,
+.panel .cheat-table td {
+  padding: 0.5rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+.panel .cheat-table tr:last-child th,
+.panel .cheat-table tr:last-child td {
+  border-bottom: 0;
+}
+@media print {
+  .psection.cheat-sheet .panel-box {
+    background: #fff !important;
+    border: 1px solid #bbb;
+  }
+  .psection.cheat-sheet .panel-title h3,
+  .psection.cheat-sheet .panel-title p {
+    color: #000;
+  }
+  .panel.cheat-song {
+    break-inside: avoid;
+  }
+}
+@media (max-width: 640px) {
+  .panel-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .psection-head {
+    flex-wrap: wrap;
+  }
+}
+.panel .gear-help summary {
+  background: none;
+  padding: 0;
+}
