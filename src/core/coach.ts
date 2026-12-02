@@ -7,7 +7,7 @@
  * data and never change what they're given.
  */
 import { isBlackout, newSection, type Section, type Song } from "./model";
-import { COLOR_CHANGES, MOODS, moodById, type ColorChange } from "./presets";
+import { COLOR_CHANGES, MOODS, MOVEMENTS, colorById, hexToRgb, moodById, patternById, type ColorChange } from "./presets";
 
 /** One suggestion. `fix` (when there is one) returns the song with it applied. */
 export interface CoachTip {
@@ -180,9 +180,11 @@ export interface Variation {
   patch: Partial<Section>;
 }
 
-const MOVING_PATTERNS = ["waves", "stripes", "sineWave", "fillCenter", "circles", "alternate", "marquee", "plasma", "sparkle", "rainfall", "drizzle", "starfield", "bubbles", "slowWaves", "drift"];
-const CALM_PATTERNS = ["drift", "slowWaves", "solid", "snow", "starfield"];
-const HEAD_MOVES = ["sweep", "circle", "figure8", "diamond", "leaf", "ballyhoo"];
+/** Patterns that read as busy from the back of the room. */
+const BOLD_PATTERNS = ["marquee", "alternate", "stripes", "waves", "fillCenter", "circles", "sineWave", "fillUp"];
+/** Patterns that read as still, or nearly. */
+const CALM_PATTERNS = ["solid", "drift", "slowWaves", "snow", "starfield"];
+const BIG_MOVES = ["ballyhoo", "figure8", "diamond", "circle"];
 
 /** A small, repeatable shuffle: the same seed gives the same picks. */
 function pick<T>(list: T[], seed: number, avoid?: T): T {
@@ -192,48 +194,146 @@ function pick<T>(list: T[], seed: number, avoid?: T): T {
   return pool[i]!;
 }
 
+/** Brightness settings without the ones that dim (all of them, or one kind of light's). */
+function unDimmed(b: Section["brightness"], only?: keyof NonNullable<Section["brightness"]>): Section["brightness"] {
+  if (!b) return undefined;
+  const out = Object.fromEntries(Object.entries(b).filter(([job, v]) => (only && job !== only) || (v ?? 1) >= 1));
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A color's hue (0–360), or null for a white or grey. */
+function hueOf(c: string): number | null {
+  const rgb = c.startsWith("#") ? hexToRgb(c) : colorById(c).rgb;
+  if (!rgb) return null;
+  const [r, g, b] = rgb.map((v) => v / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max - min < 0.2) return null;
+  const d = max - min;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+/** How far a palette's colors are from another's: the mean hue distance, 0 (same) to 180. */
+function paletteDistance(a: string[], b: string[]): number {
+  const ha = a.map(hueOf).filter((h): h is number => h !== null);
+  const hb = b.map(hueOf).filter((h): h is number => h !== null);
+  if (!ha.length || !hb.length) return ha.length === hb.length ? 0 : 90;
+  const near = (h: number, list: number[]) => Math.min(...list.map((x) => Math.min(Math.abs(h - x), 360 - Math.abs(h - x))));
+  return (ha.reduce((n, h) => n + near(h, hb), 0) / ha.length + hb.reduce((n, h) => n + near(h, ha), 0) / hb.length) / 2;
+}
+
+/** How busy a look is: a moving pattern, moving heads, colors that change. */
+function busyness(look: ReturnType<typeof effectiveLook>, hasMovers: boolean): number {
+  let n = 0;
+  if (!CALM_PATTERNS.includes(look.pattern) && look.pattern !== "drizzle") n += 1;
+  if (hasMovers && look.movement !== "static" && look.movement !== "sweep") n += 1;
+  if (["bar", "2beats", "beat"].includes(look.colorChange)) n += 1;
+  return n;
+}
+
 /**
- * Three looks to try for a section: more motion, other colors, and a step up
- * in energy (or down, for a section already at the top). `seed` reshuffles.
+ * Three looks to try for a section, each a clear change you can see in a small preview: the
+ * motion turned the other way (busy if it's calm, still if it's busy), colors far from the ones it
+ * has, and the energy two steps the other way. `seed` reshuffles.
  */
 export function variationsOf(s: Section, seed: number, opts: { hasMovers: boolean }): Variation[] {
   const look = effectiveLook(s);
   const out: Variation[] = [];
 
-  const pattern = pick(MOVING_PATTERNS, seed, look.pattern);
-  const move = opts.hasMovers ? pick(HEAD_MOVES, seed + 7, look.movement) : undefined;
-  out.push({
-    id: "motion",
-    label: "More motion",
-    description: move ? "A moving pattern, and the heads on the move" : "A moving pattern across the lights",
-    patch: { pattern, ...(move ? { movement: move } : {}) },
-  });
+  if (busyness(look, opts.hasMovers) >= 2) {
+    out.push({
+      id: "still",
+      label: "Hold still",
+      description: opts.hasMovers ? "A steady wash in the same colors, the heads parked: let the music move" : "A steady wash in the same colors: let the music move",
+      patch: { pattern: "solid", ...(opts.hasMovers ? { movement: "static" } : {}), colorChange: "hold" },
+    });
+  } else {
+    const pattern = pick(BOLD_PATTERNS, seed, look.pattern);
+    const move = opts.hasMovers ? pick(BIG_MOVES, seed + 7, look.movement) : undefined;
+    out.push({
+      id: "motion",
+      label: "More motion",
+      description: move ? "A fast pattern, quicker color changes, the heads in big moves" : "A fast pattern and quicker color changes",
+      patch: {
+        pattern,
+        patternSpeed: 2,
+        // The pattern runs on the backdrop: make sure it can be seen there, in all the colors,
+        // switching (a dimmed, one-color backdrop hides any pattern).
+        colorLayout: { ...s.colorLayout, backdrop: "mix" },
+        colorSwitch: { ...s.colorSwitch, backdrop: true },
+        brightness: unDimmed(s.brightness, "backdrop"),
+        colorChange: fasterChange(fasterChange(look.colorChange)),
+        colorFade: false,
+        ...(move ? { movement: move, moverShape: { ...s.moverShape, size: 1.5 }, moverSpread: "chase" as const, moverBeats: s.beatsPerBar } : {}),
+      },
+    });
+  }
 
-  const otherMoods = MOODS.filter((m) => m.id !== "custom" && m.colors.join() !== look.palette.join());
-  const mood = pick(otherMoods, seed + 3);
+  // The moods' palettes farthest from this one's colors; the seed picks among the three farthest.
+  const palettes = MOODS.filter((m) => m.id !== "custom" && m.colors.length > 1)
+    .map((m) => ({ m, d: paletteDistance(m.colors, look.palette) }))
+    .sort((a, b) => b.d - a.d);
+  const mood = pick(palettes.slice(0, 3), seed + 3).m;
   out.push({
     id: "colors",
     label: "Other colors",
-    description: `The ${mood.label.toLowerCase()} colors, keeping everything else`,
+    description: `The ${mood.label.toLowerCase()} colors, far from yours; everything else as it is`,
     patch: { colors: [...mood.colors], colorLayout: undefined },
   });
 
-  if (s.energy < 5) {
+  if (s.energy <= 3) {
     out.push({
       id: "bigger",
       label: "Bigger",
-      description: "More energy, faster color changes and a pulse on the beat",
-      patch: { energy: s.energy + 1, colorChange: fasterChange(look.colorChange), effects: { ...s.effects, beatPulse: true } },
+      description: "Two steps more energy: brighter, faster, a pulse on the beat and sparkle",
+      patch: { energy: Math.min(5, s.energy + 2), brightness: unDimmed(s.brightness), colorSwitch: undefined, colorChange: fasterChange(fasterChange(look.colorChange)), patternSpeed: s.patternSpeed ? Math.min(4, s.patternSpeed * 2) : undefined, effects: { ...s.effects, beatPulse: true, sparkle: true } },
     });
   } else {
     out.push({
       id: "calmer",
       label: "A breath",
-      description: "A step down: less energy, slower changes, a gentler pattern",
-      patch: { energy: 4, colorChange: slowerChange(look.colorChange), pattern: pick(CALM_PATTERNS, seed + 5, look.pattern) },
+      description: "Two steps down: dimmer, a gentle pattern, slow changes, no effects",
+      patch: {
+        energy: Math.max(1, s.energy - 2),
+        colorChange: slowerChange(slowerChange(look.colorChange)),
+        pattern: pick(CALM_PATTERNS.filter((p) => p !== "solid"), seed + 5, look.pattern),
+        patternSpeed: undefined,
+        ...(opts.hasMovers ? { movement: "sweep" } : {}),
+        effects: { strobeColor: s.effects.strobeColor, strobeRate: s.effects.strobeRate },
+      },
     });
   }
   return out;
+}
+
+/** What a variation changes, as short lines to show under it ("Pattern: Marquee, double speed"). */
+export function variationChanges(s: Section, patch: Partial<Section>): string[] {
+  const was = effectiveLook(s);
+  const now = effectiveLook({ ...s, ...patch });
+  const lines: string[] = [];
+  if (now.pattern !== was.pattern || (patch.patternSpeed ?? s.patternSpeed) !== s.patternSpeed) {
+    const sp = patch.patternSpeed;
+    lines.push(`Pattern: ${patternById(now.pattern).label}${sp === 2 ? ", double speed" : sp === 4 ? ", very fast" : ""}`);
+  }
+  if (now.movement !== was.movement) lines.push(now.movement === "static" ? "Heads: parked" : `Heads: ${MOVEMENTS.find((m) => m.id === now.movement)?.label ?? now.movement}${patch.moverShape?.size && patch.moverShape.size > 1 ? ", bigger" : ""}`);
+  if (now.palette.join() !== was.palette.join()) lines.push(`Colors: ${now.palette.map((c) => (c.startsWith("#") ? c : colorById(c).label.toLowerCase())).join(", ")}`);
+  if (now.colorChange !== was.colorChange) lines.push(now.colorChange === "hold" ? "Colors hold" : `Colors change ${colorChangeLabel(now.colorChange).toLowerCase()}`);
+  if (patch.energy !== undefined && patch.energy !== s.energy) lines.push(`Energy ${s.energy} → ${patch.energy}`);
+  const dimmed = (b: Section["brightness"]) => Object.entries(b ?? {}).filter(([, v]) => (v ?? 1) < 1).map(([k]) => k);
+  const raised = "brightness" in patch ? dimmed(s.brightness).filter((k) => !dimmed(patch.brightness).includes(k)) : [];
+  const jobName: Record<string, string> = { backdrop: "backdrop", side: "side lights", mover: "moving heads", front: "front lights", floor: "floor lights" };
+  if (raised.length) lines.push(`The ${raised.map((k) => jobName[k] ?? k).join(" and ")} back to full brightness`);
+  if (patch.colorLayout?.backdrop === "mix" && s.colorLayout?.backdrop !== undefined && s.colorLayout.backdrop !== "mix") lines.push("The backdrop in all your colors");
+  const fx = patch.effects;
+  if (fx) {
+    const on = (["beatPulse", "sparkle"] as const).filter((k) => fx[k] && !s.effects[k]);
+    const off = (["lightning", "strobe", "blinder", "beatPulse", "sparkle"] as const).filter((k) => !fx[k] && s.effects[k]);
+    const name = { lightning: "lightning", strobe: "strobe", blinder: "blinder", beatPulse: "beat pulse", sparkle: "sparkle" };
+    if (on.length) lines.push(`Adds ${on.map((k) => name[k]).join(" and ")}`);
+    if (off.length) lines.push(`No ${off.map((k) => name[k]).join(" or ")}`);
+  }
+  return lines;
 }
 
 /** The color-change label, for describing a variation. */

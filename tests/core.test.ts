@@ -26,7 +26,7 @@ import {
   ARCS,
   coachSong,
   variationsOf,
-  effectiveLook,
+  variationChanges,
   strobeOnlyLights,
   emptyShowControl,
   normalizeProject,
@@ -1509,17 +1509,43 @@ test("show coach: a chorus that doesn't lift, no ending, still heads, a flat son
   assert.ok(coachSong(flat, { hasMovers: false }).some((t) => t.id === "flat"));
 });
 
-test("variations: three different looks, repeatable for a seed", () => {
-  const s = { ...newSection("verse", 120), energy: 3 };
+test("variations: three clear changes, repeatable for a seed", () => {
+  // A calm verse (solid wash, heads still, colors holding) gets more motion.
+  const s = { ...newSection("verse", 120), energy: 3, pattern: "solid", movement: "static", colorChange: "hold" as const };
   const a = variationsOf(s, 1, { hasMovers: true });
   assert.deepEqual(a.map((x) => x.id), ["motion", "colors", "bigger"]);
   assert.deepEqual(variationsOf(s, 1, { hasMovers: true }), a, "same seed, same picks");
-  assert.notEqual(a[0]!.patch.pattern, effectiveLook(s).pattern);
-  assert.ok(a[0]!.patch.movement, "the heads move too when there are some");
+  assert.notEqual(a[0]!.patch.pattern, "solid");
+  assert.equal(a[0]!.patch.patternSpeed, 2, "and fast");
+  assert.ok(a[0]!.patch.movement && a[0]!.patch.movement !== "static", "the heads move too when there are some");
+  assert.equal(a[0]!.patch.colorChange, "2bars", "colors change, two steps faster than holding");
   assert.ok(!variationsOf(s, 1, { hasMovers: false })[0]!.patch.movement);
-  assert.notDeepEqual(a[1]!.patch.colors, effectiveLook(s).palette);
-  assert.equal(a[2]!.patch.energy, 4);
-  assert.equal(variationsOf({ ...s, energy: 5 }, 1, { hasMovers: false })[2]!.id, "calmer");
+  assert.equal(a[2]!.patch.energy, 5, "two steps up");
+  assert.ok(a[2]!.patch.effects?.beatPulse && a[2]!.patch.effects?.sparkle);
+
+  // Other colors are far from the section's: violet and blue never become indigo and blue.
+  const violet = { ...s, colors: ["violet", "blue", "white"] };
+  for (let seed = 0; seed < 12; seed++) {
+    const c = variationsOf(violet, seed, { hasMovers: true })[1]!.patch.colors!;
+    assert.ok(!c.includes("violet") && !c.includes("blue") && !c.includes("indigo"), `seed ${seed}: ${c.join(", ")}`);
+  }
+
+  // A backdrop dimmed to 10% in one color would hide any pattern: more motion lights it up.
+  const dim = { ...s, colorLayout: { backdrop: ["white"] }, colorSwitch: { backdrop: false }, brightness: { backdrop: 0.1, side: 0.5 } };
+  const m = variationsOf(dim, 1, { hasMovers: true })[0]!.patch;
+  assert.equal(m.colorLayout?.backdrop, "mix");
+  assert.equal(m.colorSwitch?.backdrop, true);
+  assert.deepEqual(m.brightness, { side: 0.5 }, "the backdrop's dimming goes, the side lights' stays");
+  assert.equal(variationsOf(dim, 1, { hasMovers: true })[2]!.patch.brightness, undefined, "bigger: nothing dimmed");
+  assert.ok(variationChanges(dim, m).includes("The backdrop in all your colors"));
+
+  // A busy section (moving pattern, moving heads, fast colors) is offered stillness instead.
+  const busy = { ...s, energy: 5, pattern: "marquee", movement: "figure8", colorChange: "beat" as const, effects: { beatPulse: true } };
+  const b = variationsOf(busy, 2, { hasMovers: true });
+  assert.deepEqual(b.map((x) => x.id), ["still", "colors", "calmer"]);
+  assert.deepEqual([b[0]!.patch.pattern, b[0]!.patch.movement, b[0]!.patch.colorChange], ["solid", "static", "hold"]);
+  assert.equal(b[2]!.patch.energy, 3, "two steps down");
+  assert.ok(!b[2]!.patch.effects?.beatPulse, "and the effects off");
 });
 
 test("song builder: structure, vibe, arc and moments make the sections", () => {

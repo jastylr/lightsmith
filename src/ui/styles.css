@@ -10582,3 +10582,57 @@ body.resizing-stage {
   cursor: col-resize;
   user-select: none;
 }
+/* Variations: yours and the three in a 2 × 2 grid, big enough to see the difference. */
+dialog.variations {
+  width: min(1180px, calc(100vw - 2rem));
+  overflow-y: auto;
+}
+.variations-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 760px) {
+  .variations-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.variation {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  column-gap: 0.9rem;
+  align-items: start;
+}
+.variation > .variation-stage {
+  grid-row: 1 / span 2;
+}
+.variation > button {
+  justify-self: start;
+  align-self: end;
+}
+.variation-changes {
+  list-style: none;
+  margin: 0.45rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.variation-changes li::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tungsten);
+  margin: 0 0.45rem 0.12rem 0;
+}
+@media (max-width: 1000px) {
+  .variation {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .variation > .variation-stage {
+    grid-row: auto;
+  }
+}

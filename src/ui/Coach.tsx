@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { coachSong, variationsOf, type CoachTip, type Rig, type Section, type Sequence, type Song } from "../core";
+import { coachSong, variationChanges, variationsOf, type CoachTip, type Rig, type Section, type Sequence, type Song } from "../core";
 import { Icon } from "./icons";
 import { StagePreview } from "./StagePreview";
 import { toast } from "./Toast";
@@ -148,7 +148,7 @@ export function VariationsDialog({ s, rig, sequences, hasMovers, onApply, onClos
         <header className="variations-head">
           <div>
             <h2 id="variations-title">Variations on {s.name}</h2>
-            <p className="hint">Three other ways this section could look. Use one to make it this section's look; Undo brings yours back.</p>
+            <p className="hint">Three clearly different takes on this section, each one change at a time. Use one to make it this section's look; Undo brings yours back.</p>
           </div>
           <button type="button" className="icon-button" onClick={() => ref.current?.close()} aria-label="Close">
             <Icon name="x" size={16} />
@@ -172,6 +172,11 @@ export function VariationsDialog({ s, rig, sequences, hasMovers, onApply, onClos
               <figcaption>
                 <strong>{v.label}</strong>
                 <span>{v.description}</span>
+                <ul className="variation-changes">
+                  {variationChanges(s, v.patch).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
               </figcaption>
               <button
                 type="button"
