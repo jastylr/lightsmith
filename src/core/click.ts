@@ -66,6 +66,12 @@ export interface ClickSettings {
   leadIn: number;
   /** The count-in's words: "1, 2, 3, 4" (up) or "4, 3, 2, 1" (down). */
   countInWords: "up" | "down";
+  /**
+   * Beats of click left between the end of a countdown ("1", "go") and the change, 0–3. With 0
+   * the count ends on the last beat before it. Not for the guide-track style, whose "2, 3, 4"
+   * are the bar's own beats.
+   */
+  countGap: number;
 }
 
 /**
@@ -110,11 +116,11 @@ export const CLICK_SOUNDS: { id: ClickSound; label: string; hint: string }[] = [
   { id: "classic", label: "Metronome", hint: "A mechanical metronome: a bell on the one, a tick on the rest" },
 ]
 
-export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countStyle: "bar", sound: "beep", announceSong: true, leadIn: 0, countInWords: "up" };
+export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countStyle: "bar", sound: "beep", announceSong: true, leadIn: 0, countInWords: "up", countGap: 0 };
 
 export function clickSettings(p?: Partial<ClickSettings>): ClickSettings {
   const s = { ...DEFAULT_CLICK, ...(p?.countdowns === false && !p.countStyle ? { countStyle: "off" as const } : {}), ...(p ?? {}) };
-  return { ...s, leadIn: Math.max(0, Math.min(4, Math.round(s.leadIn))), countIn: Math.max(0, Math.min(4, Math.round(s.countIn))), clickLevel: clamp01(s.clickLevel), voiceLevel: clamp01(s.voiceLevel) };
+  return { ...s, leadIn: Math.max(0, Math.min(4, Math.round(s.leadIn))), countIn: Math.max(0, Math.min(4, Math.round(s.countIn))), countGap: Math.max(0, Math.min(3, Math.round(s.countGap) || 0)), clickLevel: clamp01(s.clickLevel), voiceLevel: clamp01(s.voiceLevel) };
 }
 
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.8);
@@ -252,7 +258,7 @@ export function clickPlan(
     const before = beats.filter((b) => b.ms < target - Math.max(1, b.beatMs / 2));
     if (!before.length || !text.trim()) return;
     const per = before.at(-1)!.perBar;
-    const n = before.length;
+    let n = before.length;
     if (style === "off") {
       const one = Math.max(0, n - per);
       const k = before[one]!.ms + lengthOf(text) <= target - 40 || one < per ? one : one - per;
@@ -270,6 +276,8 @@ export function clickPlan(
       return;
     }
     const slots: { ms: number; word: string }[] = [];
+    // Beats of click left after the count, as many as fit (the count needs at least one beat).
+    n = Math.max(1, n - set.countGap);
     if (style === "ready-go") {
       slots.push({ ms: before[Math.max(0, n - (n >= 3 ? 3 : 2))]!.ms, word: "ready" }, { ms: before[n - 1]!.ms, word: "go" });
       if (n < 2) slots.shift();

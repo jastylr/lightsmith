@@ -3,7 +3,7 @@
 // timeline in QLC+ that plays it with the lights.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkWorkspace, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, cuePreview, clickSounds, clickSample, clickBeats, offGrid, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
+import { checkWorkspace, clickSettings, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, cuePreview, clickSounds, clickSample, clickBeats, offGrid, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 // These tests are about what they name (and count "3, 2, 1" unless they say otherwise); the song's name, announced before the count-in, is tested on its own.
@@ -215,6 +215,18 @@ test("the metronome (exact lengths): a section a little over whole beats doesn't
   // And one a little short of whole beats (15.9) keeps its last beat, counting into the change as usual.
   const q = clickPlan(song([sec("intro", "Intro", 2), sec("verse", "Guitar Intro", 3.975), sec("verse", "Verse 1", 2)]), { countIn: 0, announceSong: false, countStyle: "numbers" }, undefined, { exact: true });
   assert.deepEqual(q.voice.filter((v) => v.kind === "count" && v.ms > 4000).map((v) => v.ms), [10500, 11000, 11500]);
+});
+
+test("beats after the count: the countdown ends that many beats early, leaving clicks before the change", () => {
+  // 120 BPM: the chorus starts at 8 s (after a 4-bar intro, no count-in); beats every 500 ms.
+  const s = song([sec("intro", "Intro", 4), sec("chorus", "Chorus", 2)]);
+  const counts = (set: Parameters<typeof clickPlan>[1]) => planOf(s, { countIn: 0, ...set }).voice.filter((v) => v.kind === "count").map((v) => [v.ms, v.text]);
+  assert.deepEqual(counts({}), [[6500, "3"], [7000, "2"], [7500, "1"]]);
+  assert.deepEqual(counts({ countGap: 2 }), [[5500, "3"], [6000, "2"], [6500, "1"]]);
+  assert.deepEqual(counts({ countStyle: "ready-go", countGap: 3 }), [[5000, "ready"], [6000, "go"]]);
+  // The guide-track style counts the bar's own beats, so it isn't moved.
+  assert.deepEqual(counts({ countStyle: "bar", countGap: 2 }), [[6500, "2"], [7000, "3"], [7500, "4"]]);
+  assert.equal(clickSettings({ countGap: 9 }).countGap, 3);
 });
 
 test("the “With click” timeline starts each section where the click does", () => {

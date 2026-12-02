@@ -123,8 +123,25 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
                   ? "The way guide tracks cue a band: the name on the first beat of the bar before the change, then that bar's own beats, “2, 3, 4”. You're counting the bar you already feel, so the change is simply the next one."
                   : set.countStyle === "off"
                   ? "Just the section's name, on the beat a bar before it."
-                  : `The count is on the beats and ends on the last one before the change${set.countStyle === "ready-go" ? " (“ready” two beats before “go”)" : ""}. The name is an announcement just before the count, wherever it fits.`}
+                  : `The count is on the beats${set.countStyle === "ready-go" ? " (“ready” two beats before “go”)" : ""} and ends ${set.countGap ? `${set.countGap === 1 ? "a beat" : `${set.countGap} beats`} early: ${["", "one more click", "two more clicks", "three more clicks"][set.countGap]}, then the change` : "on the last beat before the change"}. The name is an announcement just before the count, wherever it fits.`}
               </small>
+              {set.countStyle !== "bar" && set.countStyle !== "off" && (
+                <>
+                  <span className="field-label" style={{ marginTop: "0.75rem" }}>Beats after the count</span>
+                  <Segmented
+                    label="Beats of click between the end of the count and the change"
+                    value={String(set.countGap)}
+                    onChange={(v: string) => save({ countGap: +v })}
+                    options={[
+                      { value: "0", label: "None" },
+                      { value: "1", label: "1 beat" },
+                      { value: "2", label: "2 beats" },
+                      { value: "3", label: "3 beats" },
+                    ]}
+                  />
+                  <small className="hint">Room to breathe after “{set.countStyle === "ready-go" ? "go" : "1"}”: the clicks in between let you feel your way into the change instead of jumping straight in.</small>
+                </>
+              )}
             </div>
           )}
           <OffGridNotice store={store} songs={songs} />
