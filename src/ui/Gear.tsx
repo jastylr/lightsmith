@@ -3,7 +3,7 @@
  * what each section sends them as it starts (on a section's Timing tab).
  */
 import { GEAR_KINDS, newId, sceneOf, withScene, type GearDevice, type GearKind, type GearMessage, type Section, type ShowControl, type WsFixture } from "../core";
-import { Dropdown, Field, NumberInput, PageSection, Panel, Row } from "./controls";
+import { Dropdown, NumberInput, PageSection, Panel, Row } from "./controls";
 import { Icon } from "./icons";
 
 const KIND_OPTIONS = (Object.keys(GEAR_KINDS) as GearKind[]).map((k) => ({ value: k, label: GEAR_KINDS[k].label }));

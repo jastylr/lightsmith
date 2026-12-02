@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { DEFAULT_PAN_RANGE, DEFAULT_TILT_RANGE, DEFAULT_PAN_SECONDS, defaultHome, isDefaultHome, guessRole, isBar, mountOf, settleRig, type FixtureProfile, type Mount, type Rig, type RigFixture, type Role, type WsFixture } from "../core";
-import { DurationInput, Field, NumberInput, Panel, Row, Segmented, SwitchRow, Toggle } from "./controls";
+import { DurationInput, NumberInput, Panel, Row, Segmented, SwitchRow } from "./controls";
 import { Icon, type IconName } from "./icons";
 import { LightsList, ShowFileBar } from "./ShowFile";
 import { PositionsCard } from "./PositionsCard";
