@@ -15,13 +15,14 @@
 import { APP_NAME } from "../config";
 import { capabilityNamed, extraChannels, restingValue, openGobo, prismRange, strobeOffValue, strobeRange, type FixtureProfile, type HeadProfile } from "./fixture";
 import { newSection, stepLightColor, qlcInputChannel, stepCuesFor, triggerFor, triggerLabel, type SafeLookStyle, type Section, type ShowControl, type Trigger } from "./model";
-import { aimOf, moverTiming, moverShapeAt, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
+import { aimOf, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
 import { toMs } from "./sequences";
 import { clickFileName, clickPlan, clickSectionMs, type ClickSettings } from "./click";
 import { ensureGear, gearValues, primeValues } from "./gear";
 import { hasClock, phaseLook, sectionPhases, touchedLights, type SectionPhase } from "./stops";
 import { fadeInMs, LOOK_COLOR, strobeRateOf, isBlackout, patternSpeedOf, sectionMs } from "./model";
-import { colorById, moodById, MOVEMENTS, patternById, SPREADS, type EffectId, type RGB } from "./presets";
+import { moverEfx } from "./motion";
+import { colorById, moodById, MOVEMENTS, patternById, type EffectId, type RGB } from "./presets";
 import { cornerOf, effectTargets, fixturesWithRole, focusLights, patternTargets, stageOrder, strobeOnlyLights } from "./rig";
 import { el, getAttr, childElements, firstChild, textEl, textOf, type XmlElement } from "./xml";
 import { insertChildren, nextFunctionId, nextGroupId, nextWidgetId, qlcMajorVersion, removeWhere, setMidiListen, writePlaces, type Workspace } from "./workspace";
@@ -747,34 +748,9 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
 
     // ---- movement
     if (any(movers) && mv.algorithm) {
-      const spread = SPREADS.find((x) => x.id === s.moverSpread) ?? SPREADS[0]!;
-      const byHome = new Map<string, RigFixture[]>();
-      for (const r of movers) {
-        if (!inSet(r.fixtureId)) continue;
-        const h = aimOf(s, rig, r);
-        // Heads with different ranges need different sizes for the same sweep.
-        const k = `${h.pan},${h.tilt},${r.panRange ?? ""},${r.tiltRange ?? ""}`;
-        byHome.set(k, [...(byHome.get(k) ?? []), r]);
-      }
-      // A fan in degrees (Pro) replaces QLC+'s own even spread.
-      const fan = s.moverSpread === "offset" && s.moverShape?.fan ? s.moverShape.fan : 0;
-      for (const [k, rs] of byHome) {
-        const [pan, tilt] = k.split(",").map(Number) as [number, number];
-        const at = moverShapeAt(s.moverShape, mv, { pan, tilt }, rs[0]);
-        parts.push(
-          b.efx(`Movers ${mv.label.toLowerCase()}`, path, {
-            algorithm: mv.algorithm,
-            movers: rs,
-            width: at.width,
-            height: at.height,
-            x: at.x,
-            y: at.y,
-            rotation: at.rotation,
-            fan,
-            durationMs: moverTiming(s, mv, rig).beats * beat,
-            propagation: fan ? "Parallel" : spread.propagation,
-          }),
-        );
+      for (const g of moverEfx(s, rig, mv, movers.filter((r) => inSet(r.fixtureId)))) {
+        const { movers: rs, ...o } = g;
+        parts.push(b.efx(`Movers ${mv.label.toLowerCase()}`, path, { ...o, movers: rs }));
       }
     }
 

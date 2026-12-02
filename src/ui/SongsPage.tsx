@@ -102,6 +102,7 @@ import {
 import { AddColor, cssColor, MAX_COLORS, PaletteEditor } from "./ColorPicker";
 import { makePosition, PositionEditor, unusedSuggestions } from "./PositionsCard";
 import { SequencesCard } from "./Sequences";
+import { MotionTrace } from "./MotionTrace";
 import { atLeast, useLevel, ViewModeSwitch, type Level } from "./level";
 import { CopyLook, PresetBar } from "./PresetBar";
 import { TriggerField, triggerText } from "./TriggerField";
@@ -2806,6 +2807,11 @@ function LookEditor({
                 <Row label="Movement" hint={moveId === "static" ? "The heads hold still where they point." : "The shape they trace around where they point."}>
                   <Dropdown label="Movement" value={s.movement} options={moveOptions} onChange={(movement) => onChange({ movement })} className="wide" onHighlight={(m) => (m && m !== s.movement ? peekAt(moveOptions.find((o) => o.value === m)?.label ?? m, { movement: m }) : peekAt(null))} />
                 </Row>
+                {moveDef?.algorithm && sees("movers", "full") && (
+                  <Row stack>
+                    <MotionTrace s={s} rig={rig} movement={moveDef} names={(f) => lights.find((l) => l.id === f.fixtureId)?.name ?? `Fixture ${f.fixtureId}`} />
+                  </Row>
+                )}
                 {timing.slowed && (
                   <Row stack><div className="notice warn">
                     <Icon name="info" />

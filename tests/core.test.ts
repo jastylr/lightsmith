@@ -1698,3 +1698,31 @@ test("a section starts on a bar: counted as the transport counts, and moved by t
   assert.equal(sectionStartBar(marked, 2), 16);
   assert.ok(Math.abs(msForBar(marked, 16) - verse) < 1e-6);
 });
+
+test("the movement trace follows the EFX the export writes, as QLC+ runs it", async () => {
+  const { moverEfx, headPaths, headPoint } = await import("../src/core/index");
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs());
+  const rig = guessRig(ws.fixtures, profiles);
+  const heads = rig.fixtures.filter((f) => f.role === "mover");
+  const s = { ...newSection("verse", 120), movement: "circle", moverSpread: "chase" as const, moverShape: { rotation: 0 } };
+  generateSong({ ws, profiles, rig, song: { id: "t", title: "Trace", bpm: 120, sections: [s] } });
+  const xml = serializeWorkspace(ws);
+  const groups = moverEfx(s, rig, MOVEMENTS.find((m) => m.id === "circle")!, heads);
+  for (const g of groups) {
+    assert.ok(xml.includes(`<Width>${g.width}</Width>`) && xml.includes(`<Height>${g.height}</Height>`), "the trace's size is the exported size");
+    assert.ok(xml.includes(`Duration="${Math.round(g.durationMs)}"`));
+  }
+  const paths = headPaths(groups);
+  const p0 = paths[0]!;
+  const g = p0.efx;
+  // QLC+'s circle starts at the top of its shape: x = cos(π/2) = 0, y = cos(0) = 1.
+  const start = headPoint(p0, 0);
+  assert.ok(Math.abs(start.pan - g.x) < 1e-9 && Math.abs(start.tilt - (g.y + g.height)) < 1e-9);
+  // A quarter of the way round: x = cos(π) = -1.
+  assert.ok(Math.abs(headPoint(p0, g.durationMs / 4).pan - (g.x - g.width)) < 1e-6);
+  // Reversed, it goes round the other way.
+  assert.ok(Math.abs(headPoint({ ...p0, backward: true }, g.durationMs / 4).pan - (g.x + g.width)) < 1e-6);
+  // One after another: the next head is a share of the loop ahead.
+  if (g.movers.length > 1) assert.equal(paths[1]!.lead, 1 / (g.movers.length + 1));
+});

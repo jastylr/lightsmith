@@ -10810,3 +10810,62 @@ body.resizing-timeline {
 .live-aim.failed .live-text {
   color: var(--warn);
 }
+/* The movement trace: each head's real path, as QLC+ runs it. */
+.motion-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.motion-trace-heads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.2rem;
+}
+.motion-trace-head {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 150px;
+}
+.motion-trace-head figcaption {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.motion-trace-head figcaption strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.motion-trace .mt-bg {
+  fill: rgba(255, 255, 255, 0.03);
+  stroke: var(--line);
+}
+.motion-trace .mt-axis {
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-dasharray: 3 3;
+}
+.motion-trace .mt-edge {
+  stroke: var(--warn);
+  stroke-width: 1.5;
+}
+.motion-trace .mt-path {
+  fill: none;
+  stroke: var(--accent, var(--tungsten));
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  opacity: 0.75;
+}
+.motion-trace .mt-start {
+  fill: var(--accent, var(--tungsten));
+}
+.motion-trace .mt-dot {
+  fill: #fff;
+  stroke: var(--accent, var(--tungsten));
+  stroke-width: 2;
+}
+.motion-trace .mt-warn {
+  color: var(--warn);
+}

@@ -21,3 +21,4 @@ export * from "./click";
 export * from "./gear";
 export * from "./launcher";
 export * from "./live";
+export * from "./motion";
