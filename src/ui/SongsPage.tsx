@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { createContext, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createContext, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import {
   COLORS,
   LIBRARY,
@@ -2454,9 +2454,13 @@ function LookEditor({
     });
   };
 
+  // How wide the stage column is, when you've dragged the handle between it and the settings.
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const [stageW, setStageW] = useStageWidth();
+
   return (
     <article className="editor" aria-label={`Editing ${s.name}`}>
-      <div className="editor-layout">
+      <div className="editor-layout" ref={layoutRef} style={stageW ? ({ "--stage-user": `${stageW}px` } as CSSProperties) : undefined}>
       <header className="editor-head">
         <div className="editor-id">
           <span className="editor-num" aria-hidden="true">{index + 1}</span>
@@ -2594,6 +2598,7 @@ function LookEditor({
           {coach}
         </div>
 
+        <StageSplitter layout={layoutRef} width={stageW} onWidth={setStageW} />
         <div className="editor-controls">
           <CardNav
             ref={navRef}
@@ -4093,6 +4098,100 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
           </ol>
         </>
       )}
+    </div>
+  );
+}
+
+const STAGE_KEY = "lightsmith.stageWidth.v1";
+/** The stage column's width you dragged to (px), remembered in this browser; null is the default. */
+function useStageWidth(): [number | null, (w: number | null) => void] {
+  const [w, setW] = useState<number | null>(() => {
+    try {
+      const v = Number(localStorage.getItem(STAGE_KEY));
+      return v > 0 ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  const set = (v: number | null) => {
+    setW(v);
+    try {
+      if (v) localStorage.setItem(STAGE_KEY, String(Math.round(v)));
+      else localStorage.removeItem(STAGE_KEY);
+    } catch {
+      /* not remembered */
+    }
+  };
+  return [w, set];
+}
+
+/** The settings need about this much room to stay usable (the step tabs, a row's name and control). */
+const SETTINGS_MIN = 520;
+/** The stage column's default width for a layout this wide: the narrowest it goes. */
+const stageDefault = (layoutW: number) => Math.min(560, Math.max(340, layoutW * 0.42));
+
+/**
+ * The handle between the settings and the stage: drag it left for a bigger stage. The stage never
+ * gets narrower than its default, nor the settings narrower than they can be used. Arrow keys move
+ * it too; a double click puts it back.
+ */
+function StageSplitter({ layout, width, onWidth }: { layout: RefObject<HTMLDivElement | null>; width: number | null; onWidth: (w: number | null) => void }) {
+  const range = () => {
+    const w = layout.current?.getBoundingClientRect().width ?? 0;
+    return { min: stageDefault(w), max: Math.max(stageDefault(w), w - SETTINGS_MIN), w };
+  };
+  const current = () => {
+    const el = layout.current?.querySelector<HTMLElement>(".editor-preview");
+    return el?.getBoundingClientRect().width ?? range().min;
+  };
+  const put = (px: number) => {
+    const { min, max } = range();
+    const v = Math.max(min, Math.min(max, px));
+    onWidth(v <= min + 1 ? null : v);
+  };
+  const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const right = layout.current?.getBoundingClientRect().right ?? 0;
+    document.body.classList.add("resizing-stage");
+    const move = (ev: PointerEvent) => put(right - ev.clientX);
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      document.body.classList.remove("resizing-stage");
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  };
+  const { min, max } = range();
+  return (
+    <div
+      className="stage-splitter"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the stage preview"
+      aria-valuemin={Math.round(min)}
+      aria-valuemax={Math.round(max)}
+      aria-valuenow={Math.round(width ?? min)}
+      tabIndex={0}
+      title="Drag to make the stage bigger or smaller. Double-click to put it back."
+      onPointerDown={drag}
+      onDoubleClick={() => onWidth(null)}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 80 : 24;
+        if (e.key === "ArrowLeft") put(current() + step);
+        else if (e.key === "ArrowRight") put(current() - step);
+        else if (e.key === "Home") put(max);
+        else if (e.key === "End") onWidth(null);
+        else return;
+        e.preventDefault();
+      }}
+    >
+      <span className="stage-grip" aria-hidden="true" />
     </div>
   );
 }

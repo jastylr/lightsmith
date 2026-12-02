@@ -6293,8 +6293,10 @@ input.extra-slider:focus-visible {
   /* The stage column runs from the very top, beside the header and the settings. */
   .editor-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(340px, 42%, 560px);
-    grid-template-areas: "head stage" "controls stage";
+    /* The stage: its default width, or wider where you dragged the handle, never leaving the
+       settings less than 520px (the handle between them is 10px). */
+    grid-template-columns: minmax(0, 1fr) 10px clamp(clamp(340px, 42%, 560px), var(--stage-user, 0px), calc(100% - 530px));
+    grid-template-areas: "head split stage" "controls split stage";
     grid-template-rows: auto 1fr;
     align-items: start;
   }
@@ -6308,13 +6310,18 @@ input.extra-slider:focus-visible {
     grid-area: controls;
     min-width: 0;
   }
+  .editor-grid > .stage-splitter {
+    display: block;
+    grid-area: split;
+    grid-row: 1 / span 2;
+    align-self: stretch;
+  }
   .editor-preview {
     grid-area: stage;
     grid-row: 1 / span 2;
     position: sticky;
     top: 0.75rem;
     border-bottom: none;
-    border-left: 1px solid var(--line-soft);
     padding: 1.2rem 1.2rem 1.2rem 1.1rem;
     max-height: calc(100vh - 1.5rem);
     overflow-y: auto;
@@ -10526,4 +10533,51 @@ dialog.shortcuts {
 .event-item .stop-row.event-edit.panel-box > .prow > .prow-control {
   margin-left: 0;
   justify-content: flex-start;
+}
+
+/* The handle between the settings and the stage. */
+.stage-splitter {
+  display: none;
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+}
+.stage-splitter::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--line-soft);
+  transition: background 120ms, width 120ms;
+}
+.stage-grip {
+  position: sticky;
+  top: calc(50vh - 22px);
+  display: block;
+  width: 6px;
+  height: 44px;
+  margin: 3rem auto;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 120ms;
+}
+.stage-splitter:hover::before,
+.stage-splitter:focus-visible::before,
+body.resizing-stage .stage-splitter::before {
+  background: var(--tungsten);
+  width: 2px;
+}
+.stage-splitter:hover .stage-grip,
+.stage-splitter:focus-visible .stage-grip,
+body.resizing-stage .stage-grip {
+  background: var(--tungsten);
+}
+.stage-splitter:focus-visible {
+  outline: none;
+}
+body.resizing-stage {
+  cursor: col-resize;
+  user-select: none;
 }
