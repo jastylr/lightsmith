@@ -201,6 +201,22 @@ test("a section that isn't whole beats (marked on a live recording) keeps the cl
   assert.equal(offGrid({ bars: 4 }), false);
 });
 
+test("the metronome (exact lengths): a section a little over whole beats doesn't count “1” onto the change", () => {
+  // 120 BPM: a guitar intro of 4.025 bars (16.1 beats) ends 50 ms after a beat. That beat is the
+  // verse's downbeat in all but name: no click of its own, and the countdown ends a beat before it.
+  const s = song([sec("intro", "Intro", 2), sec("verse", "Guitar Intro", 4.025), sec("verse", "Verse 1", 2)]);
+  const p = clickPlan(s, { countIn: 0, announceSong: false, countStyle: "numbers" }, undefined, { exact: true });
+  const verse = 4000 + 8050;
+  const counts = p.voice.filter((v) => v.kind === "count" && v.ms > 4000).map((v) => v.ms);
+  assert.deepEqual(counts, [10500, 11000, 11500]);
+  assert.ok(counts.every((ms) => verse - ms >= 500), "the 1 is a beat before the change");
+  assert.ok(!p.ticks.some((t) => t.ms > 11500 && t.ms < verse), "no click 50 ms before the verse");
+  assert.equal(p.ticks.find((t) => t.ms === verse)!.kind, "accent");
+  // And one a little short of whole beats (15.9) keeps its last beat, counting into the change as usual.
+  const q = clickPlan(song([sec("intro", "Intro", 2), sec("verse", "Guitar Intro", 3.975), sec("verse", "Verse 1", 2)]), { countIn: 0, announceSong: false, countStyle: "numbers" }, undefined, { exact: true });
+  assert.deepEqual(q.voice.filter((v) => v.kind === "count" && v.ms > 4000).map((v) => v.ms), [10500, 11000, 11500]);
+});
+
 test("the “With click” timeline starts each section where the click does", () => {
   const { ws, profiles, rig } = setup();
   const r = generateSong({ ws, profiles, rig, song: song([sec("intro", "Intro", 4.3), sec("chorus", "Chorus", 2)]), click: { on: true, announceSong: false, countIn: 1 } });

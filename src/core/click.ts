@@ -209,7 +209,11 @@ export function clickPlan(
     const beatMs = 60000 / s.bpm;
     const per = Math.max(1, Math.round(s.beatsPerBar));
     const len = opts.exact ? sectionMs(s) : clickSectionMs(s);
-    for (let k = 0; k * beatMs < len - 1; k++) beats.push({ ms: t + k * beatMs, inBar: k % per, perBar: per, beatMs });
+    // A section that isn't a whole number of beats long (the timeline's exact lengths) ends on a
+    // part beat: under half a beat, it belongs to the next section's first beat, not a click of
+    // its own a moment before it.
+    const tail = opts.exact ? beatMs / 2 : 1;
+    for (let k = 0; k * beatMs < len - tail; k++) beats.push({ ms: t + k * beatMs, inBar: k % per, perBar: per, beatMs });
     t += len;
   }
   const lengthMs = Math.ceil(t + 600);
@@ -244,7 +248,8 @@ export function clickPlan(
   // before the moment.
   const lead = (target: number, text: string, counted: boolean) => {
     const style: CountStyle = counted ? set.countStyle : "off";
-    const before = beats.filter((b) => b.ms < target - 1);
+    // The beats before the moment; one less than half a beat before it is the moment itself.
+    const before = beats.filter((b) => b.ms < target - Math.max(1, b.beatMs / 2));
     if (!before.length || !text.trim()) return;
     const per = before.at(-1)!.perBar;
     const n = before.length;
