@@ -120,6 +120,8 @@ import {
   type FixtureDef,
   type Section,
   type Song,
+  sectionStartBar,
+  barsToStartAt,
 } from "../src/core/index";
 import { BAR_QXF, FX_MOVER_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
@@ -1647,4 +1649,26 @@ test("a big rig with no 3D layout: more than a dozen lights of a job go in stagg
   // A dozen or fewer: one row, as before.
   assert.equal(new Set(Array.from({ length: 12 }, (_, i) => defaultPosition("mover", "C", i, 12)!.y)).size, 1);
   assert.deepEqual(defaultPosition("backdrop", "C", 0, 2), { x: 0.88, y: 0.14 });
+});
+
+test("a section starts on a bar: counted as the transport counts, and moved by the length of the one before", () => {
+  // An intro of 4 bars, a part of 2.5 (ending partway through its third bar), then a verse.
+  const secs = [{ bars: 4 }, { bars: 2.5 }, { bars: 8 }];
+  assert.equal(sectionStartBar(secs, 0), 1);
+  assert.equal(sectionStartBar(secs, 1), 5);
+  assert.equal(sectionStartBar(secs, 2), 8);
+  assert.equal(barsToStartAt(secs, 2, 10), 5);
+  assert.equal(barsToStartAt(secs, 2, 5), null, "the part before needs at least a bar");
+  assert.equal(barsToStartAt(secs, 0, 3), null, "the first section starts the song");
+  // The transport agrees: bar 10's first beat is where the verse would start.
+  const real = [{ bars: 4, bpm: 120, beatsPerBar: 4 }, { bars: 5, bpm: 120, beatsPerBar: 4 }, { bars: 8, bpm: 120, beatsPerBar: 4 }];
+  assert.equal(musicalPosition(real, 9 * 2000).bar, 10);
+  assert.equal(msForBar(real, 10), 18000);
+  // Sections marked on a recording (fractions of a bar): each starts a new bar, and the bar the
+  // transport shows at a section's start is the one "Go to bar" and "Starts at bar" use.
+  const marked = [{ bars: 9.499, bpm: 120, beatsPerBar: 4 }, { bars: 4.255, bpm: 120, beatsPerBar: 4 }, { bars: 17.5, bpm: 120, beatsPerBar: 4 }];
+  const verse = (9.499 + 4.255) * 2000;
+  assert.equal(musicalPosition(marked, verse).bar, sectionStartBar(marked, 2));
+  assert.equal(sectionStartBar(marked, 2), 16);
+  assert.ok(Math.abs(msForBar(marked, 16) - verse) < 1e-6);
 });

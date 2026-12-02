@@ -42,6 +42,8 @@ import {
   fadeInMs,
   sectionJump,
   barsForLength,
+  barsToStartAt,
+  sectionStartBar,
   type Snap,
   clampOffset,
   recordingMs,
@@ -3022,6 +3024,21 @@ function LookEditor({
                   </button>
                 </span>
               </Field>
+              {index > 0 && (
+                <Field label="Starts at bar" hint={`${songSections[index - 1]!.name} gets longer or shorter to meet it`}>
+                  <NumberInput
+                    label="Starts at bar"
+                    value={sectionStartBar(songSections, index)}
+                    min={sectionStartBar(songSections, index - 1) + 1}
+                    max={9999}
+                    onChange={(bar) => {
+                      if (bar === sectionStartBar(songSections, index)) return;
+                      const bars = barsToStartAt(songSections, index, bar);
+                      if (bars !== null) onChangeSection(songSections[index - 1]!.id, { bars });
+                    }}
+                  />
+                </Field>
+              )}
               <Field label="In time" hint="Written the way QLC+ writes times, such as 1m05s200ms, to the nearest 10 ms.">
                 <DurationInput label="Length as a time" valueMs={sectionMs(s)} minMs={100} maxMs={3_600_000} stepMs={(60000 / s.bpm) * s.beatsPerBar} onChange={(ms) => onChange({ bars: barsForLength(ms, s, "off") })} />
               </Field>

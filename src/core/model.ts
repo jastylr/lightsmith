@@ -1070,15 +1070,15 @@ export function musicalPosition(sections: Pick<Section, "bars" | "bpm" | "beatsP
     const len = sectionMs(s);
     if (t < len || i === sections.length - 1) break;
     t -= len;
-    bars += s.bars;
+    // Its whole bars, and one more when it ends partway through a bar: the next starts a new bar.
+    bars += Math.ceil(s.bars - 1e-9);
   }
   const s = sections[i]!;
   const beatMs = 60000 / s.bpm;
   // Beats into this section; a tiny nudge so a time exactly on a beat isn't counted as the beat before.
   const beatsIn = t / beatMs + 1e-9;
   const barsIn = beatsIn / s.beatsPerBar;
-  // A section can end partway through a bar (free lengths): the next starts a new bar.
-  const bar = Math.floor(bars + 1e-9) + (bars % 1 > 1e-6 ? 1 : 0) + Math.floor(barsIn) + 1;
+  const bar = bars + Math.floor(barsIn) + 1;
   const beatInBar = beatsIn - Math.floor(barsIn) * s.beatsPerBar;
   return { bar, beat: Math.floor(beatInBar) + 1, sixteenth: Math.floor((beatInBar % 1) * 4) + 1, section: i, bpm: s.bpm, beatsPerBar: s.beatsPerBar };
 }
@@ -1096,6 +1096,25 @@ export function msForBar(sections: Pick<Section, "bars" | "bpm" | "beatsPerBar">
     t += sectionMs(s);
   }
   return want * (60000 / fallbackBpm) * 4;
+}
+
+/**
+ * The bar a section starts on, counted as the transport counts: each section before it takes
+ * its whole bars, and one more when it ends partway through a bar (the next starts a new bar).
+ */
+export function sectionStartBar(sections: Pick<Section, "bars">[], index: number): number {
+  return 1 + sections.slice(0, index).reduce((n, s) => n + Math.ceil(s.bars - 1e-9), 0);
+}
+
+/**
+ * The length in bars the section before `index` needs for this one to start on `bar`, or null
+ * when the bar is before that section could end (it needs at least one bar). Sections are back to
+ * back, so moving a start means the one before gets longer or shorter, and the ones after follow.
+ */
+export function barsToStartAt(sections: Pick<Section, "bars">[], index: number, bar: number): number | null {
+  if (index < 1 || index >= sections.length) return null;
+  const bars = Math.round(bar) - sectionStartBar(sections, index - 1);
+  return bars >= 1 ? bars : null;
 }
 
 /** How a section's length snaps when you drag or type it: to whole bars, to beats, or not at all. */
