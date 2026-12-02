@@ -110,6 +110,9 @@ export class SongPlayer {
   /** Where in the recording (seconds) the sound starts, and when (on the context's clock) it does. */
   private from = 0;
   private startedAt = 0;
+  /** The buffer offset playing at `startedAtClock` on the context's clock. */
+  private offset = 0;
+  private startedAtClock = 0;
   private dead = false;
 
   /** A sound file (decoded here), or samples ready to play (the metronome). */
@@ -147,6 +150,27 @@ export class SongPlayer {
   /** Where you are in the recording (seconds), as heard. */
   get currentTime() {
     return this.position();
+  }
+  /**
+   * Where it is on the audio clock itself (seconds), with no output delay taken off. Every player
+   * shares that clock exactly, where the time as heard is an estimate that jitters by tens of
+   * milliseconds, so this is what two players are kept together by.
+   */
+  get clockTime() {
+    if (this.paused || !this.node) return this.from;
+    return this.offset + (context().currentTime - this.startedAtClock);
+  }
+  /** Carry on from `t` on the audio clock, seamlessly: the sound that starts is the one due then. */
+  set clockTime(t: number) {
+    if (this.paused || !this.buffer) {
+      this.from = Math.max(0, t);
+      return;
+    }
+    const ctx = context();
+    const at = ctx.currentTime + 0.02;
+    const off = Math.max(0, t + 0.02);
+    this.from = off - Math.max(0, at - heardTime());
+    this.begin(false, { at, off });
   }
   set currentTime(t: number) {
     this.from = Math.max(0, t);
@@ -189,7 +213,7 @@ export class SongPlayer {
     return this.buffer ? Math.min(t, this.buffer.duration) : t;
   }
 
-  private begin(jump = false) {
+  private begin(jump = false, exact?: { at: number; off: number }) {
     this.halt();
     const b = this.buffer;
     if (!b) return;
@@ -205,13 +229,15 @@ export class SongPlayer {
     node.buffer = b;
     node.connect(gain);
     // Start a moment ahead, on the context's clock, so the time it starts is known exactly.
-    const at = ctx.currentTime + 0.02;
-    const now = heardTime();
-    const ahead = jump ? Math.max(0, at - now) : 0;
-    node.start(at, Math.min(this.from + ahead, b.duration));
+    const at = exact?.at ?? ctx.currentTime + 0.02;
+    const ahead = exact ? exact.off - this.from : jump ? Math.max(0, at - heardTime()) : 0;
+    const off = Math.min(this.from + ahead, b.duration);
+    node.start(at, off);
     this.node = node;
     this.gain = gain;
-    this.startedAt = jump ? at - ahead : at;
+    this.startedAt = at - ahead;
+    this.offset = off;
+    this.startedAtClock = at;
   }
 
   private halt() {

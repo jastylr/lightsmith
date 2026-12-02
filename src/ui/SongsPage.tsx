@@ -1114,8 +1114,9 @@ function Timeline({
           if (r !== null && r >= 0) {
             music.currentTime = r / 1000;
             void music.play().catch(() => undefined);
-            // Joining a metronome that's already going (after the count-in): straight in, on its beat.
-            if (joining) music.currentTime = r / 1000;
+            // Joining a metronome that's already going (after the count-in): straight in, on its
+            // beat, by the audio clock they share.
+            if (joining && tk && !tk.paused) music.clockTime = tk.clockTime - lead / 1000 + a.offsetMs / 1000;
             settle = now + 400;
           }
         }
@@ -1129,9 +1130,14 @@ function Timeline({
           tk.currentTime = (t + lead) / 1000;
           void tk.play().catch(() => undefined);
           settle = now + 400;
-        } else if (now > settle && !tk.paused && music && a && !music.paused && Math.abs(tk.currentTime * 1000 - lead - t) > 40) {
-          tk.currentTime = (t + lead) / 1000;
-          settle = now + 400;
+        } else if (now > settle && !tk.paused && music && a && !music.paused) {
+          // Compared on the audio clock they share, not the time as heard (an estimate that
+          // jitters): a restart is only for a real difference, since each one can be heard.
+          const want = music.clockTime - a.offsetMs / 1000 + lead / 1000;
+          if (Math.abs(tk.clockTime - want) > 0.03) {
+            tk.clockTime = want;
+            settle = now + 400;
+          }
         }
       }
       if (t >= total) {
