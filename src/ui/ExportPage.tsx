@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { checkWorkspace, formatClock, generateSet, generateSong, moodById, newId, parseWorkspace, PATH_ROOT, sectionMs, serializeWorkspace, setlistsOf, setMs, setOrder, songMs, songPathFor, type Setlist, type GenerateSummary, type Issue, type SetSummary, type Song } from "../core";
 import { ClickTrackCard, saveClickFiles } from "./ClickTrack";
 import { cssColor } from "./ColorPicker";
-import { Dropdown, Panel, Row, Segmented, SwitchRow } from "./controls";
+import { Dropdown, PageSection, Panel, Row, Segmented, SwitchRow } from "./controls";
 import { startNewProject } from "./newProject";
 import { Icon } from "./icons";
 import { download, type Store } from "./store";
@@ -88,7 +88,8 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
         <p className="lead">The moment of truth. Lightsmith adds your songs to a copy of your QLC+ show: everything else in it stays exactly as it was, and exporting again simply replaces what Lightsmith made last time.</p>
       </header>
 
-      <Panel title="What to export">
+      <PageSection title="What to export">
+      <Panel>
         <Row label="Export" hint={mode === "set" ? "Every song in the set, a page of section buttons each, in one show file." : "A single song's sections and buttons, added to the show file."}>
           <Segmented
             label="What to export"
@@ -125,6 +126,17 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
               </Row>
             )}
           </>
+        )}
+        {recorded > 0 && (
+          <SwitchRow
+            checked={withRecording}
+            onChange={(v) => {
+              setWithRecording(v);
+              setResult(null);
+            }}
+            label="Play along with the recording"
+            hint={`For ${recorded === 1 && mode === "song" ? "this song" : recorded === 1 ? "the 1 song with a recording" : `the ${recorded} songs with a recording`}: a timeline in QLC+ that plays the recording with every section in time, started by a “▶ With recording” button.`}
+          />
         )}
       </Panel>
 
@@ -169,20 +181,7 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
           </ol>
         </Panel>
       )}
-
-      {recorded > 0 && (
-        <Panel title="Recordings">
-          <SwitchRow
-            checked={withRecording}
-            onChange={(v) => {
-              setWithRecording(v);
-              setResult(null);
-            }}
-            label="Play along with the recording"
-            hint={`For ${recorded === 1 && mode === "song" ? "this song" : recorded === 1 ? "the 1 song with a recording" : `the ${recorded} songs with a recording`}: a timeline in QLC+ that plays the recording with every section in time, started by a “▶ With recording” button. Handy for songs played to a backing track.`}
-          />
-        </Panel>
-      )}
+      </PageSection>
 
       <ClickTrackCard store={store} songs={exported} onChange={() => setResult(null)} />
 
@@ -277,7 +276,8 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
         </div>
       )}
 
-      <Panel title="Project file" description="Your work is kept in this browser as you go. A project file (.lightsmith) holds your stage, songs, sets and show control, with the QLC+ show file and the fixture definitions you added.">
+      <PageSection title="Project file" description="Your work is kept in this browser as you go. A project file (.lightsmith) holds your stage, songs, sets and show control, with the QLC+ show file and the fixture definitions you added.">
+      <Panel>
         <Row label="Save a copy" hint="To back up your work, or move it to another computer. Open it by dropping it on the show file bar on the Stage page.">
           <button
             className="ghost"
@@ -295,6 +295,7 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
           </button>
         </Row>
       </Panel>
+      </PageSection>
     </section>
   );
 }

@@ -143,7 +143,7 @@ export function TransportBar({
               (metronome ? "Metronome on: a click with the timeline, at each section's tempo. Click to switch it off. " : "Metronome: hear a click with the timeline, at each section's tempo. ") +
               (metronomeCues
                 ? "It says the click track's spoken cues too, a bar before each change (from the second section on)."
-                : "To hear the click track's spoken cues with it, switch on Make a click track and Say each section's name on the Export page.")
+                : "To hear the click track's spoken cues with it, switch on the Click track and Say each section's name on the Export page.")
             }
           >
             <Icon name="metronome" size={17} />

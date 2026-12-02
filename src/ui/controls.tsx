@@ -258,19 +258,65 @@ export function EnergyMeter({ value, onChange, labels }: { value: number; onChan
  * A group of settings, the way a native app's settings window lays them out: a bold title (and
  * a line on what the group is for) over a box of rows, one setting a row.
  */
-export function Panel({ title, description, actions, children, footer, className, id }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string; id?: string }) {
+export function Panel({ title, description, actions, children, footer, className, id, collapsible, defaultOpen = true }: { title?: string; description?: ReactNode; actions?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string; id?: string; collapsible?: boolean; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const shown = !collapsible || open;
   return (
-    <section className={`panel ${className ?? ""}`} aria-label={title} id={id}>
-      <header className="panel-head">
-        <div className="panel-title">
+    <section className={`panel${collapsible ? " collapsible" : ""}${shown ? "" : " closed"} ${className ?? ""}`} aria-label={title} id={id}>
+      {(title || actions) && (
+        <header className="panel-head">
+          <div className="panel-title">
+            {title &&
+              (collapsible ? (
+                <h3>
+                  <button type="button" className="panel-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+                    <Icon name="chevronRight" size={15} className="panel-chevron" />
+                    {title}
+                  </button>
+                </h3>
+              ) : (
+                <h3>{title}</h3>
+              ))}
+            {description && <p>{description}</p>}
+          </div>
+          {actions && shown && <div className="panel-actions">{actions}</div>}
+        </header>
+      )}
+      {shown && <div className="panel-box">{children}</div>}
+      {shown && footer && <div className="panel-foot">{footer}</div>}
+    </section>
+  );
+}
+
+/**
+ * A top-level part of a page (the click track, say): a strong heading, an optional switch or
+ * buttons beside it, and the groups that belong to it inside one container, so it's plain where
+ * it starts and ends. With a switch that's off, only the heading shows.
+ */
+export function PageSection({ title, description, control, children, className }: { title: string; description?: ReactNode; control?: ReactNode; children?: ReactNode; className?: string }) {
+  return (
+    <section className={`psection ${className ?? ""}`} aria-label={title}>
+      <header className="psection-head">
+        <div className="psection-title">
           <h2>{title}</h2>
           {description && <p>{description}</p>}
         </div>
-        {actions && <div className="panel-actions">{actions}</div>}
+        {control && <div className="psection-control">{control}</div>}
       </header>
-      <div className="panel-box">{children}</div>
-      {footer && <div className="panel-foot">{footer}</div>}
+      {children && <div className="psection-body">{children}</div>}
     </section>
+  );
+}
+
+/** A bare on/off switch, named for screen readers (beside a heading, say). */
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <label className="toggle" title={label}>
+      <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="toggle-track" aria-hidden="true">
+        <span className="toggle-thumb" />
+      </span>
+    </label>
   );
 }
 

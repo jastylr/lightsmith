@@ -5,7 +5,7 @@
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { CLICK_SOUNDS, COUNT_STYLES, clickFileName, offGrid, sayKey, clickSample, clickSettings, macVoiceCommand, phrasesFor, type ClickSettings, type ClickSound, type CountStyle, type Song } from "../core";
-import { Dropdown, Panel, Row, Segmented, SwitchRow } from "./controls";
+import { Dropdown, PageSection, Panel, Row, Segmented, Switch, SwitchRow } from "./controls";
 import { Icon } from "./icons";
 import { download, type Store } from "./store";
 import { addVoiceFiles, clipMs, deleteClip, playSamples, saveClip, songClickFile, startTake, useVoiceClips } from "./voice";
@@ -34,10 +34,12 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
       ? "Just the section's name, on the beat a bar before it."
       : `The count is on the beats${set.countStyle === "ready-go" ? " (“ready” two beats before “go”)" : ""}, ending ${set.countGap ? `${set.countGap === 1 ? "a beat" : `${set.countGap} beats`} before the change` : "on the last beat before the change"}. The name comes just before the count.`;
   return (
-    <div className="click-card panel-stack">
-      <Panel title="Click track" description="For the players with a click in their ears. Each song gets a click file with a count-in and spoken cues, and a “▶ With click” button in QLC+ that plays it with the lights, all off the same clock.">
-        <SwitchRow checked={set.on} onChange={(on) => save({ on })} label="Make a click track" />
-      </Panel>
+    <PageSection
+      className="click-card"
+      title="Click track"
+      description="For the players with a click in their ears: a click file per song, with a count-in and spoken cues, and a “▶ With click” button in QLC+ that plays it with the lights, all off the same clock."
+      control={<Switch checked={set.on} onChange={(on) => save({ on })} label="Make a click track" />}
+    >
       {set.on && (
         <>
           <Panel title="Sound">
@@ -136,7 +138,7 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
           {set.voice && <VoiceLibrary songs={songs} settings={set} />}
         </>
       )}
-    </div>
+    </PageSection>
   );
 }
 
@@ -272,6 +274,8 @@ function VoiceLibrary({ songs, settings }: { songs: Song[]; settings: ClickSetti
   return (
     <Panel
       className="voice-library"
+      collapsible
+      defaultOpen={false}
       title="Voice recordings"
       description={`Each phrase is recorded once and used wherever it's said, in every song. ${phrases.length - missing.length} of ${phrases.length} recorded.`}
       actions={

@@ -9992,8 +9992,8 @@ dialog.shortcuts {
   gap: 1rem;
   padding: 0 0.25rem;
 }
-.panel-title h2 {
-  font-size: 1.02rem;
+.panel-title h3 {
+  font-size: 0.95rem;
   font-weight: 700;
   letter-spacing: 0.005em;
   color: var(--text);
@@ -10121,17 +10121,6 @@ dialog.shortcuts {
 }
 
 /* The Export page in panels. */
-.click-card.panel-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 1.6rem;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-}
-.click-card.panel-stack > .panel + .panel {
-  margin-top: 0;
-}
 .panel .voice-row {
   grid-template-columns: minmax(0, 1fr) auto;
   padding: 0.55rem 1.1rem;
@@ -10249,5 +10238,95 @@ dialog.shortcuts {
     justify-content: center;
     padding: 0.6rem 1rem;
     font-size: 1rem;
+  }
+}
+
+/* A top-level part of a page: one container around the groups that belong to it. */
+.psection {
+  background: var(--deck);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 1.2rem 1.4rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  min-width: 0;
+}
+.psection-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+.psection-title h2 {
+  font-size: 1.22rem;
+  font-weight: 720;
+  line-height: 1.25;
+  color: var(--text);
+}
+.psection-title p {
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  margin-top: 0.3rem;
+  max-width: 78ch;
+}
+.psection-control {
+  flex: none;
+  padding-top: 0.2rem;
+}
+.psection-control .toggle-track {
+  margin-top: 0;
+}
+.psection-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--line-soft);
+}
+.psection-body > .panel + .panel {
+  margin-top: 0;
+}
+.psection .panel-box {
+  background: var(--raised);
+  border-color: var(--line);
+}
+.psection .prow + .prow,
+.psection .prow-sub,
+.psection .prow-sub + .prow,
+.psection .set-song + .set-song {
+  border-top-color: var(--line);
+}
+.psection .prow-sub {
+  background: var(--deck);
+}
+.panel-toggle {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.panel-toggle:hover:not(:disabled) {
+  color: var(--tungsten-hi);
+}
+.panel-chevron {
+  transition: transform 150ms;
+  color: var(--muted);
+}
+.panel-toggle[aria-expanded="true"] .panel-chevron {
+  transform: rotate(90deg);
+}
+.panel.collapsible.closed .panel-title p {
+  padding-left: 1.3rem;
+}
+@media (max-width: 640px) {
+  .psection {
+    padding: 1rem 0.85rem 1.1rem;
   }
 }
