@@ -113,7 +113,7 @@ import { TriggerField, triggerText } from "./TriggerField";
 const reduceMotionPref = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 type Replay = { n: number; skip: boolean; at?: number; section?: string };
-import { ActionMenu, ChoiceCards, Dropdown, DurationInput, EnergyMeter, Field, NumberInput, OnOff, Segmented, TapTempo, Toggle, useDismiss, type Option } from "./controls";
+import { ActionMenu, ChoiceCards, Dropdown, DurationInput, EnergyMeter, Field, NumberInput, OnOff, Panel, Row, Segmented, TapTempo, Toggle, useDismiss, type Option } from "./controls";
 import { Icon, type IconName } from "./icons";
 import { askConfirm } from "./ConfirmDialog";
 import { IndividualLights } from "./IndividualLights";
@@ -2975,22 +2975,34 @@ function LookEditor({
           )}
 
           <Group card={card("timing")} icon="play" title="Timing" description="The section's length and tempo, how the lights change when it begins, and what moves the show on to the next section.">
-            <h4 className="subhead first">Length and tempo</h4>
-            <div className="timing-row section-facts">
-              <Field label="Section tempo" hint={s.bpm === songBpm ? "Same as the song" : undefined}>
-                <span className="tempo-pair">
-                  <NumberInput label="Section tempo in BPM" value={s.bpm} min={30} max={300} onChange={(bpm) => onChange({ bpm })} />
-                  <TapTempo label="Section tempo" onTempo={(bpm) => onChange({ bpm })} />
-                </span>
-                {s.bpm !== songBpm && (
-                  <button type="button" className="link small tempo-reset" onClick={() => onChange({ bpm: songBpm })} title="Use the song tempo for this section">
-                    Reset to {songBpm}
-                  </button>
-                )}
-              </Field>
-              <Field label="Length" hint={lengthLabel(s).includes("+") ? lengthLabel(s).slice(lengthLabel(s).indexOf("+")) : undefined}>
-                <span className="section-len">
-                  <NumberInput label="Length in whole bars" value={Math.max(1, Math.floor(s.bars + 1e-6))} min={1} max={256} suffix="bars" onChange={(bars) => onChange({ bars: Math.max(1, Math.round(bars)) + Math.max(0, s.bars - Math.floor(s.bars + 1e-6)) })} />
+            <Panel title="Length and tempo">
+              <Row label="Tempo" hint={s.bpm === songBpm ? "Same as the song" : <button type="button" className="link small" onClick={() => onChange({ bpm: songBpm })}>Reset to the song's {songBpm}</button>}>
+                <NumberInput label="Section tempo in BPM" value={s.bpm} min={30} max={300} suffix="BPM" onChange={(bpm) => onChange({ bpm })} />
+                <TapTempo label="Section tempo" onTempo={(bpm) => onChange({ bpm })} />
+              </Row>
+              <Row label="Length" hint={lengthLabel(s).includes("+") ? `Plus ${lengthLabel(s).slice(lengthLabel(s).indexOf("+") + 1).trim()}` : undefined}>
+                <NumberInput label="Length in whole bars" value={Math.max(1, Math.floor(s.bars + 1e-6))} min={1} max={256} suffix="bars" onChange={(bars) => onChange({ bars: Math.max(1, Math.round(bars)) + Math.max(0, s.bars - Math.floor(s.bars + 1e-6)) })} />
+                <Dropdown label="Beats per bar" value={String(s.beatsPerBar)} options={["2", "3", "4", "5", "6", "7"].map((v) => ({ value: v, label: `${v}/4` }))} onChange={(v) => onChange({ beatsPerBar: +v })} />
+              </Row>
+              <Row label="In time" hint="As QLC+ writes it, to the nearest 10 ms.">
+                <DurationInput label="Length as a time" valueMs={sectionMs(s)} minMs={100} maxMs={3_600_000} stepMs={(60000 / s.bpm) * s.beatsPerBar} onChange={(ms) => onChange({ bars: barsForLength(ms, s, "off") })} />
+              </Row>
+              {index > 0 && (
+                <Row label="Starts at bar" hint={`${songSections[index - 1]!.name} gets longer or shorter to meet it`}>
+                  <NumberInput
+                    label="Starts at bar"
+                    value={sectionStartBar(songSections, index)}
+                    min={sectionStartBar(songSections, index - 1) + 1}
+                    max={9999}
+                    onChange={(bar) => {
+                      if (bar === sectionStartBar(songSections, index)) return;
+                      const bars = barsToStartAt(songSections, index, bar);
+                      if (bars !== null) onChangeSection(songSections[index - 1]!.id, { bars });
+                    }}
+                  />
+                </Row>
+              )}
+              <Row label="From the playhead" hint="Put the playhead where this section should begin or end in the music, then click.">
                   {index > 0 && (
                     <button
                       type="button"
@@ -3008,7 +3020,7 @@ function LookEditor({
                       }}
                       title={`Start this section on the beat nearest the playhead: put the playhead where ${s.name} begins in the music, then click this. ${songSections[index - 1]?.name ?? "The section before"} gets longer or shorter to meet it, and this section and the ones after move to follow.`}
                     >
-                      <Icon name="focus" size={14} /> Starts at the playhead
+                      <Icon name="focus" size={14} /> Start here
                     </button>
                   )}
                   <button
@@ -3027,33 +3039,13 @@ function LookEditor({
                     }}
                     title="End this section on the beat nearest the playhead: put the playhead where the next part of the song begins, then click this. (The sections after it move to follow.)"
                   >
-                    <Icon name="focus" size={14} /> Ends at the playhead
+                    <Icon name="focus" size={14} /> End here
                   </button>
-                </span>
-              </Field>
-              {index > 0 && (
-                <Field label="Starts at bar" hint={`${songSections[index - 1]!.name} gets longer or shorter to meet it`}>
-                  <NumberInput
-                    label="Starts at bar"
-                    value={sectionStartBar(songSections, index)}
-                    min={sectionStartBar(songSections, index - 1) + 1}
-                    max={9999}
-                    onChange={(bar) => {
-                      if (bar === sectionStartBar(songSections, index)) return;
-                      const bars = barsToStartAt(songSections, index, bar);
-                      if (bars !== null) onChangeSection(songSections[index - 1]!.id, { bars });
-                    }}
-                  />
-                </Field>
-              )}
-              <Field label="In time" hint="Written the way QLC+ writes times, such as 1m05s200ms, to the nearest 10 ms.">
-                <DurationInput label="Length as a time" valueMs={sectionMs(s)} minMs={100} maxMs={3_600_000} stepMs={(60000 / s.bpm) * s.beatsPerBar} onChange={(ms) => onChange({ bars: barsForLength(ms, s, "off") })} />
-              </Field>
-              <Field label="Beats per bar">
-                <Dropdown label="Beats per bar" value={String(s.beatsPerBar)} options={["2", "3", "4", "5", "6", "7"].map((v) => ({ value: v, label: v }))} onChange={(v) => onChange({ beatsPerBar: +v })} />
-              </Field>
-            </div>
-            <h4 className="subhead">When this section starts, the lights…</h4>
+              </Row>
+            </Panel>
+            <Panel title="Coming in" description="How the lights change as this section starts.">
+              <Row stack>
+                <div className="prow-stackbody">
             {blackout ? (
               <ChoiceCards
                 label="How the lights go out"
@@ -3078,7 +3070,12 @@ function LookEditor({
                 {s.transition !== "snap" && <FadeLength s={s} onChange={(fadeBeats) => onChange({ transition: "fade", fadeBeats })} />}
               </>
             )}
-            <h4 className="subhead">When this section ends…</h4>
+
+                </div>
+              </Row>
+            </Panel>
+            <Panel title="Moving on" description="What happens when this section ends.">
+              <Row stack>
             {nextSection ? (
               <ChoiceCards
                 label="What happens when this section ends"
@@ -3092,7 +3089,11 @@ function LookEditor({
             ) : (
               <p className="hint">This is the last section, so its look holds until the song ends.</p>
             )}
-            <h4 className="subhead">What starts it on stage</h4>
+
+              </Row>
+            </Panel>
+            <Panel title="On stage" description="What starts this section during the show.">
+              <Row stack>
             {prevSection?.autoAdvance && (
               <p className="hint linked-note">
                 <Icon name="link" size={14} /> Linked: it starts straight after {prevSection.name}, so it needs no cue of its own. A trigger here only lets you jump straight to it.
@@ -3139,6 +3140,9 @@ function LookEditor({
                 />
               </Field>
             )}
+
+              </Row>
+            </Panel>
             <SpokenCues s={s} index={index} onChange={onChange} />
             <SectionGear s={s} gear={control?.gear ?? []} onChange={onChange} />
           </Group>
@@ -3181,8 +3185,8 @@ function SpokenCues({ s, index, onChange }: { s: Section; index: number; onChang
     return { bar, beat: Math.round((at - (bar - 1) * s.beatsPerBar) * 4) / 4 + 1 };
   };
   return (
-    <div className="spoken-cues">
-      <h4 className="subhead">On the click track</h4>
+    <Panel title="On the click track" description="What the voice in the band's ears says around this section." className="spoken-cues">
+      <Row stack>
       {index === 0 ? (
         <p className="hint">The song's first section comes in after the count-in, so it says nothing before it.</p>
       ) : (
@@ -3228,7 +3232,8 @@ function SpokenCues({ s, index, onChange }: { s: Section; index: number; onChang
         </button>
         <p className="hint">Bars count from the start of {s.name}. Events can say something before them too (on the Events tab).</p>
       </div>
-    </div>
+      </Row>
+    </Panel>
   );
 }
 

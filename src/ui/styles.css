@@ -10425,3 +10425,21 @@ dialog.shortcuts {
   background: none;
   padding: 0;
 }
+.group-body > .panel + .panel {
+  margin-top: 0.2rem;
+}
+.prow.stack > .prow-control {
+  flex-direction: column;
+  align-items: stretch;
+}
+.prow.stack > .prow-control > .choices {
+  width: 100%;
+}
+.prow-stackbody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.group .panel-box {
+  background: var(--deck);
+}
