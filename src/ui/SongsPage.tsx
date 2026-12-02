@@ -113,7 +113,7 @@ import { TriggerField, triggerText } from "./TriggerField";
 const reduceMotionPref = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 type Replay = { n: number; skip: boolean; at?: number; section?: string };
-import { ActionMenu, ChoiceCards, Dropdown, DurationInput, EnergyMeter, Field, NumberInput, OnOff, Panel, Row, Segmented, TapTempo, Toggle, useDismiss, type Option } from "./controls";
+import { ActionMenu, ChoiceCards, Dropdown, DurationInput, EnergyMeter, Field, NumberInput, OnOff, Panel, Row, Segmented, SwitchRow, TapTempo, Toggle, useDismiss, type Option } from "./controls";
 import { Icon, type IconName } from "./icons";
 import { askConfirm } from "./ConfirmDialog";
 import { IndividualLights } from "./IndividualLights";
@@ -2647,8 +2647,8 @@ function LookEditor({
           {!blackout && (
             <>
           <Group card={card("mood")} icon="sun" title="Mood and energy" description="The overall feel. The mood sets starting colors and movement, and suggests a pattern; energy sets brightness and speed. Fine-tune brightness for each kind of light below.">
-            <Dropdown label="Mood" value={s.mood} options={moodOptions} onChange={(m) => void pickMood(m)} className="wide" onHighlight={(m) => (m && m !== s.mood ? peekAt(`The ${moodById(m).label} mood`, wholeMood(m)) : peekAt(null))} />
-            {(() => {
+            <Panel>
+            <Row label="Mood" hint={(() => {
               // The mood is a starting point: each of these follows it until you set it in its tab.
               const parts = [
                 { tab: "colors", label: "Colors", plain: "one warm white", follows: s.colors.length === 0 },
@@ -2685,29 +2685,51 @@ function LookEditor({
                   Set any of them in its tab to make it your own.
                 </p>
               );
-            })()}
-            <EnergyMeter value={s.energy} onChange={(energy) => onChange({ energy })} labels={ENERGY} />
-            {sees("mood", "full") && <BrightnessEditor s={s} rig={rig} onChange={onChange} gesture={gesture} />}
+            })()}>
+              <Dropdown label="Mood" value={s.mood} options={moodOptions} onChange={(m) => void pickMood(m)} className="wide" onHighlight={(m) => (m && m !== s.mood ? peekAt(`The ${moodById(m).label} mood`, wholeMood(m)) : peekAt(null))} />
+            </Row>
+            <Row label="Energy" hint="Brightness and pace.">
+              <EnergyMeter value={s.energy} onChange={(energy) => onChange({ energy })} labels={ENERGY} />
+            </Row>
+            </Panel>
+            {sees("mood", "full") && (
+              <Panel title="Brightness" description="Each kind of light, over or under what the energy gives it.">
+                <Row stack>
+                  <BrightnessEditor s={s} rig={rig} onChange={onChange} gesture={gesture} />
+                </Row>
+              </Panel>
+            )}
             {moreOf(hides.mood)}
           </Group>
 
           <Group card={card("colors")} icon="palette" title="Colors" description={`The section's colors (up to ${MAX_COLORS}), then which ones each kind of light uses and whether they change over time. A + on a row adds a color for those lights only; the other rows show it faded, in case you want it there too.`}>
-            <PaletteEditor colors={s.colors} fallback={mood.colors} onChange={setColors} />
-            <div className="row">
-              <Field label="Switch between colors" hint="For lights that change with the section. Each row below can also stay steady or have its own rate.">
+            <Panel title="Palette">
+              <Row stack>
+                <PaletteEditor colors={s.colors} fallback={mood.colors} onChange={setColors} />
+              </Row>
+              <Row label="Switch between colors" hint="For lights that change with the section.">
                 <Dropdown label="Color changes" value={s.colorChange} options={changeOptions} onChange={(v) => onChange({ colorChange: v as Section["colorChange"] })} onHighlight={(v) => (v && v !== s.colorChange ? peekAt(changeOptions.find((o) => o.value === v)?.label ?? v, { colorChange: v as Section["colorChange"] }) : peekAt(null))} />
-              </Field>
-              {changeId !== "hold" && sees("colors", "full") && <Toggle checked={s.colorFade} onChange={(colorFade) => onChange({ colorFade })} label="Crossfade" hint="Blend into the next color" />}
-            </div>
-            {sees("colors", "full") && <ColorLayoutEditor s={s} rig={rig} palette={palette} changing={changeId !== "hold"} onChange={onChange} onAddToJob={addToJob} />}
+              </Row>
+              {changeId !== "hold" && sees("colors", "full") && <SwitchRow checked={s.colorFade} onChange={(colorFade) => onChange({ colorFade })} label="Crossfade" hint="Blend into the next color instead of jumping." />}
+            </Panel>
+            {sees("colors", "full") && (
+              <Panel title="Which lights get which color" description="Mix spreads all your colors across those lights; or click colors to pick the ones they use. Ringed colors are in use, faded ones are on offer, and the last is warm white. The menu on a row sets how often those lights change color.">
+                <Row stack>
+                  <ColorLayoutEditor s={s} rig={rig} palette={palette} changing={changeId !== "hold"} onChange={onChange} onAddToJob={addToJob} />
+                </Row>
+              </Panel>
+            )}
             {moreOf(hides.colors)}
           </Group>
 
 
           <Group card={card("pattern")} icon="backdrop" title="Pattern" description="An animated pattern, like waves or rain, that runs across a set of lights. It works best on bars or pixel lights.">
-            <Dropdown label="Pattern" value={s.pattern} options={patternOptions} onChange={(p) => onChange({ pattern: p })} className="wide" onHighlight={(p) => (p && p !== s.pattern ? peekAt(patternOptions.find((o) => o.value === p)?.label ?? p, { pattern: p }) : peekAt(null))} />
+            <Panel>
+            <Row label="Pattern" hint={pattern.algorithm ? pattern.description : "No pattern: the lights keep the look."}>
+              <Dropdown label="Pattern" value={s.pattern} options={patternOptions} onChange={(p) => onChange({ pattern: p })} className="wide" onHighlight={(p) => (p && p !== s.pattern ? peekAt(patternOptions.find((o) => o.value === p)?.label ?? p, { pattern: p }) : peekAt(null))} />
+            </Row>
             {pattern.algorithm && (
-              <Field
+              <Row
                 label="Speed"
                 hint={
                   s.patternSpeed
@@ -2721,15 +2743,15 @@ function LookEditor({
                   onChange={(v) => onChange({ patternSpeed: v === "auto" ? undefined : Number(v) })}
                   options={[{ value: "auto", label: "Auto" }, ...PATTERN_SPEEDS.map((x) => ({ value: String(x.speed), label: x.label, title: x.hint }))]}
                 />
-              </Field>
+              </Row>
             )}
             {pattern.algorithm && sees("pattern", "full") && (
-              <div className="runs-on">
-                <span>Runs on</span>
+              <Row label="Runs on" hint={patternTargets(s, rig).length === 0 ? "Choose some lights for the pattern to run on; you have no backdrop lights." : s.patternTargets ? "The lights you chose." : "The backdrop lights, unless you choose others."} className={patternTargets(s, rig).length === 0 ? "prow-warn" : ""}>
                 <LightPicker title="Pattern runs on" chosen={patternTargets(s, rig)} custom={!!s.patternTargets} lights={lights} needsRgb onChange={(ids) => onChange({ patternTargets: ids })} />
-              </div>
+              </Row>
             )}
-            {pattern.algorithm && patternTargets(s, rig).length === 0 && <p className="hint warn-text">Choose some lights for the pattern to run on; you have no backdrop lights.</p>}
+            {pattern.algorithm && !sees("pattern", "full") && patternTargets(s, rig).length === 0 && <Row className="prow-warn" hint="Choose some lights for the pattern to run on; you have no backdrop lights." />}
+            </Panel>
             {moreOf(hides.pattern)}
           </Group>
 

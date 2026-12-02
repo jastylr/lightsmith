@@ -10193,12 +10193,14 @@ dialog.shortcuts {
   }
 }
 /* Controls in a row: one size, so a row of a menu, buttons and a switch lines up. */
-.prow-control button,
-.prow-control input:not([type="range"]):not([type="checkbox"]),
-.prow-control .segmented button {
+.prow-control > button,
+.prow-control > .dropdown > .dropdown-button,
+.prow-control > input:not([type="range"]):not([type="checkbox"]),
+.prow-control > .number input,
+.prow-control > .segmented button {
   font-size: 0.88rem;
 }
-.prow-control button:not(.icon-only):not(.dropdown-option) {
+.prow-control > button:not(.icon-only) {
   padding: 0.4rem 0.8rem;
 }
 .prow-control .dropdown-button {
@@ -10214,7 +10216,7 @@ dialog.shortcuts {
   gap: 0.45rem;
   color: var(--warn);
 }
-.prow-control button.icon-only {
+.prow-control > button.icon-only {
   width: 2.15rem;
   height: 2.15rem;
   padding: 0;
@@ -10442,4 +10444,11 @@ dialog.shortcuts {
 }
 .group .panel-box {
   background: var(--deck);
+}
+
+/* An editor with its own heading, inside a titled group: the group's title says it. */
+.panel .light-brightness > h4.subhead,
+.panel .color-layout > h4.subhead,
+.panel .color-layout > .layout-hint {
+  display: none;
 }
