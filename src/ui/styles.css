@@ -10022,11 +10022,14 @@ dialog.shortcuts {
   color: var(--soft);
   font-size: 0.84rem;
 }
+/* The name takes the room it needs (at least 13rem); a control too wide to sit beside it moves to
+   the line below, rather than squeezing the name into a column one word wide. */
 .prow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem 2rem;
+  justify-content: space-between;
+  gap: 0.6rem 2rem;
   padding: 0.85rem 1.1rem;
   min-height: 3.1rem;
   min-width: 0;
@@ -10034,8 +10037,24 @@ dialog.shortcuts {
 .prow + .prow {
   border-top: 1px solid var(--line-soft);
 }
+.prow > .prow-label {
+  flex: 1 1 13rem;
+}
+.prow > .prow-control {
+  flex: 0 1 auto;
+  margin-left: auto;
+}
 .prow.stack {
-  grid-template-columns: minmax(0, 1fr);
+  flex-direction: column;
+  align-items: stretch;
+}
+.prow.stack > .prow-control {
+  margin-left: 0;
+  max-width: 100%;
+}
+.prow.stack > .prow-control > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .prow.stack > .prow-control {
   justify-content: flex-start;
@@ -10104,13 +10123,13 @@ dialog.shortcuts {
 }
 @media (max-width: 640px) {
   .prow {
-    grid-template-columns: minmax(0, 1fr);
     padding: 0.8rem 0.9rem;
   }
-  .prow-switch {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .prow:not(.prow-switch):not(.voice-row) > .prow-label {
+    flex-basis: 100%;
   }
-  .prow-control {
+  .prow:not(.prow-switch):not(.voice-row) > .prow-control {
+    margin-left: 0;
     justify-content: flex-start;
   }
   .prow-control input[type="range"],
