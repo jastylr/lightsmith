@@ -10670,3 +10670,32 @@ body.resizing-timeline {
   cursor: row-resize;
   user-select: none;
 }
+/* The show folder. */
+.folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  background: var(--house);
+  border: 1px solid var(--line);
+  font-size: 0.86rem;
+  max-width: 18rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+  align-self: center;
+}
+.saved-to-folder {
+  margin-top: 0.8rem;
+}
+.saved-to-folder span {
+  display: block;
+  word-break: break-word;
+}

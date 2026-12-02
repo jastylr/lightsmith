@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { checkWorkspace, formatClock, generateSet, generateSong, moodById, newId, parseWorkspace, PATH_ROOT, sectionMs, serializeWorkspace, setlistsOf, setMs, setOrder, songMs, songPathFor, type Setlist, type GenerateSummary, type Issue, type SetSummary, type Song } from "../core";
+import { checkWorkspace, clickFileName, clickSettings, formatClock, launcherNames, macLauncher, windowsLauncher, generateSet, generateSong, moodById, newId, parseWorkspace, PATH_ROOT, sectionMs, serializeWorkspace, setlistsOf, setMs, setOrder, songMs, songPathFor, type Setlist, type GenerateSummary, type Issue, type SetSummary, type Song } from "../core";
 import { ClickTrackCard, saveClickFiles } from "./ClickTrack";
+import { canSaveToFolder, chooseShowFolder, hasFile, ready, savedShowFolder, writeFile } from "./showFolder";
+import { getAudio } from "./songAudio";
+import { songClickFile } from "./voice";
 import { cssColor } from "./ColorPicker";
 import { Dropdown, PageSection, Panel, Row, Segmented, SwitchRow } from "./controls";
 import { startNewProject } from "./newProject";
@@ -81,6 +84,56 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
   const clickFiles = result ? (result.mode === "set" ? result.summary.clickFiles : result.summary.clickFile ? [result.summary.clickFile] : []) : [];
   const exported = mode === "set" ? inSet : song ? [song] : [];
 
+  // The show folder: chosen once, then each export can save straight into it.
+  const [folder, setFolder] = useState<FileSystemDirectoryHandle | null>(null);
+  useEffect(() => {
+    void savedShowFolder().then(setFolder);
+  }, []);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<{ ok: string[]; failed: string[]; launcher?: string; clicks: boolean; missing: string[] } | null>(null);
+  useEffect(() => setSaved(null), [result]);
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const launcher = result ? (mac ? launcherNames(fileName.replace(/\.qxw$/i, "")).mac : launcherNames(fileName.replace(/\.qxw$/i, "")).windows) : "";
+  const saveToFolder = async () => {
+    if (!result) return;
+    let dir = folder;
+    if (!dir) {
+      dir = await chooseShowFolder();
+      if (!dir) return;
+      setFolder(dir);
+    }
+    if (!(await ready(dir))) return;
+    setSaving(true);
+    const ok: string[] = [];
+    const failed: string[] = [];
+    const missing: string[] = [];
+    const put = async (name: string, data: Blob | Uint8Array | string) => {
+      try {
+        await writeFile(dir!, name, data);
+        ok.push(name);
+      } catch {
+        failed.push(name);
+      }
+    };
+    try {
+      await put(fileName, result.xml);
+      if (clickSettings(store.project.click ?? {}).on) for (const s of exported) await put(clickFileName(s.title), (await songClickFile(s, store.project.click ?? {})).wav);
+      // Recordings this browser has, that aren't in the folder yet (they don't change; no need to copy them again).
+      if (withRecording)
+        for (const s of exported) {
+          if (!s.audio || (await hasFile(dir, s.audio.name))) continue;
+          const a = await getAudio(s.audio.key).catch(() => undefined);
+          if (a) await put(s.audio.name, a.blob);
+          else missing.push(s.audio.name);
+        }
+      await put(launcher, mac ? macLauncher(fileName) : windowsLauncher(fileName));
+      const clicks = clickSettings(store.project.click ?? {}).on && exported.every((s) => ok.includes(clickFileName(s.title)));
+      setSaved({ ok, failed, launcher: ok.includes(launcher) ? launcher : undefined, clicks, missing });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <section className="page">
       <header className="page-head">
@@ -127,6 +180,37 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
             )}
           </>
         )}
+        <Row
+          label="Show folder"
+          hint={
+            !canSaveToFolder()
+              ? "Your browser can't save into a folder, so exports download; move them next to your QLC+ show. Chrome and Edge can save there directly."
+              : folder
+                ? "Exports save here: the show file, click files, recordings and a file that opens it all in QLC+. Your own show file is never changed."
+                : "The folder your QLC+ show is in. Choose it once, and exports save straight into it instead of into Downloads."
+          }
+        >
+          {canSaveToFolder() && (
+            <>
+              {folder && (
+                <span className="folder-chip">
+                  <Icon name="folder" size={15} /> {folder.name}
+                </span>
+              )}
+              <button
+                type="button"
+                className="ghost"
+                onClick={() =>
+                  void chooseShowFolder().then((d) => {
+                    if (d) setFolder(d);
+                  })
+                }
+              >
+                {folder ? "Change…" : "Choose…"}
+              </button>
+            </>
+          )}
+        </Row>
         {recorded > 0 && (
           <SwitchRow
             checked={withRecording}
@@ -237,39 +321,63 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
                 </p>
               )}
             </div>
-            <button className="primary" disabled={errors.length > 0} onClick={() => download(fileName, result.xml)}>
-              <Icon name="download" /> Download
-            </button>
+            <div className="result-actions">
+              {canSaveToFolder() && (
+                <button className="primary" disabled={errors.length > 0 || saving} onClick={() => void saveToFolder()} title={folder ? `Save the show file and everything with it in “${folder.name}”` : "Choose the folder your QLC+ show is in, and save there"}>
+                  <Icon name="folder" /> {saving ? "Saving…" : folder ? `Save to “${folder.name}”` : "Save to your show folder…"}
+                </button>
+              )}
+              <button className={canSaveToFolder() ? "ghost" : "primary"} disabled={errors.length > 0} onClick={() => download(fileName, result.xml)}>
+                <Icon name="download" /> Download
+              </button>
+            </div>
           </div>
+          {saved && (
+            <div className={`notice ${saved.failed.length ? "warn" : "ok"} stacked saved-to-folder`}>
+              <strong>{saved.failed.length ? "Saved, with a problem" : `Saved in “${folder?.name}”`}</strong>
+              <span>{saved.ok.map((f) => `“${f}”`).join(", ")}.</span>
+              {saved.failed.length > 0 && (
+                <span>
+                  Couldn't save {saved.failed.map((f) => `“${f}”`).join(", ")}
+                  {saved.failed.includes(launcher) ? ` (browsers can block files that run things; ${mac ? "the show still opens from QLC+'s File menu" : "open the show from QLC+'s File menu"})` : ""}.
+                </span>
+              )}
+              {saved.launcher && (
+                <span>
+                  To start a gig, double-click <strong>{saved.launcher}</strong> in the folder: it opens QLC+ with this show, ready to play (Operate mode, full screen).{mac ? " The first time, your Mac may ask whether to open it: choose Open." : ""}
+                </span>
+              )}
+            </div>
+          )}
           {errors.length > 0 && <IssueList title="Fix before downloading" items={errors} kind="error" />}
           {warnings.length > 0 && <IssueList title="Worth checking" items={warnings} kind="warn" />}
 
           <h3>In QLC+</h3>
           {result.mode === "set" ? (
             <ol className="next-steps">
-              <li>Close the show in QLC+ if it's open, then open the downloaded file.</li>
+              <li>{saved ? `Close the show in QLC+ if it's open, then open “${fileName}” from your show folder${saved.launcher ? `, or double-click “${saved.launcher}”` : ""}.` : "Close the show in QLC+ if it's open, then open the downloaded file."}</li>
               <li>
                 In the Virtual Console, the frame “{result.summary.buttonsFrame}” is {result.summary.buttonsWhere}. Inside it, the Songs frame has one page per song, headed by the song's title and named with its place in the set ({result.summary.songs.map((x, i) => `${i + 1}. ${x.title}`).slice(0, 3).join(", ")}{result.summary.songs.length > 3 ? " …" : ""}). Use the arrows in the Songs frame's header to change song.
               </li>
               <li>Each button starts its section and stops whatever was running, even from the song before. Section 1 sits in the same spot on every page, as do section 2 and the rest, so a pad or footswitch can be set up once per spot.</li>
               <li>Beside the songs, one Safe look (stops everything and brings up the steady wash you chose on the Show control page) and one Blackout work whichever song is showing.</li>
               <li>{store.project.control?.devices.length ? "Your pads, switches and presets from Show control are already mapped to the buttons, the song arrows and the song pages. Keep the devices patched to the same universes in QLC+'s Inputs/Outputs." : "To start sections from pads and footswitches, set them up on the Show control step and export again."}</li>
-              {recordings.length > 0 && <RecordingSteps files={recordings} />}
-              {clickFiles.length > 0 && <ClickSteps files={clickFiles} songs={exported} store={store} />}
+              {recordings.length > 0 && <RecordingSteps files={recordings} saved={saved ? { folder: folder?.name ?? "", missing: saved.missing } : null} />}
+              {clickFiles.length > 0 && <ClickSteps files={clickFiles} songs={exported} store={store} inFolder={saved?.clicks ? folder?.name : undefined} />}
               <li>If you exported single songs before, their own frames are replaced by the set. Songs you left out keep what they had.</li>
               <li>Check moving-head positions on the real rig, adjust them on the Stage step, and export again. The frame stays where you put it.</li>
             </ol>
           ) : (
             <ol className="next-steps">
-              <li>Close the show in QLC+ if it's open, then open the downloaded file.</li>
+              <li>{saved ? `Close the show in QLC+ if it's open, then open “${fileName}” from your show folder${saved.launcher ? `, or double-click “${saved.launcher}”` : ""}.` : "Close the show in QLC+ if it's open, then open the downloaded file."}</li>
               <li>
                 In the Virtual Console, the buttons are in the frame “{result.summary.buttonsFrame}”, {result.summary.buttonsWhere}. Each button starts a section and stops the one before it. You can move the frame anywhere; exporting again keeps it where you put it.
               </li>
               <li>
                 To step through the song with one footswitch, add a Cue List widget and pick the chaser “{result.title} — song cues”. Then map your MIDI controller to it in QLC+.
               </li>
-              {recordings.length > 0 && <RecordingSteps files={recordings} />}
-              {clickFiles.length > 0 && <ClickSteps files={clickFiles} songs={exported} store={store} />}
+              {recordings.length > 0 && <RecordingSteps files={recordings} saved={saved ? { folder: folder?.name ?? "", missing: saved.missing } : null} />}
+              {clickFiles.length > 0 && <ClickSteps files={clickFiles} songs={exported} store={store} inFolder={saved?.clicks ? folder?.name : undefined} />}
               <li>Check moving-head positions on the real rig, adjust their home positions on the Stage step, and export again.</li>
             </ol>
           )}
@@ -301,9 +409,16 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
 }
 
 /** Where the recordings go, and how to play a song along with one. */
-function RecordingSteps({ files }: { files: string[] }) {
+function RecordingSteps({ files, saved }: { files: string[]; saved: { folder: string; missing: string[] } | null }) {
   return (
     <>
+      {saved ? (
+        <li>
+          {saved.missing.length === 0
+            ? `The ${files.length === 1 ? "recording is" : "recordings are"} in “${saved.folder}”, where QLC+ looks for ${files.length === 1 ? "it" : "them"}.`
+            : `This browser doesn't have ${saved.missing.map((f) => `“${f}”`).join(", ")} (${saved.missing.length === 1 ? "it was" : "they were"} loaded on another computer, or cleared), so ${saved.missing.length === 1 ? "it isn't" : "they aren't"} in the folder yet: put ${saved.missing.length === 1 ? "it" : "them"} in “${saved.folder}” with the name unchanged.${saved.missing.length < files.length ? " The others are there." : ""}`}
+        </li>
+      ) : (
       <li>
         Put {files.length === 1 ? "the recording" : "the recordings"} in the same folder as the downloaded show file, with {files.length === 1 ? "its" : "their"} name{files.length === 1 ? "" : "s"} unchanged: {files.map((f, i) => (
           <span key={f}>
@@ -313,6 +428,7 @@ function RecordingSteps({ files }: { files: string[] }) {
         ))}
         . QLC+ looks for {files.length === 1 ? "it" : "them"} there (your browser can't tell QLC+ where the file{files.length === 1 ? " is" : "s are"} on your computer).
       </li>
+      )}
       <li>
         <strong>▶ With recording</strong> plays the song from the top: the recording, and every section at its place on the timeline. Press it again to stop. The same timeline is in QLC+'s Show Manager, named “… — with the recording”, if you'd like to see it or nudge it there (exporting again replaces it).
       </li>
@@ -321,11 +437,14 @@ function RecordingSteps({ files }: { files: string[] }) {
 }
 
 /** Where the click files go, and how to play a song with its click. */
-function ClickSteps({ files, songs, store }: { files: string[]; songs: Song[]; store: Store }) {
+function ClickSteps({ files, songs, store, inFolder }: { files: string[]; songs: Song[]; store: Store; inFolder?: string }) {
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
     <>
+      {inFolder ? (
+        <li>The click {files.length === 1 ? "file is" : "files are"} in “{inFolder}”, beside the show.</li>
+      ) : (
       <li>
         Save the click {files.length === 1 ? "file" : "files"} in the same folder as the downloaded show file: {files.map((f, i) => (
           <span key={f}>
@@ -349,6 +468,7 @@ function ClickSteps({ files, songs, store }: { files: string[]; songs: Song[]; s
         </button>
         {said && <span className="saved-note"> {said}</span>}
       </li>
+      )}
       <li>
         <strong>▶ With click</strong> plays the song from the top: the count-in, then every section at its place, with the click and spoken cues in the players' ears. Send QLC+'s audio output to the in-ear mix only, not the front of house. The timeline is in QLC+'s Show Manager too, named “… — with the click”.
       </li>
