@@ -1,12 +1,21 @@
 import { connectLive, disconnectLive, useLive } from "./qlcLive";
+import { useEffect } from "react";
 import { Icon } from "./icons";
+import { atLeast, useLevel } from "./level";
 
 /**
  * Aiming on the real rig: connect to QLC+ (running with its web access on), and moving a head's
- * pan or tilt here moves the real head, beam on, until you stop.
+ * pan or tilt here moves the real head, beam on, until you stop. A Full view mode tool: in Simple it's
+ * hidden, and switching to Simple while live hands the heads back to QLC+.
  */
 export function LiveAimBar() {
   const live = useLive();
+  const { level } = useLevel();
+  const full = atLeast(level, "full");
+  useEffect(() => {
+    if (!full && live === "on") disconnectLive();
+  }, [full, live]);
+  if (!full) return null;
   return (
     <div className={`live-aim ${live}`}>
       {live === "on" ? (
