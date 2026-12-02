@@ -1,9 +1,11 @@
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { DEFAULT_PAN_RANGE, DEFAULT_TILT_RANGE, DEFAULT_PAN_SECONDS, defaultHome, isDefaultHome, guessRole, isBar, mountOf, settleRig, type FixtureProfile, type Mount, type Rig, type RigFixture, type Role, type WsFixture } from "../core";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { DEFAULT_PAN_RANGE, DEFAULT_TILT_RANGE, DEFAULT_PAN_SECONDS, defaultHome, isDefaultHome, guessRole, isBar, mountOf, settleRig, type FixtureProfile, type Mount, type PanTilt, type Rig, type RigFixture, type Role, type WsFixture } from "../core";
 import { DurationInput, NumberInput, Panel, Row, Segmented, SwitchRow } from "./controls";
 import { Icon, type IconName } from "./icons";
 import { LightsList, ShowFileBar } from "./ShowFile";
 import { PositionsCard } from "./PositionsCard";
+import { LiveAimBar } from "./LiveAim";
+import { liveAimHead, useLive } from "./qlcLive";
 import type { Store } from "./store";
 
 /** What each job is called and does. Where a light is and what it does are separate. */
@@ -556,6 +558,17 @@ function Inspector({
       ? `${fmt(rf.pos.x, stage.width)} from the stage right edge, ${rf.pos.y > 1 ? `${fmt(rf.pos.y - 1, stage.depth)} in front of the stage` : `${fmt(rf.pos.y, stage.depth)} from the back wall`}, ${fmt(rf.height ?? 0, stage.height)} up.`
       : undefined;
   const fromQlc = !!fixture.place && !rf.moved;
+  // Setting the home position moves the real head too, when aiming live.
+  const setHome = (home: PanTilt) => {
+    liveAimHead(rf.fixtureId, home);
+    onChange({ home });
+  };
+  const live = useLive();
+  useEffect(() => {
+    if (live === "on" && rf.role === "mover") liveAimHead(rf.fixtureId, rf.home ?? defaultHome(rf.facesBack));
+    // Only when the link comes up, or another head is chosen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, rf.fixtureId]);
   return (
     <div className="inspector-body">
       <h2>{fixture.name}</h2>
@@ -655,6 +668,7 @@ function Inspector({
         <>
           <Panel
             title="Home position"
+            footer={<LiveAimBar />}
             description={
               <>
                 Where the head points when still, and the center of every movement. Find good values in QLC+'s Simple Desk.
@@ -670,9 +684,9 @@ function Inspector({
                   max={255}
                   value={(rf.home ?? defaultHome(rf.facesBack))[axis]}
                   aria-label={axis}
-                  onChange={(e) => onChange({ home: { ...(rf.home ?? defaultHome(rf.facesBack)), [axis]: +e.target.value } })}
+                  onChange={(e) => setHome({ ...(rf.home ?? defaultHome(rf.facesBack)), [axis]: +e.target.value })}
                 />
-                <NumberInput label={`${axis} value`} value={(rf.home ?? defaultHome(rf.facesBack))[axis]} min={0} max={255} onChange={(v) => onChange({ home: { ...(rf.home ?? defaultHome(rf.facesBack)), [axis]: Math.round(v) } })} />
+                <NumberInput label={`${axis} value`} value={(rf.home ?? defaultHome(rf.facesBack))[axis]} min={0} max={255} onChange={(v) => setHome({ ...(rf.home ?? defaultHome(rf.facesBack)), [axis]: Math.round(v) })} />
               </Row>
             ))}
             <SwitchRow checked={!!rf.reverse} onChange={(reverse) => onChange({ reverse })} label="Reverse movement" hint="Runs each movement's shape the other way round: clockwise instead of counterclockwise, say." />

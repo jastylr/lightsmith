@@ -2,6 +2,8 @@ import { defaultHome, mirroredAim, newId, type AimPosition, type PanTilt, type R
 import { askConfirm } from "./ConfirmDialog";
 import { NumberInput } from "./controls";
 import { Icon } from "./icons";
+import { LiveAimBar } from "./LiveAim";
+import { liveAimHead } from "./qlcLive";
 
 /** Places most bands point their heads; offered everywhere until made. */
 export const SUGGESTED_POSITIONS = ["X over the drums", "On the lead", "On the rhythm", "On the singer", "Audience sweep", "Straight up"];
@@ -23,7 +25,10 @@ export function unusedSuggestions(rig: Rig): string[] {
 export function PositionEditor({ rig, position, names, onChange }: { rig: Rig; position: AimPosition; names: (f: RigFixture) => string; onChange: (p: AimPosition) => void }) {
   const heads = headsOf(rig);
   const aimIn = (f: RigFixture): PanTilt => position.aims[String(f.fixtureId)] ?? f.home ?? defaultHome(f.facesBack);
-  const setAim = (f: RigFixture, aim: PanTilt) => onChange({ ...position, aims: { ...position.aims, [String(f.fixtureId)]: aim } });
+  const setAim = (f: RigFixture, aim: PanTilt) => {
+    liveAimHead(f.fixtureId, aim);
+    onChange({ ...position, aims: { ...position.aims, [String(f.fixtureId)]: aim } });
+  };
   const first = heads[0];
   return (
     <div className="position-heads">
@@ -88,6 +93,7 @@ export function PositionsCard({ rig, fixtures, onChange }: { rig: Rig; fixtures:
         <p className="hint">
           Places for the heads to point, with each head's own pan and tilt. Pick one for each section on the Songs page, where you can also add and adjust them. Find good values in QLC+'s Simple Desk.
         </p>
+        <LiveAimBar />
       </div>
 
       {positions.length === 0 && <p className="hint">No positions yet.</p>}

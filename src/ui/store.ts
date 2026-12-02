@@ -2,6 +2,7 @@
  * App state: the loaded workspace, fixture definitions and the saved project.
  * Everything is kept in the browser (localStorage); nothing is uploaded.
  */
+import { setLiveRig } from "./qlcLive";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fixtureKey,
@@ -160,6 +161,7 @@ export function useLightsmith() {
 
   const defMap = useMemo(() => new Map([...defs].map(([k, v]) => [k, v.def])), [defs]);
   const { profiles, missing } = useMemo(() => matchProfiles(fixtures, defMap), [fixtures, defMap]);
+  useEffect(() => setLiveRig(fixtures, profiles), [fixtures, profiles]);
 
   // Look up missing definitions in the bundled QLC+ library.
   useEffect(() => {

@@ -126,7 +126,17 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
           if (a) await put(s.audio.name, a.blob);
           else missing.push(s.audio.name);
         }
-      await put(launcher, mac ? macLauncher(fileName) : windowsLauncher(fileName));
+      // The launcher is only written when it changes: macOS asks once before opening a file from the
+      // web ("Open Anyway"), and a rewritten file would have to be allowed again.
+      const launchText = mac ? macLauncher(fileName) : windowsLauncher(fileName);
+      const same = await dir
+        .getFileHandle(launcher)
+        .then((h) => h.getFile())
+        .then((f) => f.text())
+        .then((t) => t === launchText)
+        .catch(() => false);
+      if (same) ok.push(launcher);
+      else await put(launcher, launchText);
       const clicks = clickSettings(store.project.click ?? {}).on && exported.every((s) => ok.includes(clickFileName(s.title)));
       setSaved({ ok, failed, launcher: ok.includes(launcher) ? launcher : undefined, clicks, missing });
     } finally {
@@ -344,7 +354,7 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
               )}
               {saved.launcher && (
                 <span>
-                  To start a gig, double-click <strong>{saved.launcher}</strong> in the folder: it opens QLC+ with this show, ready to play (Operate mode, full screen).{mac ? " The first time, your Mac may ask whether to open it: choose Open." : ""}
+                  To start a gig, double-click <strong>{saved.launcher}</strong> in the folder: it opens QLC+ with this show, ready to play (Operate mode, full screen).{mac ? " The first time, macOS blocks it (“Apple could not verify…”): choose Done, then open System Settings → Privacy & Security, scroll down to the message about it and click Open Anyway. Lightsmith leaves the file alone after that, so you only do this once." : ""}
                 </span>
               )}
             </div>

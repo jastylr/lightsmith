@@ -10763,3 +10763,41 @@ body.resizing-timeline {
 .section-gear .add-cc {
   align-self: flex-start;
 }
+/* Aiming on the real rig. */
+.live-aim {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.7rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 0.4rem;
+}
+.live-aim .live-text {
+  flex: 1 1 14rem;
+  line-height: 1.45;
+}
+.live-aim.on {
+  color: var(--text);
+}
+.live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #3ddc84;
+  box-shadow: 0 0 0 3px rgba(61, 220, 132, 0.2);
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+@keyframes live-pulse {
+  50% {
+    box-shadow: 0 0 0 6px rgba(61, 220, 132, 0.05);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}
+.live-aim.failed .live-text {
+  color: var(--warn);
+}

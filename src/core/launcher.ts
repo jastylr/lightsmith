@@ -3,7 +3,8 @@
  * (in Operate mode, full screen), so a gig starts with a double click.
  *
  * QLC+ takes the show and the mode on its command line (from QLC+'s main.cpp and qmlui/main.cpp):
- * -o/--open <file>, -f/--fullscreen, and in QLC+ 4 -p/--operate. QLC+ 5 has no -p (and rejects
+ * -o/--open <file>, -f/--fullscreen, -w/--web (web access, for aiming heads live from Lightsmith), and in
+ * QLC+ 4 -p/--operate. QLC+ 5 has no -p (and rejects
  * options it doesn't know), so the launcher checks which one is installed.
  *
  * On a Mac, a .command file needs to be marked executable, which a browser can't do; a Terminal
@@ -31,7 +32,7 @@ export function macLaunchCommand(showFile: string): string {
     // The newest file with exactly the show's name.
     `FILE=""; NEWEST=0; while IFS= read -r f; do [ "$(basename "$f")" = "$SHOW" ] || continue; t=$(stat -f %m "$f"); [ "$t" -gt "$NEWEST" ] && { NEWEST=$t; FILE="$f"; }; done < <(mdfind -name "$SHOW" 2>/dev/null)`,
     `if [ -z "$FILE" ]; then echo "Couldn't find $SHOW. Open it from QLC+'s File menu."; open -a "$APP"; exit 1; fi`,
-    `if [ -e "$APP/Contents/MacOS/qlcplus-qml" ]; then open -a "$APP" --args -o "$FILE" -f; else open -a "$APP" --args -o "$FILE" -p -f; fi`,
+    `if [ -e "$APP/Contents/MacOS/qlcplus-qml" ]; then open -a "$APP" --args -o "$FILE" -f -w; else open -a "$APP" --args -o "$FILE" -p -f -w; fi`,
     `echo "Opening $FILE in QLC+."`,
     `exit 0`,
   ].join("\n");
@@ -67,9 +68,9 @@ export function windowsLauncher(showFile: string): string {
     "@echo off",
     `set "SHOW=%~dp0${name}"`,
     `if exist "C:\\QLC+\\qlcplus.exe" (`,
-    `  start "" "C:\\QLC+\\qlcplus.exe" -o "%SHOW%" -p -f`,
+    `  start "" "C:\\QLC+\\qlcplus.exe" -o "%SHOW%" -p -f -w`,
     `) else if exist "C:\\QLC+5\\qlcplus-qml.exe" (`,
-    `  start "" "C:\\QLC+5\\qlcplus-qml.exe" -o "%SHOW%" -f`,
+    `  start "" "C:\\QLC+5\\qlcplus-qml.exe" -o "%SHOW%" -f -w`,
     `) else (`,
     `  echo QLC+ isn't in C:\\QLC+ or C:\\QLC+5. Open the show from QLC+'s File menu.`,
     `  pause`,
