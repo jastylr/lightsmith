@@ -4127,13 +4127,14 @@ function useStageWidth(): [number | null, (w: number | null) => void] {
 
 /** The settings need about this much room to stay usable (the step tabs, a row's name and control). */
 const SETTINGS_MIN = 520;
-/** The stage column's default width for a layout this wide: the narrowest it goes. */
+/** The narrowest the stage column goes, for a layout this wide (it starts at half). */
 const stageDefault = (layoutW: number) => Math.min(560, Math.max(340, layoutW * 0.42));
 
 /**
- * The handle between the settings and the stage: drag it left for a bigger stage. The stage never
- * gets narrower than its default, nor the settings narrower than they can be used. Arrow keys move
- * it too; a double click puts it back.
+ * The handle between the settings and the stage, which start half and half: drag it left for a
+ * bigger stage, right for more room for the settings. The stage never gets narrower than it used
+ * to be, nor the settings narrower than they can be used. Arrow keys move it too; a double click
+ * puts it back to half.
  */
 function StageSplitter({ layout, width, onWidth }: { layout: RefObject<HTMLDivElement | null>; width: number | null; onWidth: (w: number | null) => void }) {
   const range = () => {
@@ -4146,8 +4147,7 @@ function StageSplitter({ layout, width, onWidth }: { layout: RefObject<HTMLDivEl
   };
   const put = (px: number) => {
     const { min, max } = range();
-    const v = Math.max(min, Math.min(max, px));
-    onWidth(v <= min + 1 ? null : v);
+    onWidth(Math.max(min, Math.min(max, px)));
   };
   const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -4176,9 +4176,9 @@ function StageSplitter({ layout, width, onWidth }: { layout: RefObject<HTMLDivEl
       aria-label="Resize the stage preview"
       aria-valuemin={Math.round(min)}
       aria-valuemax={Math.round(max)}
-      aria-valuenow={Math.round(width ?? min)}
+      aria-valuenow={Math.round(width ?? Math.max(min, Math.min(max, range().w / 2)))}
       tabIndex={0}
-      title="Drag to make the stage bigger or smaller. Double-click to put it back."
+      title="Drag to make the stage bigger or smaller. Double-click to go back to half and half."
       onPointerDown={drag}
       onDoubleClick={() => onWidth(null)}
       onKeyDown={(e) => {

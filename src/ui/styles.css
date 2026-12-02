@@ -6293,9 +6293,10 @@ input.extra-slider:focus-visible {
   /* The stage column runs from the very top, beside the header and the settings. */
   .editor-layout {
     display: grid;
-    /* The stage: its default width, or wider where you dragged the handle, never leaving the
-       settings less than 520px (the handle between them is 10px). */
-    grid-template-columns: minmax(0, 1fr) 10px clamp(clamp(340px, 42%, 560px), var(--stage-user, 0px), calc(100% - 530px));
+    /* The stage: half the width to start, or where you dragged the handle; never narrower than
+       clamp(340px, 42%, 560px), and never leaving the settings less than 520px (the handle
+       between them is 10px). */
+    grid-template-columns: minmax(0, 1fr) 10px clamp(clamp(340px, 42%, 560px), var(--stage-user, 50%), calc(100% - 530px));
     grid-template-areas: "head split stage" "controls split stage";
     grid-template-rows: auto 1fr;
     align-items: start;
