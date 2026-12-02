@@ -141,7 +141,7 @@ export function WaveLane({
           <span>
             This song's recording, <strong>{audio.name}</strong> ({fmt(audio.durationMs)}), isn't on this computer yet.
           </span>
-          <button type="button" className="ghost small" onPointerDown={(e) => e.stopPropagation()} onClick={onPick}>
+          <button type="button" className="ghost small" onPointerDown={(e) => e.stopPropagation()} onClick={onPick} title={`This song's recording, ${audio.name}, isn't on this computer yet: load it from your files`}>
             <Icon name="music" size={14} /> Load it
           </button>
         </span>

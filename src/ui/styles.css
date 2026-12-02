@@ -8016,6 +8016,9 @@ button.primary.big {
 @media (max-width: 860px) {
   .builder-body {
     grid-template-columns: 1fr;
+    /* Each pane as tall as its content, one above the other, the whole body scrolling: shared
+       equally, the questions overflowed onto the preview below them. */
+    grid-auto-rows: max-content;
     overflow-y: auto;
   }
   .builder-main,
@@ -9747,4 +9750,197 @@ dialog.shortcuts {
   background: rgba(242, 167, 59, 0.14);
   border-color: var(--tungsten);
   color: var(--tungsten-hi);
+}
+
+/* ------------------------------------------------------------- phones */
+/* Lightsmith is made for a laptop, but it should still work on a phone. */
+@media (hover: none) {
+  /* No keyboard to press it on. */
+  .rail-search kbd {
+    display: none;
+  }
+  .palette-foot,
+  dialog.palette kbd {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .main {
+    padding: 1rem 0.85rem 2.5rem;
+  }
+  /* The header: one short row (logo, search, undo, redo, new, save), then the four steps across. */
+  .rail {
+    padding: 0.5rem 0.75rem 0.55rem;
+    gap: 0.45rem 0.35rem;
+  }
+  .rail-head {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .logo {
+    margin: 0;
+  }
+  .logo-img {
+    max-width: 124px;
+  }
+  .rail-search {
+    order: 2;
+    width: 2.1rem;
+    height: 2.1rem;
+    margin: 0;
+    padding: 0;
+    justify-content: center;
+  }
+  .rail-search .rail-hide,
+  .rail-search kbd {
+    display: none;
+  }
+  .undo-bar {
+    order: 3;
+    margin: 0;
+    gap: 0.3rem;
+  }
+  .undo-button,
+  .undo-button.new-button,
+  .undo-button.save-button {
+    flex: none;
+    width: 2.1rem;
+    height: 2.1rem;
+    padding: 0;
+  }
+  .undo-button .rail-hide {
+    display: none;
+  }
+  .rail nav {
+    order: 4;
+    flex-basis: 100%;
+  }
+  .rail-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem;
+  }
+  .rail-step {
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.35rem 0.15rem;
+    text-align: center;
+  }
+  .rail-text {
+    align-items: center;
+  }
+  .rail-label {
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+  .rail-label .icon {
+    display: none;
+  }
+  .rail-num {
+    width: 1.35rem;
+    height: 1.35rem;
+    font-size: 0.72rem;
+  }
+  .page {
+    gap: 1.1rem;
+  }
+  .page-head h1 {
+    font-size: 1.7rem;
+  }
+
+  /* The transport: the section's name gets a line of its own, above the counters. */
+  .lcd-cell.lcd-section {
+    grid-column: 1 / -1;
+    order: -1;
+    border-right: 0;
+    border-bottom: 1px solid #26222a;
+  }
+  .timeline-tools {
+    flex-wrap: wrap;
+    margin-left: 0;
+    row-gap: 0.5rem;
+  }
+
+  /* A section's settings: less padding and no icon column, so the words get the width. */
+  .editor-head {
+    padding: 0.75rem;
+  }
+  .editor-controls {
+    padding: 0.7rem 0.55rem;
+  }
+  .group {
+    padding: 1rem 0.9rem 1.15rem;
+    gap: 1rem;
+  }
+  .group-icon {
+    display: none;
+  }
+  .group-head {
+    padding-bottom: 0.8rem;
+  }
+  .group-head h3 {
+    font-size: 1.15rem;
+  }
+
+  /* The preview's own tools: icons only, so they sit beside the view buttons without overlapping. */
+  .preview-tools .tool-label {
+    display: none;
+  }
+  /* A recording not on this device: only the Load button fits in the lane (its tooltip says why). */
+  .wave-note > span {
+    display: none;
+  }
+  .wave-note .ghost {
+    white-space: nowrap;
+  }
+
+  /* The tabs above a section's settings: they scroll with the page (pinned, they'd cover a
+     third of the screen) and match the settings' smaller padding; no mini preview beside them. */
+  .card-nav {
+    position: static;
+    margin: -0.7rem -0.55rem 0;
+    padding: 0.6rem 0.55rem;
+  }
+  .card-nav-preview,
+  .editor-controls .card-nav-preview {
+    display: none;
+  }
+  /* The preview's Loop and Replay: icons only, so nothing hides behind its other tools. */
+  .preview-views .loop,
+  .preview-views .replay {
+    font-size: 0;
+    gap: 0;
+  }
+  .preview-views .loop .icon,
+  .preview-views .replay .icon {
+    width: 15px;
+    height: 15px;
+  }
+  /* An event's length: the units and the playhead button wrap under the number. */
+  .stop-len,
+  .stop-at {
+    flex-wrap: wrap;
+  }
+
+  .stops-count {
+    flex-wrap: wrap;
+  }
+  .stops-count .segmented {
+    flex: none;
+  }
+
+  /* The search palette: no keyboard hints on a phone. */
+  dialog.palette input {
+    min-width: 0;
+  }
+
+  /* Show control: the "Listen for MIDI" note puts its button under the words. */
+  .notice.midi-start {
+    flex-wrap: wrap;
+  }
+  .notice.midi-start > span {
+    flex: 1 1 12rem;
+  }
 }
