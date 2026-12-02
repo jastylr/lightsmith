@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { DEFAULT_PAN_RANGE, DEFAULT_TILT_RANGE, DEFAULT_PAN_SECONDS, defaultHome, isDefaultHome, guessRole, isBar, mountOf, settleRig, type FixtureProfile, type Mount, type Rig, type RigFixture, type Role, type WsFixture } from "../core";
-import { DurationInput, Field, NumberInput, Segmented, Toggle } from "./controls";
+import { DurationInput, Field, NumberInput, Panel, Row, Segmented, SwitchRow, Toggle } from "./controls";
 import { Icon, type IconName } from "./icons";
 import { LightsList, ShowFileBar } from "./ShowFile";
 import { PositionsCard } from "./PositionsCard";
@@ -565,138 +565,140 @@ function Inspector({
         {fixture.mode}, universe {fixture.universe + 1}, address {fixture.address + 1}
       </p>
 
-      <Field label="Job">
-        <div className="role-grid">
-          {roles.map((r) => (
-            <button
-              key={r}
-              type="button"
-              className={rf.role === r ? "role on" : "role"}
-              style={{ "--job": ROLE_INFO[r].color } as CSSProperties}
-              disabled={!canBe(r)}
-              aria-pressed={rf.role === r}
-              onClick={() => onChange({ role: r, home: r === "mover" ? rf.home ?? defaultHome(rf.facesBack) : rf.home })}
-            >
-              <Icon name={ROLE_INFO[r].icon} size={20} />
-              <span>{ROLE_INFO[r].label}</span>
-            </button>
-          ))}
-        </div>
-        <span className="field-hint">{ROLE_INFO[rf.role].help} Its job doesn't change where it is.</span>
-      </Field>
+      <Panel title="Job">
+        <Row stack hint={`${ROLE_INFO[rf.role].help} Its job doesn't change where it is.`}>
+          <div className="role-grid">
+            {roles.map((r) => (
+              <button
+                key={r}
+                type="button"
+                className={rf.role === r ? "role on" : "role"}
+                style={{ "--job": ROLE_INFO[r].color } as CSSProperties}
+                disabled={!canBe(r)}
+                aria-pressed={rf.role === r}
+                onClick={() => onChange({ role: r, home: r === "mover" ? rf.home ?? defaultHome(rf.facesBack) : rf.home })}
+              >
+                <Icon name={ROLE_INFO[r].icon} size={20} />
+                <span>{ROLE_INFO[r].label}</span>
+              </button>
+            ))}
+          </div>
+        </Row>
+      </Panel>
 
       {rf.role !== "ignore" && (
-        <Field
-          label="Where it is"
-          hint={
-            fromQlc
-              ? "From QLC+'s 3D view."
-              : rf.moved
-                ? "Moved here. Exporting puts it here in QLC+'s 3D view too."
-                : "Placed by Lightsmith, because the show file has no 3D layout. Drag it to where it really is."
-          }
-        >
-          <span className="pill">{sideLabel}</span>
-          {where && <span className="where">{where}</span>}
-          {rf.moved && fixture.place && (
-            <button
-              type="button"
-              className="ghost small"
-              onClick={() => onChange({ moved: false })}
-            >
-              Put it back where QLC+ has it
-            </button>
-          )}
-        </Field>
-      )}
-
-      {rf.role !== "ignore" && (
-        <Field label="Mounting" hint="Anything in the top half of the stage is hung from a truss. This changes how it's drawn, not its colors.">
-          <Segmented
-            label="Mounting"
-            value={mount}
-            onChange={(m: Mount) => onChange({ height: m === "truss" ? Math.max(0.9, rf.height ?? 0) : 0, moved: true })}
-            options={[
-              { value: "floor", label: "On the floor" },
-              { value: "truss", label: "Hung from a truss" },
-            ]}
-          />
-        </Field>
-      )}
-
-      {rf.role !== "ignore" && isBar(profile) && (
-        <Field label="Which way it stands">
-          <Segmented
-            label="Which way it stands"
-            value={rf.upright === false ? "flat" : "upright"}
-            onChange={(v: "upright" | "flat") => onChange({ upright: v === "upright", moved: true })}
-            options={[
-              { value: "upright", label: "Standing up" },
-              { value: "flat", label: "Lying flat" },
-            ]}
-          />
-        </Field>
-      )}
-
-      {rf.role === "mover" && (
-        <Field
-          label="Which way it faces"
-          hint="A head turned to face the back aims as the mirror image of one facing the audience when both get the same pan and tilt, so a pair can make an X over the drums with the same values. QLC+ shows this as Invert pan in its 3D view."
-        >
-          <Segmented
-            label="Which way it faces"
-            value={rf.facesBack ? "back" : "front"}
-            onChange={(v: "front" | "back") => {
-              const back = v === "back";
-              // A home still on the default follows the head round, so it keeps leaning over the crowd.
-              const home = isDefaultHome(rf.home, rf.facesBack) ? defaultHome(back) : rf.home;
-              onChange({ facesBack: back, moved: true, home });
-            }}
-            options={[
-              { value: "front", label: "The audience" },
-              { value: "back", label: "The back" },
-            ]}
-          />
-        </Field>
-      )}
-
-      {rf.role === "mover" && (
-        <div className="mover-box">
-          <h3>Home position</h3>
-          <p className="hint">
-            Where the head points when still, and the center of every movement. Find good values in QLC+'s Simple Desk.
-            {mount === "truss" && " Hung upside down, 128/128 points straight down at the stage, and pan and tilt run the opposite way to a head on the floor."}
-          </p>
-          {(["pan", "tilt"] as const).map((axis) => (
-            <div key={axis} className="slider-row">
-              <span>{axis === "pan" ? "Pan" : "Tilt"}</span>
-              <input
-                type="range"
-                min={0}
-                max={255}
-                value={(rf.home ?? defaultHome(rf.facesBack))[axis]}
-                aria-label={axis}
-                onChange={(e) => onChange({ home: { ...(rf.home ?? defaultHome(rf.facesBack)), [axis]: +e.target.value } })}
+        <Panel title="Placement">
+          <Row
+            label="Where it is"
+            hint={
+              fromQlc
+                ? "From QLC+'s 3D view."
+                : rf.moved
+                  ? "Moved here. Exporting puts it here in QLC+'s 3D view too."
+                  : "Placed by Lightsmith, because the show file has no 3D layout. Drag it to where it really is."
+            }
+          >
+            <span className="pill">{sideLabel}</span>
+            {where && <span className="where">{where}</span>}
+            {rf.moved && fixture.place && (
+              <button type="button" className="ghost small" onClick={() => onChange({ moved: false })}>
+                Put it back where QLC+ has it
+              </button>
+            )}
+          </Row>
+          <Row label="Mounting" hint="Anything in the top half of the stage is hung from a truss. This changes how it's drawn, not its colors.">
+            <Segmented
+              label="Mounting"
+              value={mount}
+              onChange={(m: Mount) => onChange({ height: m === "truss" ? Math.max(0.9, rf.height ?? 0) : 0, moved: true })}
+              options={[
+                { value: "floor", label: "On the floor" },
+                { value: "truss", label: "Hung from a truss" },
+              ]}
+            />
+          </Row>
+          {isBar(profile) && (
+            <Row label="Which way it stands">
+              <Segmented
+                label="Which way it stands"
+                value={rf.upright === false ? "flat" : "upright"}
+                onChange={(v: "upright" | "flat") => onChange({ upright: v === "upright", moved: true })}
+                options={[
+                  { value: "upright", label: "Standing up" },
+                  { value: "flat", label: "Lying flat" },
+                ]}
               />
-              <NumberInput label={`${axis} value`} value={(rf.home ?? defaultHome(rf.facesBack))[axis]} min={0} max={255} onChange={(v) => onChange({ home: { ...(rf.home ?? defaultHome(rf.facesBack)), [axis]: Math.round(v) } })} />
-            </div>
-          ))}
-          <Toggle checked={!!rf.reverse} onChange={(reverse) => onChange({ reverse })} label="Reverse movement" hint="Runs each movement's shape the other way round, for example clockwise instead of counterclockwise." />
-          <h3>How fast it moves</h3>
-          <p className="hint">
-            Seconds to pan from one end of its range to the other at full speed. To time it, set pan to 0 in QLC+'s Simple Desk, then jump to 255 and count. Lightsmith slows any movement these heads can't keep up with, so they trace the shape instead of twitching on the spot. Leave it at {DEFAULT_PAN_SECONDS} if you're not sure.
-          </p>
-          <DurationInput label="Time to pan all the way" valueMs={(rf.panSeconds ?? DEFAULT_PAN_SECONDS) * 1000} minMs={500} maxMs={10000} stepMs={100} onChange={(ms) => onChange({ panSeconds: ms / 1000 })} />
+            </Row>
+          )}
+          {rf.role === "mover" && (
+            <Row label="Which way it faces" hint="Facing the back, a head aims as the mirror image of one facing the audience with the same pan and tilt, so a pair can make an X over the drums with the same values. QLC+ shows this as Invert pan.">
+              <Segmented
+                label="Which way it faces"
+                value={rf.facesBack ? "back" : "front"}
+                onChange={(v: "front" | "back") => {
+                  const back = v === "back";
+                  // A home still on the default follows the head round, so it keeps leaning over the crowd.
+                  const home = isDefaultHome(rf.home, rf.facesBack) ? defaultHome(back) : rf.home;
+                  onChange({ facesBack: back, moved: true, home });
+                }}
+                options={[
+                  { value: "front", label: "The audience" },
+                  { value: "back", label: "The back" },
+                ]}
+              />
+            </Row>
+          )}
+        </Panel>
+      )}
 
-          <h3>Where it faces</h3>
-          <p className="hint">
-            So the preview can show where this head really points, from the audience and from above. In QLC+'s Simple Desk: set tilt to about 80, then change pan until the beam points straight at the audience, and enter that pan here. Then raise pan a little and note which way the beam turns. This only changes the preview, never the show.
-          </p>
-          <div className="aim-cal">
-            <Field label="Pan that faces the audience" hint={rf.panFront === undefined ? "Not set yet" : undefined}>
+      {rf.role === "mover" && (
+        <>
+          <Panel
+            title="Home position"
+            description={
+              <>
+                Where the head points when still, and the center of every movement. Find good values in QLC+'s Simple Desk.
+                {mount === "truss" && " Hung upside down, 128/128 points straight down at the stage, and pan and tilt run the opposite way to a head on the floor."}
+              </>
+            }
+          >
+            {(["pan", "tilt"] as const).map((axis) => (
+              <Row key={axis} label={axis === "pan" ? "Pan" : "Tilt"} className="home-row">
+                <input
+                  type="range"
+                  min={0}
+                  max={255}
+                  value={(rf.home ?? defaultHome(rf.facesBack))[axis]}
+                  aria-label={axis}
+                  onChange={(e) => onChange({ home: { ...(rf.home ?? defaultHome(rf.facesBack)), [axis]: +e.target.value } })}
+                />
+                <NumberInput label={`${axis} value`} value={(rf.home ?? defaultHome(rf.facesBack))[axis]} min={0} max={255} onChange={(v) => onChange({ home: { ...(rf.home ?? defaultHome(rf.facesBack)), [axis]: Math.round(v) } })} />
+              </Row>
+            ))}
+            <SwitchRow checked={!!rf.reverse} onChange={(reverse) => onChange({ reverse })} label="Reverse movement" hint="Runs each movement's shape the other way round: clockwise instead of counterclockwise, say." />
+          </Panel>
+
+          <Panel title="How fast it moves" description={`Lightsmith slows any movement these heads can't keep up with, so they trace the shape instead of twitching on the spot. Leave it at ${DEFAULT_PAN_SECONDS} s if you're not sure.`}>
+            <Row label="Time to pan all the way" hint="At full speed, from one end of its range to the other. To time it, set pan to 0 in QLC+'s Simple Desk, then jump to 255 and count.">
+              <DurationInput label="Time to pan all the way" valueMs={(rf.panSeconds ?? DEFAULT_PAN_SECONDS) * 1000} minMs={500} maxMs={10000} stepMs={100} onChange={(ms) => onChange({ panSeconds: ms / 1000 })} />
+            </Row>
+          </Panel>
+
+          <Panel
+            title="Where it faces"
+            description="So the preview shows where this head really points. This only changes the preview, never the show."
+            footer={
+              !!likeThis && onCopyToLike ? (
+                <button type="button" className="ghost small" onClick={onCopyToLike} title="Ranges, pan direction and speed go to all of them; the front pan goes to those facing the same way">
+                  <Icon name="copy" size={14} /> Use this setup for the {likeThis} other {likeThis === 1 ? "head" : "heads"} like it
+                </button>
+              ) : undefined
+            }
+          >
+            <Row label="Pan that faces the audience" hint={rf.panFront === undefined ? "Not set yet. In QLC+'s Simple Desk, set tilt to about 80, then change pan until the beam points straight at the audience." : "In QLC+'s Simple Desk: tilt about 80, and the pan that points the beam straight at the audience."}>
               <NumberInput label="Pan that faces the audience" value={rf.panFront ?? 128} min={0} max={255} step={1} onChange={(v) => onChange({ panFront: Math.round(v) })} />
-            </Field>
-            <Field label="Raising pan turns it toward">
+            </Row>
+            <Row label="Raising pan turns it toward" hint="Raise pan a little and see which way the beam turns.">
               <Segmented
                 label="Raising pan turns it toward"
                 value={rf.panTurns ?? "left"}
@@ -706,20 +708,15 @@ function Inspector({
                 ]}
                 onChange={(panTurns: "left" | "right") => onChange({ panTurns })}
               />
-            </Field>
-            <Field label="Pan range" hint={profile?.def.focus?.panMax ? "From its definition" : "Check the spec sheet"}>
+            </Row>
+            <Row label="Pan range" hint={profile?.def.focus?.panMax ? "From its definition" : "Check the spec sheet"}>
               <NumberInput label="Pan range in degrees" value={rf.panRange ?? DEFAULT_PAN_RANGE} min={90} max={720} step={10} suffix="°" onChange={(v) => onChange({ panRange: Math.round(v) })} />
-            </Field>
-            <Field label="Tilt range" hint={profile?.def.focus?.tiltMax ? "From its definition" : "Check the spec sheet"}>
+            </Row>
+            <Row label="Tilt range" hint={profile?.def.focus?.tiltMax ? "From its definition" : "Check the spec sheet"}>
               <NumberInput label="Tilt range in degrees" value={rf.tiltRange ?? DEFAULT_TILT_RANGE} min={90} max={360} step={10} suffix="°" onChange={(v) => onChange({ tiltRange: Math.round(v) })} />
-            </Field>
-          </div>
-          {!!likeThis && onCopyToLike && (
-            <button type="button" className="ghost small" onClick={onCopyToLike} title="Ranges, pan direction and speed go to all of them; the front pan goes to those facing the same way">
-              <Icon name="copy" size={14} /> Use this setup for the {likeThis} other {likeThis === 1 ? "head" : "heads"} like it
-            </button>
-          )}
-        </div>
+            </Row>
+          </Panel>
+        </>
       )}
     </div>
   );

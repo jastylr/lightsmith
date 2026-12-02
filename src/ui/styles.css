@@ -10699,3 +10699,51 @@ body.resizing-timeline {
   display: block;
   word-break: break-word;
 }
+/* The Stage page's light settings, in groups. The column is narrow, so each name sits over its
+   control (a switch stays beside its name). */
+.inspector-body .panel-box {
+  background: var(--raised);
+  border-color: var(--line);
+}
+.inspector-body .prow + .prow {
+  border-top-color: var(--line);
+}
+.inspector-body .prow {
+  padding: 0.75rem 0.9rem;
+}
+.inspector-body .prow:not(.prow-switch) > .prow-label {
+  flex-basis: 100%;
+}
+.inspector-body .prow:not(.prow-switch) > .prow-control {
+  margin-left: 0;
+  justify-content: flex-start;
+  flex: 1 1 100%;
+}
+.inspector-body .prow-control .where {
+  flex-basis: 100%;
+  font-size: 0.88rem;
+}
+.inspector-body .home-row > .prow-control {
+  flex-wrap: nowrap;
+}
+.inspector-body .home-row input[type="range"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.inspector-body .role-grid {
+  width: 100%;
+}
+.inspector-body > h2 + p.muted {
+  margin-top: -0.6rem;
+}
+.inspector-body .prow-switch > .prow-label {
+  flex: 1 1 0;
+}
+.inspector-body .prow-control > .segmented {
+  flex-wrap: nowrap;
+}
+.inspector-body .prow-control > .segmented button {
+  padding: 0.35rem 0.6rem;
+  white-space: nowrap;
+}
