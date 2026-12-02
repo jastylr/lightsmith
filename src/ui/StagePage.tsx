@@ -78,14 +78,25 @@ export function StagePage({ store, onNext }: { store: Store; onNext: () => void 
     return p.heads.length > 0;
   };
 
+  const MODEL_KEYS = ["panSeconds", "panRange", "tiltRange"] as const;
   const commit = (next: Rig) => store.setRig(settleRig(next));
-  const update = (id: number, patch: Partial<RigFixture>) => commit({ ...rig, fixtures: rig.fixtures.map((f) => (f.fixtureId === id ? { ...f, ...patch, userSet: true } : f)) });
   /** The other moving heads of the same make and model as this one. */
   const modelOf = (f: RigFixture) => {
     const d = store.profiles.get(f.fixtureId)?.def;
     return d ? `${d.manufacturer}/${d.model}` : "";
   };
   const sameModel = (from: RigFixture) => rig.fixtures.filter((f) => f !== from && f.role === "mover" && modelOf(f) && modelOf(f) === modelOf(from));
+  /**
+   * A head's speed and pan and tilt ranges belong to its model, not to where it hangs, so changing
+   * them on one head changes every head of that model. The rest is per head.
+   */
+  const update = (id: number, patch: Partial<RigFixture>) => {
+    const self = rig.fixtures.find((f) => f.fixtureId === id);
+    const shared: Partial<RigFixture> = {};
+    for (const k of MODEL_KEYS) if (k in patch) Object.assign(shared, { [k]: patch[k] });
+    const like = self && self.role === "mover" && Object.keys(shared).length ? new Set(sameModel(self)) : new Set<RigFixture>();
+    commit({ ...rig, fixtures: rig.fixtures.map((f) => (f.fixtureId === id ? { ...f, ...patch, userSet: true } : like.has(f) ? { ...f, ...shared, userSet: true } : f)) });
+  };
   /**
    * Copy a head's setup to the others like it: ranges, which way pan turns and
    * its speed to all of them, and the front pan to those facing the same way
@@ -693,7 +704,7 @@ function Inspector({
           </Panel>
 
           <Panel title="How fast it moves" description={`Lightsmith slows any movement these heads can't keep up with, so they trace the shape instead of twitching on the spot. Leave it at ${DEFAULT_PAN_SECONDS} s if you're not sure.`}>
-            <Row label="Time to pan all the way" hint="At full speed, from one end of its range to the other. To time it, set pan to 0 in QLC+'s Simple Desk, then jump to 255 and count.">
+            <Row label="Time to pan all the way" hint={`At full speed, from one end of its range to the other. To time it, set pan to 0 in QLC+'s Simple Desk, then jump to 255 and count.${likeThis ? ` Shared with the ${likeThis} other ${likeThis === 1 ? "head" : "heads"} of this model.` : ""}`}>
               <DurationInput label="Time to pan all the way" valueMs={(rf.panSeconds ?? DEFAULT_PAN_SECONDS) * 1000} minMs={500} maxMs={10000} stepMs={100} onChange={(ms) => onChange({ panSeconds: ms / 1000 })} />
             </Row>
           </Panel>
@@ -703,7 +714,7 @@ function Inspector({
             description="So the preview shows where this head really points. This only changes the preview, never the show."
             footer={
               !!likeThis && onCopyToLike ? (
-                <button type="button" className="ghost small" onClick={onCopyToLike} title="Ranges, pan direction and speed go to all of them; the front pan goes to those facing the same way">
+                <button type="button" className="ghost small" onClick={onCopyToLike} title="Pan direction goes to all of them; the front pan goes to those facing the same way">
                   <Icon name="copy" size={14} /> Use this setup for the {likeThis} other {likeThis === 1 ? "head" : "heads"} like it
                 </button>
               ) : undefined
@@ -723,10 +734,10 @@ function Inspector({
                 onChange={(panTurns: "left" | "right") => onChange({ panTurns })}
               />
             </Row>
-            <Row label="Pan range" hint={profile?.def.focus?.panMax ? "From its definition" : "Check the spec sheet"}>
+            <Row label="Pan range" hint={`${profile?.def.focus?.panMax ? "From its definition" : "Check the spec sheet"}${likeThis ? ". Shared by every head of this model" : ""}`}>
               <NumberInput label="Pan range in degrees" value={rf.panRange ?? DEFAULT_PAN_RANGE} min={90} max={720} step={10} suffix="°" onChange={(v) => onChange({ panRange: Math.round(v) })} />
             </Row>
-            <Row label="Tilt range" hint={profile?.def.focus?.tiltMax ? "From its definition" : "Check the spec sheet"}>
+            <Row label="Tilt range" hint={`${profile?.def.focus?.tiltMax ? "From its definition" : "Check the spec sheet"}${likeThis ? ". Shared by every head of this model" : ""}`}>
               <NumberInput label="Tilt range in degrees" value={rf.tiltRange ?? DEFAULT_TILT_RANGE} min={90} max={360} step={10} suffix="°" onChange={(v) => onChange({ tiltRange: Math.round(v) })} />
             </Row>
           </Panel>
