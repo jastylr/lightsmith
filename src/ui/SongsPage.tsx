@@ -2758,7 +2758,8 @@ function LookEditor({
           <Group card={card("movers")} icon="mover" title="Moving heads" description="Where the moving heads point in this section, and how they move. Any movement runs around the place they point.">
             {hasMovers ? (
               <>
-                <Field label="Where they point">
+                <Panel title="Where they point">
+                <Row label="Position" hint={aimed ? undefined : "Each head rests where you set its home position on the Stage page. Pick or add a position to point them somewhere else."}>
                   <Dropdown
                     label="Where they point"
                     value={aimed ? aimed.id : "home"}
@@ -2777,8 +2778,9 @@ function LookEditor({
                     }}
                     className="wide"
                   />
-                </Field>
-                {aimed ? (
+                </Row>
+                {aimed && (
+                  <Row stack>
                   <div className="aim-editor">
                     <div className="position-title">
                       <input className="position-name" value={aimed.name} aria-label="Position name" onChange={(e) => onRigChange({ ...rig, positions: positions.map((x) => (x.id === aimed.id ? { ...x, name: e.target.value } : x)) })} />
@@ -2786,14 +2788,15 @@ function LookEditor({
                     <PositionEditor rig={rig} position={aimed} names={(f) => lights.find((l) => l.id === f.fixtureId)?.name ?? `Fixture ${f.fixtureId}`} onChange={(p) => onRigChange({ ...rig, positions: positions.map((x) => (x.id === p.id ? p : x)) })} />
                     <p className="hint">Changes here apply to every section that points the heads at "{aimed.name}". Find good values in QLC+'s Simple Desk; the preview only sketches the aim.</p>
                   </div>
-                ) : (
-                  <p className="hint">Each head rests where you set its home position on the Stage page. Pick or add a position to point them somewhere else in this section.</p>
+                  </Row>
                 )}
-                <Field label="Movement" hint={moveId === "static" ? "The heads hold still where they point." : "The shape the heads trace around where they point. Where they point (above) is the middle of the movement; the movement is how they move around it."}>
+                </Panel>
+                <Panel title="How they move">
+                <Row label="Movement" hint={moveId === "static" ? "The heads hold still where they point." : "The shape they trace around where they point."}>
                   <Dropdown label="Movement" value={s.movement} options={moveOptions} onChange={(movement) => onChange({ movement })} className="wide" onHighlight={(m) => (m && m !== s.movement ? peekAt(moveOptions.find((o) => o.value === m)?.label ?? m, { movement: m }) : peekAt(null))} />
-                </Field>
+                </Row>
                 {timing.slowed && (
-                  <div className="notice warn">
+                  <Row stack><div className="notice warn">
                     <Icon name="info" />
                     <span>
                       Too fast for your heads: a {lower(moveDef?.label ?? "movement")} this size every {fmtBeats(timing.asked)} {timing.asked === 1 ? "beat" : "beats"} ({((timing.asked * 60) / s.bpm).toFixed(1)} s) needs about {(timing.minMs / 1000).toFixed(1)} s, so the motors would fall behind and the beams just twitch. It runs every {fmtBeats(timing.beats)} beats ({((timing.beats * 60) / s.bpm).toFixed(1)} s) instead, here and in QLC+.{" "}
@@ -2801,51 +2804,60 @@ function LookEditor({
                         ? "This section's shape has its own width or height under Fine-tune the shape: set them back to Auto, or lower them, to move faster."
                         : "To move faster, make it smaller."} If your heads are quicker than Lightsmith thinks, set how fast they pan on the Stage page.
                     </span>
-                  </div>
+                  </div></Row>
                 )}
                 {moveId !== "static" && pointsUp.length > 0 && (
-                  <div className="notice warn">
+                  <Row stack><div className="notice warn">
                     <Icon name="info" />
                     <span>
                       {pointsUp.length === 1 ? "A head points" : "The heads point"} almost straight up here (tilt near 128), so this movement will mostly spin {pointsUp.length === 1 ? "its beam" : "the beams"} in place: a small circle, not a sweep. Pick a position aimed at the stage or the crowd above, or set {aimed ? "this position" : "the home position on the Stage page"} with a tilt well away from 128.
                     </span>
-                  </div>
+                  </div></Row>
                 )}
                 {moveId !== "static" && (
-                  <Field label="Size" hint={shape.width !== undefined || shape.height !== undefined ? "Width and height are set exactly below." : "How far the heads travel around the place they point."}>
+                  <Row label="Size" hint={shape.width !== undefined || shape.height !== undefined ? "Width and height are set exactly below." : "How far the heads travel around the place they point."}>
                     <Segmented
                       label="Movement size"
                       value={String(shape.size ?? 1)}
                       onChange={(v: string) => setShape({ size: v === "1" ? undefined : Number(v) })}
                       options={MOVER_SIZES.map((m) => ({ value: String(m.size), label: m.label }))}
                     />
-                  </Field>
+                  </Row>
                 )}
                 {moveId !== "static" && sees("movers", "full") && (
-                  <Field label="How they move together">
+                  <Row label="Together" hint={SPREADS.find((x) => x.id === s.moverSpread)?.description}>
                     <Segmented label="How heads move together" value={s.moverSpread} onChange={(v: MoverSpread) => onChange({ moverSpread: v })} options={SPREADS.map((x) => ({ value: x.id, label: x.label, title: x.description }))} />
-                  </Field>
+                  </Row>
                 )}
                 {moveId !== "static" && sees("movers", "full") && (
-                  <Field label="Speed" hint={`One full movement every ${fmtBeats(cycleBeats)} ${cycleBeats === 1 ? "beat" : "beats"} (${(cycleBeats * 60 / s.bpm).toFixed(1)} s at ${s.bpm} BPM)${timing.slowed ? ", slowed so the heads can keep up" : ""}.${s.moverBeats ? "" : " Auto follows the movement and the section's energy."}`}>
+                  <Row label="Speed" hint={`One full movement every ${fmtBeats(cycleBeats)} ${cycleBeats === 1 ? "beat" : "beats"} (${(cycleBeats * 60 / s.bpm).toFixed(1)} s at ${s.bpm} BPM)${timing.slowed ? ", slowed so the heads can keep up" : ""}.${s.moverBeats ? "" : " Auto follows the movement and the section's energy."}`}>
                     <Segmented
                       label="Movement speed"
                       value={s.moverBeats ? String(s.moverBeats) : "auto"}
                       onChange={(v: string) => onChange({ moverBeats: v === "auto" ? undefined : Number(v) })}
                       options={[{ value: "auto", label: "Auto" }, ...MOVER_SPEEDS.map((m) => ({ value: String(m.beats), label: m.label, title: `One movement every ${m.beats} beat${m.beats === 1 ? "" : "s"}` }))]}
                     />
-                  </Field>
+                  </Row>
                 )}
                 {moveId !== "static" && sees("movers", "full") && (
                   // The exact shape is for fine-tuning, so it starts folded away (open when something in it is set).
+                  <Row stack>
                   <details className="fine-tune" open={proShapeSet || undefined}>
                     <summary>
                       <Icon name="chevronRight" size={14} /> Fine-tune the shape{proShapeSet ? " (in use)" : ""}
                     </summary>
                     <ShapeControls shape={shape} movement={MOVEMENTS.find((m) => m.id === moveId)!} spreadOffset={s.moverSpread === "offset"} onChange={setShape} />
                   </details>
+                  </Row>
                 )}
-                {sees("movers", "full") && <BeamControls beam={s.beam ?? {}} heads={moverProfiles} onChange={(beam) => onChange({ beam })} />}
+                </Panel>
+                {sees("movers", "full") && (
+                  <Panel title="Beam" className="beam-panel">
+                    <Row stack>
+                      <BeamControls beam={s.beam ?? {}} heads={moverProfiles} onChange={(beam) => onChange({ beam })} />
+                    </Row>
+                  </Panel>
+                )}
                 {moreOf(hides.movers)}
               </>
             ) : (

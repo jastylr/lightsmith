@@ -10226,7 +10226,8 @@ dialog.shortcuts {
   min-height: 2.15rem;
   min-width: 11rem;
 }
-.prow-control input:not([type="range"]):not([type="checkbox"]) {
+.prow-control > input:not([type="range"]):not([type="checkbox"]),
+.prow-control > .number input {
   padding: 0.4rem 0.6rem;
 }
 .prow-warn .prow-name {
@@ -10469,5 +10470,33 @@ dialog.shortcuts {
 .panel .light-brightness > h4.subhead,
 .panel .color-layout > h4.subhead,
 .panel .color-layout > .layout-hint {
+  display: none;
+}
+.panel .beam-controls > h4.subhead {
+  display: none;
+}
+.prow.stack > .prow-control > .notice {
+  margin: 0;
+}
+
+.panel .shape-row {
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) 4.6rem auto;
+}
+.panel .shape-controls {
+  border-top: 0;
+  padding-top: 0.4rem;
+}
+.panel .shape-row {
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) 5.4rem auto;
+}
+.panel .shape-row .number {
+  min-width: 0;
+  width: 100%;
+}
+.panel .shape-row .number input {
+  width: 100%;
+  min-width: 0;
+}
+.panel .shape-controls > h4.subhead {
   display: none;
 }
