@@ -86,9 +86,12 @@ export function TransportBar({
   onSignature,
   metronome,
   onMetronome,
+  metronomeCues,
 }: {
   /** The metronome: a click with the timeline. */
   metronome?: boolean;
+  /** Whether it says the click track's spoken cues (the click track and its cues are on). */
+  metronomeCues?: boolean;
   onMetronome?: (on: boolean) => void;
   /** Set the song's tempo (sections that follow it change with it). */
   onTempo: (bpm: number) => void;
@@ -136,7 +139,12 @@ export function TransportBar({
             onClick={() => onMetronome(!metronome)}
             aria-pressed={!!metronome}
             aria-label="Metronome"
-            title={metronome ? "Metronome on: a click with the timeline, at each section's tempo (and the click track's spoken cues, when they're on). Click to switch it off." : "Metronome: hear a click with the timeline, at each section's tempo"}
+            title={
+              (metronome ? "Metronome on: a click with the timeline, at each section's tempo. Click to switch it off. " : "Metronome: hear a click with the timeline, at each section's tempo. ") +
+              (metronomeCues
+                ? "It says the click track's spoken cues too, a bar before each change (from the second section on)."
+                : "To hear the click track's spoken cues with it, switch on Make a click track and Spoken cues on the Export page.")
+            }
           >
             <Icon name="metronome" size={17} />
           </button>

@@ -1591,7 +1591,7 @@ function Timeline({
         {addButton}
       </div>
       <div className="timeline-foot">
-        {transportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} metronome={metronome} onMetronome={setMetronome} />, transportSlot)}
+        {transportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} metronome={metronome} onMetronome={setMetronome} metronomeCues={!!clickSettingsNow?.on && clickSettingsNow.voice !== false} />, transportSlot)}
         {!stageFullScreen &&
           pinTransportSlot &&
           createPortal(
@@ -1610,7 +1610,7 @@ function Timeline({
             />,
             pinTransportSlot,
           )}
-        {stageFullScreen && stageTransportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} metronome={metronome} onMetronome={setMetronome} />, stageTransportSlot)}
+        {stageFullScreen && stageTransportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} metronome={metronome} onMetronome={setMetronome} metronomeCues={!!clickSettingsNow?.on && clickSettingsNow.voice !== false} />, stageTransportSlot)}
         {recording({ playheadMs: pos, onSeek: seek, waveSize, onWaveSize: setWaveSize })}
         {!audio && <p className="hint">Drag a block to reorder it, or its right edge to change its length. Select one and press Delete to remove it.</p>}
         {/* The timeline's tools, kept together: when the row is too narrow they move as one. */}

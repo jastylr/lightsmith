@@ -110,7 +110,7 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
           </div>
           <div className="click-toggles">
             <Toggle checked={set.announceSong} onChange={(announceSong) => save({ announceSong })} label="Announce the song" hint="Its name over the click before the count-in, so the band hears the tempo first. “Just enough” gives the name the bars it needs." />
-            <Toggle checked={set.voice} onChange={(voice) => save({ voice })} label="Spoken cues" hint="Before each section, its name, then a count into it. Change the words, or add cues of your own, on a section's Timing tab." />
+            <Toggle checked={set.voice} onChange={(voice) => save({ voice })} label="Spoken cues" hint="Before each section, its name, then a count into it. Change the words, or add cues of your own, on a section's Timing tab. To hear them as you work, switch on the metronome on the Songs page." />
             <Toggle checked={set.countInVoice} onChange={(countInVoice) => save({ countInVoice })} label="Say the count-in" hint="The count over the last bar of the count-in, its last word on the beat before the song starts." />
             <Toggle checked={set.eighths} onChange={(eighths) => save({ eighths })} label="Eighth notes" hint="A softer click between the beats." />
           </div>
