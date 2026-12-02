@@ -98,6 +98,7 @@ import {
   type Section,
   type Song,
   type Transition,
+  stopsInTimeOrder,
 } from "../core";
 import { AddColor, cssColor, MAX_COLORS, PaletteEditor } from "./ColorPicker";
 import { makePosition, PositionEditor, unusedSuggestions } from "./PositionsCard";
@@ -322,7 +323,8 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
     const was = songSignature(song.sections);
     set({ sections: song.sections.map((s) => (s.beatsPerBar === was ? { ...s, beatsPerBar } : s)) });
   };
-  const setSection = (id: string, patch: Partial<Section>) => set({ sections: song.sections.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+  // Events are kept in the order they happen, so their numbers read left to right on the timeline.
+  const setSection = (id: string, patch: Partial<Section>) => set({ sections: song.sections.map((s) => (s.id === id ? { ...s, ...patch, ...(patch.stops ? { stops: stopsInTimeOrder(patch.stops) } : {}) } : s)) });
   const move = (from: number, to: number) => set({ sections: moveItem(song.sections, from, to) });
   const add = (type: string) => {
     const s = newSection(type, song.bpm);
@@ -1541,7 +1543,7 @@ function Timeline({
                     {!isBlackout(s) &&
                       [...stopsOf(s), ...(s.stops ?? []).filter((x) => x.off)].map((st) => {
                         const total = s.bars * s.beatsPerBar;
-                        // Numbered as in the section editor: in the order they were added.
+                        // Numbered as in the section editor: in the order they happen.
                         const n = (s.stops ?? []).findIndex((x) => x.id === st.id) + 1;
                         return (
                           <span
@@ -3828,8 +3830,8 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
   const song = useContext(SongSectionsContext);
   const click = useContext(ClickContext);
   const playhead = useContext(PlayheadContext);
-  // The events as you set them, in the order you added them (so each keeps its number while you
-  // move it); `played` is how they play, where one overlapping the next is cut short.
+  // The events as you set them, in the order they happen (kept so on every change, so the numbers
+  // read left to right); `played` is how they play, where one overlapping the next is cut short.
   const stops = s.stops ?? [];
   const played = new Map(stopsOf(s).map((x) => [x.id, x]));
   // Count bars from the start of the section, or of the song (as the timeline and transport do).

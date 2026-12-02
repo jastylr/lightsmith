@@ -344,3 +344,17 @@ test("splitting a section shares its events between the halves", () => {
   assert.equal(second![1]!.id, "c");
   assert.deepEqual(splitStops(undefined, 4), [undefined, undefined]);
 });
+
+test("events are kept in the order they happen, so their numbers read left to right", async () => {
+  const { stopsInTimeOrder, normalizeSection } = await import("../src/core/index");
+  const a = { ...newStop(8), id: "a" };
+  const b = { ...newStop(2), id: "b" };
+  const c = { ...newStop(8), id: "c" };
+  assert.deepEqual(stopsInTimeOrder([a, b, c]).map((x) => x.id), ["b", "a", "c"], "by start; events starting together keep the order they were added");
+  const s = normalizeSection({ ...newSection("verse", 120), stops: [a, b, c] });
+  assert.deepEqual(s.stops!.map((x) => x.id), ["b", "a", "c"], "an older project's events are put in order as it loads");
+  // Which event wins where they overlap is unchanged: the later start, then the later added.
+  const before = sectionPhases({ ...newSection("verse", 120), stops: [a, b, c] }).map((p) => p.active.map((x) => x.ev.id).join(","));
+  const after = sectionPhases(s).map((p) => p.active.map((x) => x.ev.id).join(","));
+  assert.deepEqual(after, before);
+});

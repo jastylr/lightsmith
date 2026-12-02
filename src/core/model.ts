@@ -808,10 +808,19 @@ export function newSection(type: string, bpm: number): Section {
 }
 
 /** Fill in fields added after a section was saved. */
+/**
+ * A section's events in the order they happen: by start, and events that start together in the
+ * order they were added (which is also which wins where they overlap, so the show is unchanged).
+ * Their numbers on the timeline and in the Events list follow this order.
+ */
+export function stopsInTimeOrder<T extends { at: number }>(stops: T[]): T[] {
+  return stops.map((st, i) => ({ st, i })).sort((a, b) => a.st.at - b.st.at || a.i - b.i).map((x) => x.st);
+}
+
 export function normalizeSection(s: Partial<Section> & { id: string }): Section {
   const base = newSection(s.type ?? "custom", s.bpm ?? 120);
   // Sections saved before patterns could be chosen followed the mood's; keep that look.
-  const out: Section = { ...base, pattern: "mood", ...s, effects: { ...(s.effects ?? {}) }, colors: [...(s.colors ?? [])], effectTargets: { ...(s.effectTargets ?? {}) }, colorLayout: { ...(s.colorLayout ?? {}) }, brightness: { ...(s.brightness ?? {}) }, ...(s.beam ? { beam: { ...s.beam } } : {}), ...(s.sequences ? { sequences: s.sequences.map((u) => ({ ...u })) } : {}), ...(s.colorSwitch ? { colorSwitch: { ...s.colorSwitch } } : {}), ...(s.colorRates ? { colorRates: { ...s.colorRates } } : {}), ...(s.moverShape ? { moverShape: { ...s.moverShape } } : {}), lights: Object.fromEntries(Object.entries(s.lights ?? {}).map(([k, v]) => [k, { ...v }])), ...(s.stops?.length ? { stops: s.stops.map((x) => ({ ...x, ...(x.look ? { look: { ...x.look } } : {}), ...(x.lights ? { lights: [...x.lights] } : {}) })) } : {}), ...(s.cue ? { cue: { ...s.cue } } : {}), ...(s.callouts?.length ? { callouts: s.callouts.map((c) => ({ ...c })) } : {}), ...(s.gear?.length ? { gear: s.gear.map((m) => ({ ...m })) } : {}) };
+  const out: Section = { ...base, pattern: "mood", ...s, effects: { ...(s.effects ?? {}) }, colors: [...(s.colors ?? [])], effectTargets: { ...(s.effectTargets ?? {}) }, colorLayout: { ...(s.colorLayout ?? {}) }, brightness: { ...(s.brightness ?? {}) }, ...(s.beam ? { beam: { ...s.beam } } : {}), ...(s.sequences ? { sequences: s.sequences.map((u) => ({ ...u })) } : {}), ...(s.colorSwitch ? { colorSwitch: { ...s.colorSwitch } } : {}), ...(s.colorRates ? { colorRates: { ...s.colorRates } } : {}), ...(s.moverShape ? { moverShape: { ...s.moverShape } } : {}), lights: Object.fromEntries(Object.entries(s.lights ?? {}).map(([k, v]) => [k, { ...v }])), ...(s.stops?.length ? { stops: stopsInTimeOrder(s.stops).map((x) => ({ ...x, ...(x.look ? { look: { ...x.look } } : {}), ...(x.lights ? { lights: [...x.lights] } : {}) })) } : {}), ...(s.cue ? { cue: { ...s.cue } } : {}), ...(s.callouts?.length ? { callouts: s.callouts.map((c) => ({ ...c })) } : {}), ...(s.gear?.length ? { gear: s.gear.map((m) => ({ ...m })) } : {}) };
   // Version 0.2 had a "Rain" effect; it's now the Drizzle pattern. Keep the
   // drizzle where there was no other pattern, on the same lights.
   const old = out.effects as SectionEffects & { rain?: boolean };
