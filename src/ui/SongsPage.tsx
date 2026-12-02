@@ -2966,39 +2966,43 @@ function LookEditor({
             </Group>
           )}
           <Group card={card("lights")} icon="stage" title="Lights" description="Put one player in the spotlight, or give particular lights settings of their own. Everything else keeps following the mood and the settings above. In Full, you can also enter values for channels Lightsmith doesn't set itself.">
-            <h4 className="subhead">Focus</h4>
-            <p className="hint">For a solo or a quiet verse: the lights on that side go warm white at full brightness, even if they have their own color; the other side, floor and moving-head lights dim to half.</p>
-            <Segmented
-              label="Who to light"
-              value={s.focus}
-              onChange={(focus: Focus) => onChange({ focus })}
-              options={[
-                { value: "all", label: "No focus" },
-                ...focusOptions.map((f) => ({ value: f.side, label: sideName[f.side], disabled: f.ids.length === 0, title: f.ids.length ? undefined : `No lights on ${sideName[f.side].toLowerCase()}` })),
-              ]}
-            />
-            <p className="hint">
-              {s.focus === "all"
-                ? "Stage left and right are the performers' left and right, so stage left is on the right as the audience sees it."
-                : focusIds.length
-                  ? `Spotlight from: ${focusIds.map((id) => nameOf.get(id)).join(", ")}. Lights you've switched off stay off.`
-                  : `No lights on ${sideName[s.focus].toLowerCase()} can do this.`}
-            </p>
+            <Panel title="Focus" description="For a solo or a quiet verse: the lights on that side go warm white at full brightness, even with a color of their own; the other side, floor and moving-head lights dim to half.">
+              <Row
+                label="Who to light"
+                hint={
+                  s.focus === "all"
+                    ? "Stage left and right are the performers' left and right, so stage left is on the right as the audience sees it."
+                    : focusIds.length
+                      ? `Spotlight from: ${focusIds.map((id) => nameOf.get(id)).join(", ")}. Lights you've switched off stay off.`
+                      : `No lights on ${sideName[s.focus].toLowerCase()} can do this.`
+                }
+              >
+                <Segmented
+                  label="Who to light"
+                  value={s.focus}
+                  onChange={(focus: Focus) => onChange({ focus })}
+                  options={[
+                    { value: "all", label: "No focus" },
+                    ...focusOptions.map((f) => ({ value: f.side, label: sideName[f.side], disabled: f.ids.length === 0, title: f.ids.length ? undefined : `No lights on ${sideName[f.side].toLowerCase()}` })),
+                  ]}
+                />
+              </Row>
+            </Panel>
             {showOwnLights ? (
-              <>
-                <h4 className="subhead">Individual lights</h4>
-                <p className="hint">Give particular lights their own color or brightness, or switch them off, for this section.</p>
-                <IndividualLights s={s} rig={rig} lights={lights} palette={s.colors.length ? s.colors : mood.colors} onChange={onChange} onCopy={onCopyLights} gesture={gesture} />
-              </>
+              <Panel title="Individual lights" description="Give particular lights their own color or brightness, or switch them off, for this section.">
+                <Row stack>
+                  <IndividualLights s={s} rig={rig} lights={lights} palette={s.colors.length ? s.colors : mood.colors} onChange={onChange} onCopy={onCopyLights} gesture={gesture} />
+                </Row>
+              </Panel>
             ) : (
               moreOf(hides.lights)
             )}
             {(sees("lights", "full") || hasExtras) && (
-              <>
-                <h4 className="subhead">Extra channels (values from QLC+)</h4>
-                <p className="hint">For the channels Lightsmith doesn't set itself, such as a moving head's bee-eye or LED ring, or a panel's built-in programs. The preview can't show these, so find the values you like in QLC+'s Simple Desk with the real lights on, then enter them here. Lightsmith sends them with this section on every export, and puts them back to rest in the sections that leave them unset.</p>
-                <ExtraChannelsEditor s={s} lights={lights} profiles={profiles} onChange={(extras) => onChange({ extras })} gesture={gesture} />
-              </>
+              <Panel title="Extra channels" description="Values from QLC+ for the channels Lightsmith doesn't set itself, such as a moving head's bee-eye or LED ring, or a panel's built-in programs. The preview can't show these: find the values in QLC+'s Simple Desk with the real lights on, then enter them here. They're sent with this section, and put back to rest in sections that leave them unset.">
+                <Row stack>
+                  <ExtraChannelsEditor s={s} lights={lights} profiles={profiles} onChange={(extras) => onChange({ extras })} gesture={gesture} />
+                </Row>
+              </Panel>
             )}
           </Group>
 
@@ -3900,8 +3904,8 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                     </button>
                   </div>
                   {isOpen && (
-                    <div className="stop-row event-edit" id={editorId}>
-                      <Field label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
+                    <div className="stop-row event-edit panel-box" id={editorId}>
+                      <Row label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
                         <span className="stop-at">
                           <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat, sixteenth) })} />
                           <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, Math.round(v), sixteenth) })} />
@@ -3910,8 +3914,8 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                             <Icon name="focus" size={14} /> At the playhead
                           </button>
                         </span>
-                      </Field>
-                      <Field
+                      </Row>
+                      <Row
                         label="Lasts"
                         hint={
                           st.off
@@ -3932,14 +3936,14 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                             <Icon name="focus" size={14} /> Ends at the playhead
                           </button>
                         </span>
-                      </Field>
+                      </Row>
                       {click?.on && click.voice !== false && (
-                        <Field label="Say on the click" hint={st.say?.trim() ? `Counted in on the click track: “${cuePreview(st.say.trim(), clickSettings(click).countStyle, s.beatsPerBar)}”.` : "Words the click track says before this event, then a count into it. Empty: nothing."}>
+                        <Row label="Say on the click" hint={st.say?.trim() ? `Counted in on the click track: “${cuePreview(st.say.trim(), clickSettings(click).countStyle, s.beatsPerBar)}”.` : "Words the click track says before this event, then a count into it. Empty: nothing."}>
                           <input className="say-input" value={st.say ?? ""} placeholder="Stop" maxLength={40} onChange={(e) => edit(st.id, { say: e.target.value || undefined })} aria-label="Words said before this event on the click track" />
-                        </Field>
+                        </Row>
                       )}
                       {st.style !== "chaser" && (
-                        <Field label="Lights" hint={!st.lights ? undefined : st.lights.length ? (isWhole(st) ? undefined : "Every other light carries on with the section's look, without a break") : "Pick the lights this event changes"}>
+                        <Row label="Lights" hint={!st.lights ? undefined : st.lights.length ? (isWhole(st) ? undefined : "Every other light carries on with the section's look, without a break") : "Pick the lights this event changes"}>
                           <span className="event-lights">
                             <Segmented
                               label="Which lights"
@@ -3957,9 +3961,9 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                             />
                             {st.lights && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom={false} lights={lights} needsRgb={false} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
                           </span>
-                        </Field>
+                        </Row>
                       )}
-                      <Field label="What happens">
+                      <Row label="What happens">
                         <Dropdown
                           label="What the lights do during the event"
                           value={st.style}
@@ -3978,32 +3982,32 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                             })
                           }
                         />
-                      </Field>
+                      </Row>
                       {st.style === "color" && (
-                        <Field label="Color" hint={colorById(st.color ?? "white").label}>
+                        <Row label="Color" hint={colorById(st.color ?? "white").label}>
                           <span className="event-colors" role="radiogroup" aria-label="Color">
                             {COLORS.map((c) => (
                               <button key={c.id} type="button" role="radio" aria-checked={(st.color ?? "white") === c.id} aria-label={c.label} title={c.label} className={(st.color ?? "white") === c.id ? "event-swatch on" : "event-swatch"} style={{ background: cssColor(c.id) }} onClick={() => edit(st.id, { color: c.id })} />
                             ))}
                           </span>
-                        </Field>
+                        </Row>
                       )}
                       {(st.style === "color" || st.style === "level") && (
-                        <Field label="Brightness" hint={st.style === "level" ? "0% is off; the lights keep their colors" : undefined}>
+                        <Row label="Brightness" hint={st.style === "level" ? "0% is off; the lights keep their colors" : undefined}>
                           <NumberInput label="Brightness" value={Math.round((st.level ?? (st.style === "level" ? 0.5 : 1)) * 100)} min={0} max={100} step={5} suffix="%" onChange={(v) => edit(st.id, { level: Math.max(0, Math.min(100, v)) / 100 })} />
-                        </Field>
+                        </Row>
                       )}
                       {st.style === "chaser" && (
-                        <Field label="Which chaser" hint={sequences.length ? "It runs from the event's start for its length; lights not in its steps carry on underneath" : "You have no chasers yet: build one in a section's Accents tab (under Chasers), then pick it here"}>
+                        <Row label="Which chaser" hint={sequences.length ? "It runs from the event's start for its length; lights not in its steps carry on underneath" : "You have no chasers yet: build one in a section's Accents tab (under Chasers), then pick it here"}>
                           {sequences.length ? (
                             <Dropdown label="Which chaser the event runs" value={st.chaser ?? ""} placeholder="Choose…" options={sequences.map((q) => ({ value: q.id, label: q.name }))} onChange={(v: string) => edit(st.id, { chaser: v })} />
                           ) : (
                             <span className="muted">No chasers yet</span>
                           )}
-                        </Field>
+                        </Row>
                       )}
                       {st.style === "flash" && (
-                        <Field label="Flash color">
+                        <Row label="Flash color">
                           <Segmented
                             label="Flash color"
                             value={st.flashColor ?? "white"}
@@ -4013,12 +4017,12 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                               { value: "look", label: `${s.name}'s color` },
                             ]}
                           />
-                        </Field>
+                        </Row>
                       )}
                       {st.style === "focus" && (
                         <>
                           {!st.lights && (
-                            <Field
+                            <Row
                               label="Focus on"
                               hint={spots[st.focus ?? "SR"].length ? `Full warm white on ${listOf(spots[st.focus ?? "SR"])}` : "Your rig has no lights there: pick another place, or choose the lights yourself under Lights."}
                             >
@@ -4032,9 +4036,9 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                                   { value: "SR", label: "Stage right" },
                                 ]}
                               />
-                            </Field>
+                            </Row>
                           )}
-                          <Field
+                          <Row
                             label="Everything else"
                             hint={
                               restOf(st) === "as-is"
@@ -4057,11 +4061,11 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                                 { value: "dark", label: "Dark" },
                               ]}
                             />
-                          </Field>
+                          </Row>
                         </>
                       )}
                       {st.style === "look" && (
-                        <Field label="Which look">
+                        <Row label="Which look">
                           <Dropdown
                             label="Which look the event takes"
                             value={lookValue}
@@ -4071,15 +4075,15 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                             ]}
                             onChange={(v: string) => edit(st.id, { look: v.startsWith("s:") ? { section: v.slice(2) } : { library: v.slice(2) } })}
                           />
-                        </Field>
+                        </Row>
                       )}
                       {canFade(st) && (
-                        <Field label="Fades" hint={`In ${unit === "seconds" ? "seconds" : unit}: how long the lights take to reach the event's look, and to go back to what follows (0 changes at once). A fade can't be longer than the event.`}>
+                        <Row label="Fades" hint={`In ${unit === "seconds" ? "seconds" : unit}: how long the lights take to reach the event's look, and to go back to what follows (0 changes at once). A fade can't be longer than the event.`}>
                           <span className="event-fades">
                             <NumberInput label="Fade in" value={Math.round(((st.fadeIn ?? 0) / (toBeats(1) || 1)) * 100) / 100} min={0} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} suffix="in" onChange={(v) => edit(st.id, { fadeIn: v > 0 ? toBeats(v) : undefined })} />
                             <NumberInput label="Fade out" value={Math.round(((st.fadeOut ?? 0) / (toBeats(1) || 1)) * 100) / 100} min={0} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} suffix="out" onChange={(v) => edit(st.id, { fadeOut: v > 0 ? toBeats(v) : undefined })} />
                           </span>
-                        </Field>
+                        </Row>
                       )}
                     </div>
                   )}

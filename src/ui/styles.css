@@ -10500,3 +10500,30 @@ dialog.shortcuts {
 .panel .shape-controls > h4.subhead {
   display: none;
 }
+/* An open event: its settings as rows in a box. */
+.event-item .stop-row.event-edit.panel-box {
+  display: block;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+}
+.event-item .stop-row.event-edit.panel-box > .prow {
+  padding: 0.75rem 1rem;
+}
+.events-bar {
+  align-items: center;
+}
+/* In an open event the controls are wide (bar, beat and 16th; a length and its unit), so each
+   name sits over its control, left-aligned, one setting per row. */
+.event-item .stop-row.event-edit.panel-box > .prow {
+  width: 100%;
+}
+.event-item .stop-row.event-edit.panel-box > .prow > .prow-label {
+  flex-basis: 100%;
+}
+.event-item .stop-row.event-edit.panel-box > .prow > .prow-control {
+  margin-left: 0;
+  justify-content: flex-start;
+}
