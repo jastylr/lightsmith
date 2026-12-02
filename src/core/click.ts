@@ -433,6 +433,26 @@ function addAt(out: Float32Array, sound: Float32Array, at: number, gain = 1) {
   for (let i = 0; i < n; i++) out[from + i]! += sound[i]! * gain;
 }
 
+/**
+ * Where the word in a recording begins (samples): the first 10 ms that's at least a fifth as loud
+ * as its loudest, less 10 ms for the consonant's start. A breath, a click of the mouth or room
+ * noise before the word is quieter than that, so it isn't taken for the start.
+ */
+export function wordOnset(pcm: Float32Array, sampleRate: number): number {
+  const win = Math.max(1, Math.round(sampleRate * 0.01));
+  const rms: number[] = [];
+  for (let i = 0; i < pcm.length; i += win) {
+    let sum = 0;
+    const end = Math.min(pcm.length, i + win);
+    for (let k = i; k < end; k++) sum += pcm[k]! * pcm[k]!;
+    rms.push(Math.sqrt(sum / Math.max(1, end - i)));
+  }
+  const loudest = Math.max(0, ...rms);
+  if (loudest <= 0) return 0;
+  const first = rms.findIndex((r) => r >= loudest * 0.2);
+  return Math.max(0, first * win - win);
+}
+
 /** A clip at another sample rate, at this one (straight-line in-betweens: plenty for a voice in a click). */
 export function resample(c: Clip, sampleRate: number): Float32Array {
   if (c.sampleRate === sampleRate) return c.pcm;
@@ -458,18 +478,31 @@ export function renderClick(plan: ClickPlan, clips: (key: string) => Clip | unde
   const ready = new Map<string, Float32Array>();
   const missing = new Set<string>();
   const bell = chime(sampleRate, set.voiceLevel);
-  for (const v of plan.voice) {
+  const voice = [...plan.voice].sort((x, y) => x.ms - y.ms);
+  const fade = Math.round(sampleRate * 0.025);
+  voice.forEach((v, i) => {
     let pcm = ready.get(v.key);
     if (!pcm) {
       const c = clips(v.key);
-      if (c) ready.set(v.key, (pcm = resample(c, sampleRate)));
+      // Starting at the word itself, so the word (not a breath before it) is what lands on the beat.
+      if (c) ready.set(v.key, (pcm = (() => { const r = resample(c, sampleRate); return r.subarray(wordOnset(r, sampleRate)); })()));
     }
-    if (pcm) addAt(out, pcm, at(v.ms), set.voiceLevel);
+    if (pcm) {
+      // Two words never talk over each other: one still going when the next is due fades out
+      // just as it starts.
+      const next = voice[i + 1];
+      const room = next ? Math.max(fade, Math.round(at(next.ms) - at(v.ms))) : pcm.length;
+      if (pcm.length > room) {
+        const cut = pcm.slice(0, room);
+        for (let k = 0; k < fade; k++) cut[room - 1 - k]! *= k / fade;
+        addAt(out, cut, at(v.ms), set.voiceLevel);
+      } else addAt(out, pcm, at(v.ms), set.voiceLevel);
+    }
     else {
       missing.add(v.text);
       addAt(out, bell, at(v.ms));
     }
-  }
+  });
   // Where a word lands on a click, keep it from clipping: soft-limit the peaks.
   for (let i = 0; i < out.length; i++) {
     const v = out[i]!;

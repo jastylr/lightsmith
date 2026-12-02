@@ -8,7 +8,7 @@
  * word starts exactly on its beat.
  */
 import { useEffect, useState } from "react";
-import { clickPlan, keyFromFileName, renderClick, sayKey, trimSilence, wavBytes, type ClickSettings, type Clip, type Song } from "../core";
+import { clickPlan, keyFromFileName, renderClick, sayKey, trimSilence, wavBytes, wordOnset, type ClickSettings, type Clip, type Song } from "../core";
 
 export const VOICE_RATE = 44100;
 
@@ -88,7 +88,13 @@ export function useVoiceClips(): Map<string, StoredClip> {
   return clips;
 }
 
-export const clipMs = (c: StoredClip) => (c.pcm.length / c.sampleRate) * 1000;
+// How long the word itself is (from its start, as it's played), worked out once per recording.
+const spoken = new WeakMap<Float32Array, number>();
+export const clipMs = (c: StoredClip) => {
+  let ms = spoken.get(c.pcm);
+  if (ms === undefined) spoken.set(c.pcm, (ms = ((c.pcm.length - wordOnset(c.pcm, c.sampleRate)) / c.sampleRate) * 1000));
+  return ms;
+};
 
 /** Decode a sound (a file, or a microphone take) to one channel at 44.1 kHz, its silence trimmed. */
 export async function decodeVoice(bytes: ArrayBuffer): Promise<Float32Array> {

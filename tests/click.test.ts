@@ -3,7 +3,7 @@
 // timeline in QLC+ that plays it with the lights.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkWorkspace, clickSettings, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, cuePreview, clickSounds, clickSample, clickBeats, offGrid, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
+import { checkWorkspace, wordOnset, clickSettings, childElements, clickFileName, clickPlan, fixtureKey, generateSet, generateSong, getAttr, guessRig, keyFromFileName, macVoiceCommand, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, phrasesFor, renderClick, sayKey, sectionCueText, cuePreview, clickSounds, clickSample, clickBeats, offGrid, serializeWorkspace, trimSilence, wavBytes, type FixtureDef, type Section, type Song } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 // These tests are about what they name (and count "3, 2, 1" unless they say otherwise); the song's name, announced before the count-in, is tested on its own.
@@ -227,6 +227,20 @@ test("beats after the count: the countdown ends that many beats early, leaving c
   // The guide-track style counts the bar's own beats, so it isn't moved.
   assert.deepEqual(counts({ countStyle: "bar", countGap: 2 }), [[6500, "2"], [7000, "3"], [7500, "4"]]);
   assert.equal(clickSettings({ countGap: 9 }).countGap, 3);
+});
+
+test("a recording with a breath before the word: the word lands on the beat, and words never overlap", () => {
+  const sr = 8000;
+  // 150 ms of quiet breath, then 600 ms of word (longer than a beat at 120 BPM).
+  const clip = new Float32Array(Math.round(sr * 0.75));
+  for (let i = 0; i < clip.length; i++) clip[i] = i < sr * 0.15 ? 0.05 * Math.sin(i * 0.7) : 0.8 * Math.sin(i * 0.3);
+  assert.ok(Math.abs(wordOnset(clip, sr) / sr - 0.14) < 0.011, "the word starts at about 150 ms (less 10)");
+  const plan = { countInMs: 0, lengthMs: 2000, ticks: [], voice: [{ ms: 500, text: "2", key: "2", kind: "count" as const }, { ms: 1000, text: "1", key: "1", kind: "count" as const }] };
+  const { pcm } = renderClick(plan, () => ({ pcm: clip, sampleRate: sr }), { clickLevel: 0, voiceLevel: 1 }, sr);
+  const peakIn = (a: number, b: number) => { let m = 0; for (let i = Math.round(a * sr); i < b * sr; i++) m = Math.max(m, Math.abs(pcm[i]!)); return m; };
+  assert.ok(peakIn(0.515, 0.55) > 0.5, "the word is sounding just after its beat");
+  assert.ok(peakIn(0.996, 1.0) < 0.2, "the first word has faded out before the next is due");
+  assert.ok(peakIn(1.015, 1.05) > 0.5);
 });
 
 test("the “With click” timeline starts each section where the click does", () => {
