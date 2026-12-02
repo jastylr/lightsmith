@@ -841,7 +841,7 @@ function Timeline({
   onPickAudio: () => void;
   onDropAudio: (f: File) => void;
   /** The recording's controls, shown under the timeline. */
-  recording: (ctx: { playheadMs: number; onSeek: (ms: number) => void; waveSize: WaveSize; onWaveSize: (w: WaveSize) => void }) => ReactNode;
+  recording: (ctx: { playheadMs: number; onSeek: (ms: number) => void; waveSize: WaveSize | null; onWaveSize: (w: WaveSize) => void }) => ReactNode;
   sequences: Sequence[];
   /** Playback started (or jumped) to `at` seconds into a section: restart the preview there. */
   onPlayFrom: (section: string, at: number) => void;
@@ -873,11 +873,16 @@ function Timeline({
   const scroller = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const [scale, setScaleNow] = useState(10); // pixels per second
-  const [waveSize, setWaveSizeNow] = useState(rememberedWaveSize);
-  const setWaveSize = (w: WaveSize) => {
-    setWaveSizeNow(w);
-    rememberWaveSize(w);
+  // How much taller than usual the timeline is (px): dragged with the handle under it, or set by
+  // the waveform size buttons (small, medium, large are steps of it).
+  const [tlExtra, setTlExtraNow] = useState(rememberedTimelineExtra);
+  const setTlExtra = (px: number) => {
+    setTlExtraNow(px);
+    rememberTimelineExtra(px);
   };
+  const waveSize = (Object.entries(WAVE_EXTRA) as [WaveSize, number][]).find(([, px]) => Math.abs(px - tlExtra) < 6)?.[0] ?? null;
+  const setWaveSize = (w: WaveSize) => setTlExtra(WAVE_EXTRA[w]);
+  const tlMax = song.audio ? TIMELINE_MAX_AUDIO : TIMELINE_MAX;
   // Zooming keeps one moment in the same place on screen: where the pointer is, or the playhead.
   const zoomAnchor = useRef<{ sec: number; x: number } | null>(null);
   const zoom = (next: number, clientX?: number) => {
@@ -1447,7 +1452,7 @@ function Timeline({
         onDropAudio(f);
       }}
     >
-      <div className={audio ? `timeline-row with-audio wave-${waveSize}` : "timeline-row"}>
+      <div className={audio ? "timeline-row with-audio" : "timeline-row"} style={cssVars({ "--tl-extra": `${Math.min(tlExtra, tlMax)}px` })}>
         <div className="timeline" ref={scroller}>
           <div className="timeline-track" ref={track} style={{ width: width + 16 }}>
             <div className="ruler" title="Click or drag to move the playhead" onPointerDown={scrub}>
@@ -1640,6 +1645,7 @@ function Timeline({
         {/* Outside the scrolling strip, so its menu isn't clipped. */}
         {addButton}
       </div>
+      <TimelineSizer extra={Math.min(tlExtra, tlMax)} max={tlMax} onExtra={setTlExtra} />
       <div className="timeline-foot">
         {transportSlot && createPortal(<TransportBar sections={song.sections} songBpm={song.bpm} posMs={pos} totalMs={totalMs} playing={playing} onPlay={togglePlay} onSeek={seek} onTempo={onTempo} onSignature={onSignature} metronome={metronome} onMetronome={setMetronome} metronomeCues={!!clickSettingsNow?.on && clickSettingsNow.voice !== false} />, transportSlot)}
         {!stageFullScreen &&
@@ -3442,22 +3448,83 @@ function zoomFraction(scale: number, fitScale: number): number {
 }
 
 const WAVE_KEY = "lightsmith.waveSize.v1";
-function rememberedWaveSize(): WaveSize {
+const TIMELINE_KEY = "lightsmith.timelineExtra.v1";
+/** The waveform size buttons, as extra height for the timeline (as the three sizes were). */
+const WAVE_EXTRA: Record<WaveSize, number> = { s: 0, m: 94, l: 188 };
+/** The tallest it goes: about two and a half times its usual height (140 px, or 196 with a recording). */
+const TIMELINE_MAX = 210;
+const TIMELINE_MAX_AUDIO = 300;
+function rememberedTimelineExtra(): number {
   try {
-    const v = localStorage.getItem(WAVE_KEY);
-    if (v === "s" || v === "m" || v === "l") return v;
-    // Before three sizes there was "tall", which is now the middle one.
-    return localStorage.getItem("lightsmith.waveTall.v1") === "1" ? "m" : "s";
+    const v = localStorage.getItem(TIMELINE_KEY);
+    if (v !== null && Number(v) >= 0) return Number(v);
+    // Before the handle, there were three waveform sizes ("tall" before that).
+    const w = localStorage.getItem(WAVE_KEY);
+    if (w === "m" || w === "l") return WAVE_EXTRA[w];
+    return localStorage.getItem("lightsmith.waveTall.v1") === "1" ? WAVE_EXTRA.m : 0;
   } catch {
-    return "s";
+    return 0;
   }
 }
-function rememberWaveSize(w: WaveSize) {
+function rememberTimelineExtra(px: number) {
   try {
-    localStorage.setItem(WAVE_KEY, w);
+    localStorage.setItem(TIMELINE_KEY, String(Math.round(px)));
   } catch {
     /* private mode: not remembered */
   }
+}
+
+/**
+ * The handle under the timeline: drag it down for a taller timeline (a bigger waveform, roomier
+ * blocks), up to shrink it back. Never shorter than usual; arrow keys move it; a double click
+ * puts it back.
+ */
+function TimelineSizer({ extra, max, onExtra }: { extra: number; max: number; onExtra: (px: number) => void }) {
+  const put = (px: number) => onExtra(Math.round(Math.max(0, Math.min(max, px))));
+  return (
+    <div
+      className="timeline-sizer"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Resize the timeline"
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={extra}
+      tabIndex={0}
+      title="Drag to make the timeline taller or shorter. Double-click to put it back."
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const handle = e.currentTarget;
+        handle.setPointerCapture(e.pointerId);
+        const y0 = e.clientY;
+        const start = extra;
+        document.body.classList.add("resizing-timeline");
+        const move = (ev: PointerEvent) => put(start + ev.clientY - y0);
+        const up = () => {
+          handle.removeEventListener("pointermove", move);
+          handle.removeEventListener("pointerup", up);
+          handle.removeEventListener("pointercancel", up);
+          document.body.classList.remove("resizing-timeline");
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", up);
+        handle.addEventListener("pointercancel", up);
+      }}
+      onDoubleClick={() => onExtra(0)}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 60 : 20;
+        if (e.key === "ArrowDown") put(extra + step);
+        else if (e.key === "ArrowUp") put(extra - step);
+        else if (e.key === "Home") onExtra(0);
+        else if (e.key === "End") put(max);
+        else return;
+        e.preventDefault();
+      }}
+    >
+      <span className="timeline-grip" aria-hidden="true" />
+    </div>
+  );
 }
 
 const LOOP_KEY = "lightsmith.previewLoop.v1";

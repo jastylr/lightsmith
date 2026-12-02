@@ -1274,7 +1274,7 @@ li.bad .fx-source {
 .timeline {
   flex: 1;
   min-width: 0;
-  height: 140px;
+  height: calc(140px + var(--tl-extra, 0px));
   padding: 0 12px 10px;
   border-radius: var(--r-lg);
   background: linear-gradient(180deg, #131115, #1d1a20);
@@ -1476,7 +1476,7 @@ input.zoom-slider::-moz-range-thumb {
 }
 .timeline-add {
   flex: none;
-  height: 140px;
+  height: calc(140px + var(--tl-extra, 0px));
   width: 58px;
   flex-direction: column;
   justify-content: center;
@@ -4956,14 +4956,15 @@ tr.over td {
 /* ------------------------------------------------------------- recording */
 .timeline-row.with-audio .timeline,
 .timeline-row.with-audio .timeline-add {
-  height: 196px;
+  height: calc(196px + var(--tl-extra, 0px));
 }
+/* With a recording, the extra height goes mostly to the waveform, some to the blocks. */
 .timeline-row.with-audio .blocks {
-  height: 108px;
+  height: calc(108px + var(--tl-extra, 0px) * 0.3);
 }
 .wave-lane {
   position: relative;
-  height: 52px;
+  height: calc(52px + var(--tl-extra, 0px) * 0.7);
   margin-top: 4px;
   border-radius: var(--r-sm);
   background: rgba(255, 255, 255, 0.025);
@@ -5000,20 +5001,6 @@ tr.over td {
 }
 .bar-line.beat {
   background: rgba(255, 255, 255, 0.045);
-}
-.timeline-row.with-audio.wave-m .timeline,
-.timeline-row.with-audio.wave-m .timeline-add {
-  height: 290px;
-}
-.timeline-row.with-audio.wave-m .wave-lane {
-  height: 146px;
-}
-.timeline-row.with-audio.wave-l .timeline,
-.timeline-row.with-audio.wave-l .timeline-add {
-  height: 384px;
-}
-.timeline-row.with-audio.wave-l .wave-lane {
-  height: 240px;
 }
 /* Waveform height: three little waveforms of growing height. */
 .wave-size {
@@ -10635,4 +10622,51 @@ dialog.variations {
   .variation > .variation-stage {
     grid-row: auto;
   }
+}
+
+/* The handle under the timeline. */
+.timeline-sizer {
+  position: relative;
+  height: 12px;
+  margin: 1px 66px 0 0;
+  cursor: row-resize;
+  touch-action: none;
+}
+.timeline-sizer::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: transparent;
+  transition: background 120ms;
+}
+.timeline-grip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 5px;
+  margin: -2.5px 0 0 -22px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 120ms;
+}
+.timeline-sizer:hover::before,
+.timeline-sizer:focus-visible::before,
+body.resizing-timeline .timeline-sizer::before {
+  background: var(--tungsten);
+}
+.timeline-sizer:hover .timeline-grip,
+.timeline-sizer:focus-visible .timeline-grip,
+body.resizing-timeline .timeline-grip {
+  background: var(--tungsten);
+}
+.timeline-sizer:focus-visible {
+  outline: none;
+}
+body.resizing-timeline {
+  cursor: row-resize;
+  user-select: none;
 }

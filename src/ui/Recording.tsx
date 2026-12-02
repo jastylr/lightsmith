@@ -170,7 +170,7 @@ export function RecordingControls({
   playheadMs: number;
   /** Moves the playhead (after "Song starts here", to keep it on the same moment of the music). */
   onSeek: (ms: number) => void;
-  waveSize: WaveSize;
+  waveSize: WaveSize | null;
   onWaveSize: (w: WaveSize) => void;
   audio?: SongAudio;
   track: AudioTrack;
@@ -254,7 +254,7 @@ const WAVE_SIZES: { value: WaveSize; label: string; bars: number[] }[] = [
 ];
 
 /** Three waveform heights, each button drawn as a little waveform of that height, so the choice reads at a glance. */
-function WaveSizePicker({ value, onChange }: { value: WaveSize; onChange: (w: WaveSize) => void }) {
+function WaveSizePicker({ value, onChange }: { value: WaveSize | null; onChange: (w: WaveSize) => void }) {
   return (
     <div className="wave-size" role="radiogroup" aria-label="Waveform height" title="How tall the waveform is drawn">
       {WAVE_SIZES.map((w) => (
