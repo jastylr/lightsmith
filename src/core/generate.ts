@@ -15,7 +15,7 @@
 import { APP_NAME } from "../config";
 import { capabilityNamed, extraChannels, restingValue, openGobo, prismRange, strobeOffValue, strobeRange, type FixtureProfile, type HeadProfile } from "./fixture";
 import { newSection, stepLightColor, qlcInputChannel, stepCuesFor, triggerFor, triggerLabel, type SafeLookStyle, type Section, type ShowControl, type Trigger } from "./model";
-import { aimOf, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
+import { aimOf, focusLookOf, colorLayoutOf, colorRateOf, COLOR_JOBS, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, lightLevels, lightSetting, type BeamSettings, type ColorJob, type Rig, type RigFixture, type Sequence, type SequenceOrder, type SequenceStep, type Song } from "./model";
 import { toMs } from "./sequences";
 import { clickFileName, clickPlan, clickSectionMs, type ClickSettings } from "./click";
 import { ensureGear, gearValues, primeValues } from "./gear";
@@ -579,6 +579,8 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     // Strobe hits in the look's own colors: each light flashes the color its
     // look gives it, so the strobe goes inside the look (and changes with it).
     const strobeInLook = !!s.effects.strobe && s.effects.strobeColor === LOOK_COLOR;
+    const focusLook = focusLookOf(s);
+    const focusRgb = colorById(focusLook.color).rgb;
     const own = (r: RigFixture) => {
       const l = lightSetting(s, r.fixtureId);
       // "Only the strobe" (`hide`): the light stays up but shows no color of
@@ -656,10 +658,10 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
           const base = levels[job].level;
           // Focus: the spotlight lights go warm white at full, even with their own
           // settings; every other light dims to half. Only "Off" wins over Focus.
-          const lv = o.off ? 0 : focused ? 1 : (o.level ?? (isHot ? base : base * 0.35)) * (focusing ? FOCUS_DIM : 1);
+          const lv = o.off ? 0 : focused ? focusLook.level : (o.level ?? (isHot ? base : base * 0.35)) * (focusing ? FOCUS_DIM : 1);
           const sc = fixtureLevel(v, r.fixtureId, p, lv);
           // A side-to-side swap changes brightness only; each light keeps its color.
-          const color = shown(r, o, o.off ? BLACK : focused ? WARM_WHITE : (o.color ?? colorFor(job, k, 0)));
+          const color = shown(r, o, o.off ? BLACK : focused ? focusRgb : (o.color ?? colorFor(job, k, 0)));
           for (const h of p.heads) {
             const whiteOnly = h.red === undefined && h.white !== undefined;
             // A head of white LEDs only (an RGB panel's white center, say) takes the color's white
@@ -694,8 +696,8 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
           const p = prof(r);
           const o = own(r);
           const focused = focusSet.has(r.fixtureId);
-          const sc = fixtureLevel(v, r.fixtureId, p, o.off ? 0 : focused ? 1 : (o.level ?? levels.mover.level) * (focusing ? FOCUS_DIM : 1));
-          const color = shown(r, o, o.off ? BLACK : focused ? WARM_WHITE : (o.color ?? colorFor("mover", k, 1)));
+          const sc = fixtureLevel(v, r.fixtureId, p, o.off ? 0 : focused ? focusLook.level : (o.level ?? levels.mover.level) * (focusing ? FOCUS_DIM : 1));
+          const color = shown(r, o, o.off ? BLACK : focused ? focusRgb : (o.color ?? colorFor("mover", k, 1)));
           for (const h of p.heads) headColor(v, r.fixtureId, h, color, sc);
           if (p.ptSpeed) setVal(aimVals, r.fixtureId, p.ptSpeed.channel, p.ptSpeed.fastIsLow ? 0 : 255);
           if (!o.off) beamValues(v, r.fixtureId, p, s.beam ?? {});

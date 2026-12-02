@@ -2983,7 +2983,7 @@ function LookEditor({
             </Group>
           )}
           <Group card={card("lights")} icon="stage" title="Lights" description="Put one player in the spotlight, or give particular lights settings of their own. Everything else keeps following the mood and the settings above. In Full, you can also enter values for channels Lightsmith doesn't set itself.">
-            <Panel title="Focus" description="For a solo or a quiet verse: the lights on that side go warm white at full brightness, even with a color of their own; the other side, floor and moving-head lights dim to half.">
+            <Panel title="Focus" description="For a solo or a quiet verse: the lights on that side become a spotlight (warm white at full, unless you choose), even with a color of their own; the other side, floor and moving-head lights dim to half.">
               <Row
                 label="Who to light"
                 hint={
@@ -3004,6 +3004,20 @@ function LookEditor({
                   ]}
                 />
               </Row>
+              {s.focus !== "all" && (
+                <>
+                  <Row label="Spotlight color" hint={`${colorById(s.focusColor ?? "warmWhite").label}${s.focusColor ? "" : " (the usual)"}`}>
+                    <span className="event-colors" role="radiogroup" aria-label="Spotlight color">
+                      {COLORS.map((c) => (
+                        <button key={c.id} type="button" role="radio" aria-checked={(s.focusColor ?? "warmWhite") === c.id} aria-label={c.label} title={c.label} className={(s.focusColor ?? "warmWhite") === c.id ? "event-swatch on" : "event-swatch"} style={{ background: cssColor(c.id) }} onClick={() => onChange({ focusColor: c.id === "warmWhite" ? undefined : c.id })} />
+                      ))}
+                    </span>
+                  </Row>
+                  <Row label="Spotlight brightness" hint="Lower it if the spotlight glares on stage">
+                    <NumberInput label="Spotlight brightness" value={Math.round((s.focusLevel ?? 1) * 100)} min={5} max={100} step={5} suffix="%" onChange={(v) => onChange({ focusLevel: v >= 100 ? undefined : Math.max(5, Math.min(100, v)) / 100 })} />
+                  </Row>
+                </>
+              )}
             </Panel>
             {showOwnLights ? (
               <Panel title="Individual lights" description="Give particular lights their own color or brightness, or switch them off, for this section.">
@@ -4061,17 +4075,21 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                           }
                         />
                       </Row>
-                      {st.style === "color" && (
-                        <Row label="Color" hint={colorById(st.color ?? "white").label}>
-                          <span className="event-colors" role="radiogroup" aria-label="Color">
-                            {COLORS.map((c) => (
-                              <button key={c.id} type="button" role="radio" aria-checked={(st.color ?? "white") === c.id} aria-label={c.label} title={c.label} className={(st.color ?? "white") === c.id ? "event-swatch on" : "event-swatch"} style={{ background: cssColor(c.id) }} onClick={() => edit(st.id, { color: c.id })} />
-                            ))}
-                          </span>
-                        </Row>
-                      )}
-                      {(st.style === "color" || st.style === "level") && (
-                        <Row label="Brightness" hint={st.style === "level" ? "0% is off; the lights keep their colors" : undefined}>
+                      {(st.style === "color" || st.style === "focus") && (() => {
+                        const unset = st.style === "focus" ? "warmWhite" : "white";
+                        const cur = st.color ?? unset;
+                        return (
+                          <Row label={st.style === "focus" ? "Spotlight color" : "Color"} hint={`${colorById(cur).label}${st.style === "focus" && !st.color ? " (the usual)" : ""}`}>
+                            <span className="event-colors" role="radiogroup" aria-label={st.style === "focus" ? "Spotlight color" : "Color"}>
+                              {COLORS.map((c) => (
+                                <button key={c.id} type="button" role="radio" aria-checked={cur === c.id} aria-label={c.label} title={c.label} className={cur === c.id ? "event-swatch on" : "event-swatch"} style={{ background: cssColor(c.id) }} onClick={() => edit(st.id, { color: st.style === "focus" && c.id === unset ? undefined : c.id })} />
+                              ))}
+                            </span>
+                          </Row>
+                        );
+                      })()}
+                      {(st.style === "color" || st.style === "level" || st.style === "focus") && (
+                        <Row label={st.style === "focus" ? "Spotlight brightness" : "Brightness"} hint={st.style === "level" ? "0% is off; the lights keep their colors" : st.style === "focus" ? "Lower it if the spotlight glares on stage" : undefined}>
                           <NumberInput label="Brightness" value={Math.round((st.level ?? (st.style === "level" ? 0.5 : 1)) * 100)} min={0} max={100} step={5} suffix="%" onChange={(v) => edit(st.id, { level: Math.max(0, Math.min(100, v)) / 100 })} />
                         </Row>
                       )}
@@ -4102,7 +4120,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                           {!st.lights && (
                             <Row
                               label="Focus on"
-                              hint={spots[st.focus ?? "SR"].length ? `Full warm white on ${listOf(spots[st.focus ?? "SR"])}` : "Your rig has no lights there: pick another place, or choose the lights yourself under Lights."}
+                              hint={spots[st.focus ?? "SR"].length ? `${colorById(st.color ?? "warmWhite").label} at ${Math.round((st.level ?? 1) * 100)}% on ${listOf(spots[st.focus ?? "SR"])}` : "Your rig has no lights there: pick another place, or choose the lights yourself under Lights."}
                             >
                               <Segmented
                                 label="Focus on"
@@ -4120,7 +4138,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                             label="Everything else"
                             hint={
                               restOf(st) === "as-is"
-                                ? `The other lights carry on with ${s.name}'s look; only the focus ${st.lights?.length === 1 ? "light" : "lights"} change, to full warm white`
+                                ? `The other lights carry on with ${s.name}'s look; only the focus ${st.lights?.length === 1 ? "light" : "lights"} change, to the spotlight color`
                                 : restOf(st) === "dark"
                                   ? "Every other light goes dark, the stage held still"
                                   : restOf(st) === "dim-moving"

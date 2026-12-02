@@ -306,6 +306,9 @@ export function mountOf(f: Pick<RigFixture, "height" | "mount">): Mount {
 
 export type Focus = "all" | Side;
 
+/** What a Focus lights its lights with: warm white at full unless chosen. */
+export const focusLookOf = (s: Pick<Section, "focusColor" | "focusLevel">) => ({ color: s.focusColor ?? "warmWhite", level: Math.max(0, Math.min(1, s.focusLevel ?? 1)) });
+
 /** The kinds of light that colors can be assigned to. */
 export type ColorJob = "backdrop" | "side" | "mover" | "front";
 /**
@@ -389,6 +392,10 @@ export interface Section {
   preset?: string;
   moverSpread: MoverSpread;
   focus: Focus;
+  /** The Focus lights' color (a color ID or "#rrggbb"); unset is warm white. */
+  focusColor?: string;
+  /** The Focus lights' brightness, 0–1; unset is full. */
+  focusLevel?: number;
   effects: SectionEffects;
   /** Which lights each effect uses (fixture IDs). Missing = the effect's default lights. */
   effectTargets?: Partial<Record<EffectId, number[]>>;

@@ -36,9 +36,9 @@ export interface SectionStop {
   off?: boolean;
   /** The lights it affects (fixture IDs); unset means every light. */
   lights?: number[];
-  /** For "color": the color the lights take (a color ID or "#rrggbb"). */
+  /** For "color" and "focus": the color the lights take (a color ID or "#rrggbb"); a focus's is warm white when unset. */
   color?: string;
-  /** For "color" and "level": how bright, 0–1. */
+  /** For "color", "level" and "focus": how bright, 0–1. */
   level?: number;
   /** For "chaser": which of the project's chasers runs for the event's length. */
   chaser?: string;
@@ -290,7 +290,7 @@ export function phaseLook(s: Section, ph: SectionPhase, k: number, song: Section
       if (afterHit || ev.style === "blackout") return { off: true };
       if (ev.style === "flash" || ev.style === "hit") return { color: ev.flashColor === "look" ? mainColor(s) : "white", level: 1 };
       if (ev.style === "color") return { color: ev.color ?? "white", level: ev.level ?? 1 };
-      if (ev.style === "focus") return { color: "warmWhite", level: 1 };
+      if (ev.style === "focus") return { color: ev.color ?? "warmWhite", level: ev.level ?? 1 };
       if (ev.style === "level") return { ...(prev?.off ? {} : prev), off: undefined, level: ev.level ?? 0.5 };
       return prev ?? {};
     };
@@ -331,10 +331,11 @@ export function stopLook(s: Section, st: SectionStop, song: Section[] = [], rig?
       const rest = restOf(st);
       // Dimmed but moving: the look carries on (its patterns, movement and color changes),
       // at half; its effects and chasers wait, since they'd strike through at full.
-      const look: Section = rest === "dim-moving" ? { ...s, transition: "snap", effects: {}, sequences: [], focus: st.lights ? "all" : side } : { ...still(s), focus: st.lights ? "all" : side };
+      const spot = { focusColor: st.color, focusLevel: st.level };
+      const look: Section = rest === "dim-moving" ? { ...s, transition: "snap", effects: {}, sequences: [], focus: st.lights ? "all" : side, ...spot } : { ...still(s), focus: st.lights ? "all" : side, ...spot };
       const keep = new Set(eventLights(st, rig));
       const lights: NonNullable<Section["lights"]> = {};
-      if (st.lights) for (const id of keep) lights[String(id)] = { color: "warmWhite", level: 1 };
+      if (st.lights) for (const id of keep) lights[String(id)] = { color: st.color ?? "warmWhite", level: st.level ?? 1 };
       if (rest === "dim" || rest === "dim-moving" || !rig) {
         // A section's Focus dims the floor, front and moving lights; a dimmed focus event
         // dims the backdrop too (and, with lights chosen, every kind), so the spot stands out.

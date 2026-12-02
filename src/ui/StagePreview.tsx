@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
-import { isBlackout, LIGHTNING_BURST, lightningMs, newSection, phaseLook, sectionPhases, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
+import { focusLookOf, isBlackout, LIGHTNING_BURST, lightningMs, newSection, phaseLook, sectionPhases, COLOR_CHANGES, DEFAULT_PAN_RANGE, patternSpeedOf, sectionMs, beamDirection, calibrationOf, efxPoint, aimOf, moverTiming, moverShapeAt, COLOR_JOBS, colorRateOf, jobColorAt, jobPalette, ratePeriodMs, stepsFor, switchesColors, colorById, mountOf, toMs, type Sequence, type SequenceStep, stepLightColor, FOCUS_DIM, colorLayoutOf, lightLevels, lightSetting, effectTargets, strobeOnlyLights, strobeRateOf, LOOK_COLOR, energyOf, focusLights, moodById, MOVEMENTS, patternById, patternTargets, type ColorJob, type Rig, type Section } from "../core";
 
 const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -326,6 +326,9 @@ function SectionLook({
   };
   const DARK_LENS = "#2c2832";
   const WARM = "#ffd9a8";
+  // What a Focus lights its lights with: warm white at full unless the section (or a focus event) picks.
+  const SPOT = section.focusColor ? css(section.focusColor) : WARM;
+  const spotLevel = focusLookOf(section).level;
 
   /** A fill that steps through a kind of light's colors at its rate. */
   const series = (job: ColorJob, at: (k: number) => string) => {
@@ -399,8 +402,8 @@ function SectionLook({
   const headInfo = movers.map((f, i) => {
     const moverFocused = focusSet.has(f.fixtureId);
     const o = ownOf(f.fixtureId);
-    const c = moverFocused ? { fill: WARM, anim: null } : o.color ? { fill: o.color, anim: null } : fillJob("mover", stageIndex(movers, i), 1);
-    const moverLevel = o.off ? 0 : moverFocused ? 1 : (o.level ?? lv.mover.level) * (focusing ? FOCUS_DIM : 1);
+    const c = moverFocused ? { fill: SPOT, anim: null } : o.color ? { fill: o.color, anim: null } : fillJob("mover", stageIndex(movers, i), 1);
+    const moverLevel = o.off ? 0 : moverFocused ? spotLevel : (o.level ?? lv.mover.level) * (focusing ? FOCUS_DIM : 1);
     const dur = movement.bars ? moverTiming(section, movement, rig).beats * beat : 0;
     const shaped = moverShapeAt(section.moverShape, movement, aimOf(section, rig, f), f);
     const fan = section.moverSpread === "offset" && section.moverShape?.fan ? section.moverShape.fan : 0;
@@ -542,7 +545,7 @@ function SectionLook({
           const list = f.role === "backdrop" ? backFx : f.role === "side" ? sides : f.role === "front" ? fronts : movers;
           const k = list.indexOf(f);
           const job = f.role as ColorJob;
-          const c = focusSet.has(f.fixtureId) ? { fill: WARM, anim: null } : o.color ? { fill: o.color, anim: null } : f.role === "backdrop" ? { fill: barColor(k, 0), anim: null } : fillJob(job, stageIndex(list, k), 1);
+          const c = focusSet.has(f.fixtureId) ? { fill: SPOT, anim: null } : o.color ? { fill: o.color, anim: null } : f.role === "backdrop" ? { fill: barColor(k, 0), anim: null } : fillJob(job, stageIndex(list, k), 1);
           const head = f.role === "mover" ? headInfo.find((h) => h.f === f) : undefined;
           const name = names?.get(f.fixtureId) ?? "";
           return (
@@ -594,7 +597,7 @@ function SectionLook({
         <radialGradient id={u("haze")} cx="50%" cy="35%" r="65%">
           {/* Haze only glows where light hits it: with every light off, there's none. */}
           {/* With only the focus lights on, the haze takes their warm white, not the look's color. */}
-          <stop offset="0" stopColor={focusing && rig.fixtures.every((f) => focusSet.has(f.fixtureId) || lightSetting(section, f.fixtureId)?.off) ? WARM : p0} stopOpacity={rig.fixtures.some((f) => !lightSetting(section, f.fixtureId)?.off) ? 0.16 * level : 0} />
+          <stop offset="0" stopColor={focusing && rig.fixtures.every((f) => focusSet.has(f.fixtureId) || lightSetting(section, f.fixtureId)?.off) ? SPOT : p0} stopOpacity={rig.fixtures.some((f) => !lightSetting(section, f.fixtureId)?.off) ? 0.16 * level : 0} />
           <stop offset="1" stopColor={p0} stopOpacity="0" />
         </radialGradient>
         <linearGradient id={u("fade")} x1="0" y1="1" x2="0" y2="0">
@@ -653,14 +656,14 @@ function SectionLook({
         const o = ownOf(f.fixtureId);
         // The same rules as the export: the spotlight goes warm white at full,
         // everything else runs at half its level, and only "Off" wins over Focus.
-        const color = focused ? WARM : (o.color ?? colorFor("side", stageIndex(sides, i), 0));
+        const color = focused ? SPOT : (o.color ?? colorFor("side", stageIndex(sides, i), 0));
         const steady = focused || !!o.color;
         const dir = fx < W / 2 ? 1 : -1;
         const tx = fx + dir * Math.min(110, Math.abs(W / 2 - fx) * 0.5 + 30);
         const c = fillJob("side", stageIndex(sides, i), 0);
         const paint = o.off ? DARK_LENS : steady ? color : c.fill;
         const anim = steady || o.off ? null : c.anim;
-        const sideLevel = o.off ? 0 : focused ? 1 : (o.level ?? lv.side.level) * (focusing ? FOCUS_DIM : 1);
+        const sideLevel = o.off ? 0 : focused ? spotLevel : (o.level ?? lv.side.level) * (focusing ? FOCUS_DIM : 1);
         // The pattern, when it runs on this light (rigs without a backdrop). (Beat pulse is a layer of its own, on the lights chosen for it.)
         const onPattern = !!pattern.algorithm && family !== "solid" && patternOn.has(f.fixtureId);
         // A side-to-side swap (from the mood): each side bright in turn, the other at about a third.
@@ -738,8 +741,8 @@ function SectionLook({
         const fx = xAt(f.pos!.x, 1);
         const focused = focusSet.has(f.fixtureId);
         const o = ownOf(f.fixtureId);
-        const color = focused ? WARM : (o.color ?? colorFor("front", stageIndex(fronts, i), 0));
-        const frontLevel = o.off ? 0 : focused ? 1 : (o.level ?? lv.front.level) * (focusing ? FOCUS_DIM : 1);
+        const color = focused ? SPOT : (o.color ?? colorFor("front", stageIndex(fronts, i), 0));
+        const frontLevel = o.off ? 0 : focused ? spotLevel : (o.level ?? lv.front.level) * (focusing ? FOCUS_DIM : 1);
         return (
           <g key={f.fixtureId}>
             {!o.off && <ellipse cx={fx} cy={LIP - 14} {...glow(110, 18)} fill={color} opacity={0.06 + 0.3 * frontLevel} />}
@@ -826,8 +829,8 @@ function SectionLook({
         const hy = fy - 12 * sc;
         const moverFocused = focusSet.has(f.fixtureId);
         const o = ownOf(f.fixtureId);
-        const c = moverFocused ? { fill: WARM, anim: null } : o.color ? { fill: o.color, anim: null } : fillJob("mover", stageIndex(movers, i), 1);
-        const moverLevel = o.off ? 0 : moverFocused ? 1 : (o.level ?? lv.mover.level) * (focusing ? FOCUS_DIM : 1);
+        const c = moverFocused ? { fill: SPOT, anim: null } : o.color ? { fill: o.color, anim: null } : fillJob("mover", stageIndex(movers, i), 1);
+        const moverLevel = o.off ? 0 : moverFocused ? spotLevel : (o.level ?? lv.mover.level) * (focusing ? FOCUS_DIM : 1);
         // The same cycle as the export: slowed down when the heads couldn't keep up.
         const dur = movement.bars ? moverTiming(section, movement, rig).beats * beat : 0;
         // A head turned to face the back mirrors one facing the audience for the

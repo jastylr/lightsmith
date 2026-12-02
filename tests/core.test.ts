@@ -1726,3 +1726,28 @@ test("the movement trace follows the EFX the export writes, as QLC+ runs it", as
   // One after another: the next head is a share of the loop ahead.
   if (g.movers.length > 1) assert.equal(paths[1]!.lead, 1 / (g.movers.length + 1));
 });
+
+test("a focus can have its own color and brightness, in the section and in a focus event", async () => {
+  const { stopLook, focusLookOf } = await import("../src/core/index");
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs());
+  const rig = guessRig(ws.fixtures, profiles);
+  const scenesOf = (extra: object) => {
+    const w = parseWorkspace(WORKSPACE_QXW);
+    generateSong({ ws: w, profiles, rig, song: { id: "f", title: "Focus", bpm: 120, sections: [{ ...newSection("verse", 120), focus: "SR", ...extra }] } });
+    return serializeWorkspace(w);
+  };
+  assert.deepEqual(focusLookOf({}), { color: "warmWhite", level: 1 });
+  assert.notEqual(scenesOf({}), scenesOf({ focusColor: "amber", focusLevel: 0.5 }), "a chosen color and brightness reach the show");
+  assert.equal(scenesOf({}), scenesOf({ focusColor: undefined, focusLevel: undefined }));
+  // A focus event by place passes its color and brightness to the look; with lights chosen, to those lights.
+  const s = newSection("verse", 120);
+  const byPlace = stopLook(s, { id: "a", at: 0, length: 4, style: "focus", focus: "SL", color: "amber", level: 0.6, focusRest: "dim" }, [], rig)!;
+  assert.equal(byPlace.focusColor, "amber");
+  assert.equal(byPlace.focusLevel, 0.6);
+  const id = rig.fixtures[0]!.fixtureId;
+  const chosen = stopLook(s, { id: "b", at: 0, length: 4, style: "focus", lights: [id], color: "blue", level: 0.4 }, [], rig)!;
+  assert.deepEqual(chosen.lights?.[String(id)], { color: "blue", level: 0.4 });
+  const plain = stopLook(s, { id: "c", at: 0, length: 4, style: "focus", lights: [id] }, [], rig)!;
+  assert.deepEqual(plain.lights?.[String(id)], { color: "warmWhite", level: 1 });
+});
