@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { fixtureKey, type FixtureProfile, type FolderFile, type Rig, type Role } from "../core";
 import { Icon, type IconName } from "./icons";
 import type { Store } from "./store";
@@ -264,23 +264,56 @@ export function LightsList({ store, rig, roleInfo, selected, onSelect }: { store
   const problems = new Map(store.missing.map((m) => [m.fixture.id, m.reason]));
   const byId = new Map(store.fixtures.map((f) => [f.id, f]));
   const profileOf = (id: number): FixtureProfile | undefined => store.profiles.get(id);
+  // A big rig: a box to find a light by name or address, and its larger groups start folded
+  // (each heading opens and closes its group). Picking a light on the stage opens its group.
+  const big = rig.fixtures.length >= BIG_RIG;
+  // Each group's open or folded as the user set it; until then, folded if it's a big group in a big rig.
+  const [openAs, setOpenAs] = useState<Partial<Record<Role, boolean>>>({});
+  const isOpen = (role: Role) => openAs[role] ?? !(big && rig.fixtures.filter((f) => f.role === role).length > FOLD_OVER);
+  const [find, setFind] = useState("");
+  const selectedRole = rig.fixtures.find((f) => f.fixtureId === selected)?.role;
+  useEffect(() => {
+    if (selectedRole && !isOpen(selectedRole)) setOpenAs((s) => ({ ...s, [selectedRole]: true }));
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const q = find.trim().toLowerCase();
+  const matches = (id: number) => {
+    if (!q) return true;
+    const fx = byId.get(id);
+    return !!fx && (`${fx.name} ${fx.model} ${fx.manufacturer}`.toLowerCase().includes(q) || `u${fx.universe + 1} ${fx.address + 1}` === q.replace(/^u?(\d+)\s+/, "u$1 ") || String(fx.address + 1) === q);
+  };
   return (
     <div className="lights-list">
       <div className="lights-list-head">
         <h2>Your lights</h2>
         <span className="hint">Click one to see and change it, or click it on the stage.</span>
+        {big && (
+          <input className="lights-find" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a light: name, model or address" aria-label="Find a light by name, model or DMX address" />
+        )}
       </div>
       {ROLE_ORDER.map((role) => {
-        const items = rig.fixtures.filter((f) => f.role === role);
+        const all = rig.fixtures.filter((f) => f.role === role);
+        const items = all.filter((f) => matches(f.fixtureId));
         if (!items.length) return null;
         const info = roleInfo[role];
+        const open = !!q || isOpen(role);
         return (
           <section key={role} className="lights-group" style={{ "--job": info.color } as CSSProperties}>
             <h3>
-              <i aria-hidden="true" />
-              {role === "ignore" ? "Not in use" : info.label}
-              <span>{items.length}</span>
+              <button
+                type="button"
+                className="lights-group-toggle"
+                aria-expanded={open}
+                disabled={!!q}
+                onClick={() => setOpenAs((s) => ({ ...s, [role]: !isOpen(role) }))}
+                title={open ? "Fold this group" : "Show these lights"}
+              >
+                <i aria-hidden="true" />
+                {role === "ignore" ? "Not in use" : info.label}
+                <span>{q ? `${items.length} of ${all.length}` : all.length}</span>
+                <Icon name={open ? "chevronUp" : "chevronDown"} size={14} />
+              </button>
             </h3>
+            {open && (
             <ul>
               {items.map((f) => {
                 const fx = byId.get(f.fixtureId);
@@ -303,12 +336,18 @@ export function LightsList({ store, rig, roleInfo, selected, onSelect }: { store
                 );
               })}
             </ul>
+            )}
           </section>
         );
       })}
+      {q && !rig.fixtures.some((f) => matches(f.fixtureId)) && <p className="hint">No light matches “{find}”.</p>}
     </div>
   );
 }
+
+/** From this many lights, the list gets a find box and folds its bigger groups. */
+const BIG_RIG = 24;
+const FOLD_OVER = 8;
 
 /**
  * A folder held more than one show file: which one? Newest first, with

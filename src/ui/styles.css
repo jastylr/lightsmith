@@ -8493,7 +8493,8 @@ button.welcome-demo-btn:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  flex: 1;
+  /* At least room for "8 of 8 lights ready": with less, the buttons wrap onto a line of their own. */
+  flex: 1 1 13rem;
 }
 .showfile-text strong {
   overflow: hidden;
@@ -8507,6 +8508,7 @@ button.welcome-demo-btn:hover:not(:disabled) {
 .showfile-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.6rem;
   margin-left: auto;
 }
@@ -8589,6 +8591,31 @@ button.welcome-demo-btn:hover:not(:disabled) {
   font-size: 0.85rem;
   font-weight: 650;
   color: var(--muted);
+}
+.lights-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.15rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.lights-group-toggle:disabled {
+  cursor: default;
+}
+.lights-group-toggle:hover:not(:disabled) {
+  color: var(--text);
+}
+.lights-group-toggle .icon {
+  color: var(--faint);
+}
+.lights-find {
+  width: 100%;
+  margin-top: 0.6rem;
 }
 .lights-group h3 i {
   width: 9px;

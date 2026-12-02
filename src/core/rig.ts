@@ -168,10 +168,36 @@ export function defaultPosition(role: Role, side: Side, idx: number, count: numb
   if (role === "ignore") return undefined;
   const y = ROLE_ROW[role];
   if (count === 1) return { x: side === "SL" ? 0.8 : side === "SR" ? 0.2 : 0.5, y };
-  // Spread lights of the same job evenly across their lane, stage left first,
-  // so none starts hidden behind another however many there are.
-  return { x: 0.88 - (0.76 * idx) / (count - 1), y };
+  // Spread lights of the same job evenly across their lane, stage left first, so none starts
+  // hidden behind another. Up to a dozen go in one row; more go in rows a little apart (a big
+  // rig's 32 pars as three rows of 11), each row offset half a step so no light sits straight
+  // behind another.
+  const rows = Math.ceil(count / PER_ROW);
+  const per = Math.ceil(count / rows);
+  const row = Math.floor(idx / per);
+  const inRow = Math.min(per, count - row * per);
+  const k = idx - row * per;
+  const step = inRow > 1 ? 0.76 / (inRow - 1) : 0;
+  const shift = rows > 1 && row % 2 ? Math.min(step / 2, 0.03) : 0;
+  return {
+    x: inRow === 1 ? 0.5 : 0.88 - shift - step * k,
+    y: rows === 1 ? y : Math.max(0.05, Math.min(0.97, ROWS_FROM[role].y + ROWS_FROM[role].dir * row * ROW_GAP + (ROWS_FROM[role].dir === 0 ? (row - (rows - 1) / 2) * ROW_GAP : 0))),
+  };
 }
+/**
+ * Where a job's rows start and which way they grow, away from the other jobs: the backdrop
+ * from the back wall forward, wash lights toward the front, front lights back from the edge,
+ * moving heads either side of their lane.
+ */
+const ROWS_FROM: Record<Exclude<Role, "ignore">, { y: number; dir: 1 | -1 | 0 }> = {
+  backdrop: { y: 0.1, dir: 1 },
+  mover: { y: 0.42, dir: 0 },
+  side: { y: 0.6, dir: 1 },
+  front: { y: 0.93, dir: -1 },
+};
+/** How many lights of a job share a row before the next row starts, and how far apart rows are. */
+const PER_ROW = 12;
+const ROW_GAP = 0.11;
 
 /** After fixtures move on the plan: work out each side and the stage-left-first order. */
 export function settleRig(rig: Rig): Rig {

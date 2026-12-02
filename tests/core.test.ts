@@ -1635,3 +1635,16 @@ test("set frame: laid out as in Jason's QLC+, and a layout changed in QLC+ carri
   assert.deepEqual(childElements(inner, "Label").map(boxOf), [[15, 46, 1270, 70], [15, 46, 1270, 70]]);
   assert.deepEqual(boxOf(childElements(set, "Button")[0]!), [1340, 46, 140, 140]);
 });
+
+test("a big rig with no 3D layout: more than a dozen lights of a job go in staggered rows, none on top of another", () => {
+  // 32 wash lights: three rows (11, 11, 10) around the wash lane.
+  const pos = Array.from({ length: 32 }, (_, i) => defaultPosition("side", "C", i, 32)!);
+  const ys = [...new Set(pos.map((p) => p.y.toFixed(3)))];
+  assert.equal(ys.length, 3);
+  for (let i = 0; i < pos.length; i++)
+    for (let j = i + 1; j < pos.length; j++) assert.ok(Math.hypot(pos[i]!.x - pos[j]!.x, pos[i]!.y - pos[j]!.y) > 0.03, `${i} and ${j} overlap`);
+  assert.ok(pos.every((p) => p.x >= 0.05 && p.x <= 0.95));
+  // A dozen or fewer: one row, as before.
+  assert.equal(new Set(Array.from({ length: 12 }, (_, i) => defaultPosition("mover", "C", i, 12)!.y)).size, 1);
+  assert.deepEqual(defaultPosition("backdrop", "C", 0, 2), { x: 0.88, y: 0.14 });
+});
