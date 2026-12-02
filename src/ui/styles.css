@@ -10747,3 +10747,19 @@ body.resizing-timeline {
   padding: 0.35rem 0.6rem;
   white-space: nowrap;
 }
+.section-gear .prow > .prow-label {
+  flex-basis: 7rem;
+}
+.section-gear .prow-control .dropdown-button {
+  min-width: 9rem;
+}
+/* In a stacked row the name's flex-basis would be a height: it takes only what it needs. */
+.prow.stack > .prow-label {
+  flex: none;
+}
+.prow.stack > .prow-control {
+  flex: none;
+}
+.section-gear .add-cc {
+  align-self: flex-start;
+}

@@ -84,41 +84,37 @@ export function SectionGear({ s, gear, onChange }: { s: Section; gear: GearDevic
   const others = messages.map((m, i) => ({ m, i })).filter(({ m }) => !sceneCcs.has(`${m.device}/${m.cc}`));
   const editAt = (i: number, p: Partial<GearMessage>) => save(messages.map((m, k) => (k === i ? { ...m, ...p } : m)));
   return (
-    <div className="section-gear">
-      <h4 className="subhead">Your gear, as it starts</h4>
-      <div className="gear-scenes">
-        {gear
-          .filter((d) => GEAR_KINDS[d.kind].scenes)
-          .map((d) => {
-            const scene = sceneOf(s, d);
-            return (
-              <Field key={d.id} label={d.name}>
-                <Dropdown
-                  label={`${d.name} scene`}
-                  value={scene === undefined ? "" : String(scene)}
-                  options={[{ value: "", label: "No change" }, ...GEAR_KINDS[d.kind].scenes!.map((n, k) => ({ value: String(k), label: `Scene ${n}` }))]}
-                  onChange={(v) => onChange({ gear: withScene(s, d, v === "" ? undefined : Number(v)) })}
-                />
-              </Field>
-            );
-          })}
-      </div>
+    <Panel className="section-gear" title="Your gear, as it starts" description="Sent the moment the section starts, by its button, the next cue or the timeline.">
+      {gear
+        .filter((d) => GEAR_KINDS[d.kind].scenes)
+        .map((d) => {
+          const scene = sceneOf(s, d);
+          return (
+            <Row key={d.id} label={d.name} hint={scene === undefined ? "No change: the gear stays where it is." : undefined}>
+              <Dropdown
+                label={`${d.name} scene`}
+                value={scene === undefined ? "" : String(scene)}
+                options={[{ value: "", label: "No change" }, ...GEAR_KINDS[d.kind].scenes!.map((n, k) => ({ value: String(k), label: `Scene ${n}` }))]}
+                onChange={(v) => onChange({ gear: withScene(s, d, v === "" ? undefined : Number(v)) })}
+              />
+            </Row>
+          );
+        })}
       {others.map(({ m, i }) => (
-        <div key={i} className="gear-message">
+        <Row key={i} className="gear-message" label="Control change">
           <Dropdown label="Send to" value={m.device} options={gear.map((d) => ({ value: d.id, label: d.name }))} onChange={(device) => editAt(i, { device })} />
-          <span className="gear-cc">
-            <NumberInput label="Controller (CC) number" value={m.cc} min={0} max={127} suffix="CC" onChange={(cc) => editAt(i, { cc: Math.round(cc) })} />
-            <NumberInput label="Value" value={m.value} min={0} max={127} suffix="value" onChange={(value) => editAt(i, { value: Math.round(value) })} />
-          </span>
-          <button type="button" className="icon-button danger" onClick={() => save(messages.filter((_, k) => k !== i))} aria-label="Remove this message" title="Remove this message">
+          <NumberInput label="Controller (CC) number" value={m.cc} min={0} max={127} suffix="CC" onChange={(cc) => editAt(i, { cc: Math.round(cc) })} />
+          <NumberInput label="Value" value={m.value} min={0} max={127} suffix="value" onChange={(value) => editAt(i, { value: Math.round(value) })} />
+          <button type="button" className="ghost small icon-only danger" onClick={() => save(messages.filter((_, k) => k !== i))} aria-label="Remove this message" title="Remove this message">
             <Icon name="x" size={14} />
           </button>
-        </div>
+        </Row>
       ))}
-      <button type="button" className="ghost small" onClick={() => save([...messages, { device: gear[0]!.id, cc: 80, value: 127 }])} title="Any MIDI control change, sent as the section starts: an effect on or off, the tuner, a looper">
-        <Icon name="plus" size={14} /> Send another control change
-      </button>
-      <p className="hint">Sent the moment the section starts, by its button, the next cue or the timeline. “No change” leaves the gear where it is.</p>
-    </div>
+      <Row stack hint="Any MIDI control change: an effect on or off, the tuner, a looper.">
+        <button type="button" className="ghost small add-cc" onClick={() => save([...messages, { device: gear[0]!.id, cc: 80, value: 127 }])}>
+          <Icon name="plus" size={14} /> Send another control change
+        </button>
+      </Row>
+    </Panel>
   );
 }
