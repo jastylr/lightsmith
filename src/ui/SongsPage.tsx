@@ -11,6 +11,7 @@ import {
   splitStops,
   splitCallouts,
   sectionCueText,
+  sectionName,
   cuePreview,
   clickSettings,
   type ClickSettings,
@@ -3158,7 +3159,9 @@ function SpokenCues({ s, index, onChange }: { s: Section; index: number; onChang
   const song = useContext(SongSectionsContext);
   const playhead = useContext(PlayheadContext);
   if (!click?.on || click.voice === false) return null;
-  const words = sectionCueText(s);
+  const endsSong = index === song.length - 1;
+  const words = sectionCueText(s, endsSong);
+  const named = sectionCueText({ ...s, cue: undefined }, endsSong);
   const style = clickSettings(click).countStyle;
   const countdown = s.cue?.countdown !== false && style !== "off";
   const callouts = s.callouts ?? [];
@@ -3185,16 +3188,16 @@ function SpokenCues({ s, index, onChange }: { s: Section; index: number; onChang
       ) : (
         <Field label="Said before it starts" hint={words ? `“${cuePreview(words, countdown ? style : "off", s.beatsPerBar)}”, in the bar before ${s.name}.` : "Nothing is said before this section."}>
           <span className="say-row">
-            <input className="say-input" value={s.cue?.text ?? ""} placeholder={s.cue?.text === "" ? "Nothing" : sectionCueText({ name: s.name })} maxLength={40} onChange={(e) => onChange({ cue: { ...s.cue, text: e.target.value === "" ? undefined : e.target.value } })} aria-label="Words said before this section starts" />
+            <input className="say-input" value={s.cue?.text ?? ""} placeholder={named ? named : "Nothing"} maxLength={40} onChange={(e) => onChange({ cue: { ...s.cue, text: e.target.value === "" ? undefined : e.target.value } })} aria-label="Words said before this section starts" />
             <label className="check-inline">
               <input type="checkbox" checked={countdown} disabled={style === "off"} onChange={(e) => onChange({ cue: { ...s.cue, countdown: e.target.checked ? undefined : false } })} /> Count in
             </label>
-            {s.cue?.text !== "" ? (
+            {words !== "" ? (
               <button type="button" className="ghost small" onClick={() => onChange({ cue: { ...s.cue, text: "" } })} title="Say nothing before this section (a part that carries straight on)">
                 Say nothing
               </button>
             ) : (
-              <button type="button" className="ghost small" onClick={() => onChange({ cue: { ...s.cue, text: undefined } })} title="Say the section's name again">
+              <button type="button" className="ghost small" onClick={() => onChange({ cue: { ...s.cue, text: named ? undefined : sectionName(s) } })} title="Say the section's name">
                 Say its name
               </button>
             )}

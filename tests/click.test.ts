@@ -105,6 +105,12 @@ test("the phrases to record: numbers first, then words, each once", () => {
   assert.equal(sectionCueText({ name: "Verse 2" }), "Verse");
   assert.equal(sectionCueText({ name: "Chorus (1 of 2)" }), "Chorus");
   assert.equal(sectionCueText({ name: "Verse 2", cue: { text: "Second verse" } }), "Second verse");
+  // A blackout that ends the song says nothing, unless it's given words; one mid-song is announced.
+  assert.equal(sectionCueText({ name: "Blackout", type: "blackout" }, true), "");
+  assert.equal(sectionCueText({ name: "Blackout", type: "blackout" }, false), "Blackout");
+  assert.equal(sectionCueText({ name: "Blackout", type: "blackout", cue: { text: "Lights out" } }, true), "Lights out");
+  const ending = song([sec("chorus", "Chorus", 2), sec("blackout", "Blackout", 1, { type: "blackout" })]);
+  assert.equal(planOf(ending, { countIn: 0 }).voice.length, 0);
   assert.equal(keyFromFileName("Last Chorus.wav"), "last chorus");
 });
 

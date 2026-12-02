@@ -128,8 +128,14 @@ const clamp01 = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v))
 /** The key a phrase's recording is kept under: case, spacing and end punctuation don't matter. */
 export const sayKey = (text: string) => text.trim().replace(/\s+/g, " ").replace(/[.!?,;:]+$/, "").toLowerCase();
 
-/** What a section says before it starts ("" for nothing): its words, or its name without a number or a note in brackets ("Verse 2" and "Verse (1 of 2)" say "Verse"). */
-export const sectionCueText = (s: Pick<Section, "name" | "cue">) => (s.cue?.text ?? s.name.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+\d+$/, "")).trim();
+/**
+ * What a section says before it starts ("" for nothing): its words, or its name without a number
+ * or a note in brackets ("Verse 2" and "Verse (1 of 2)" say "Verse"). A blackout that ends the
+ * song says nothing unless given words: the song's over, there's nothing to come in on.
+ */
+export const sectionCueText = (s: Pick<Section, "name" | "cue"> & { type?: string }, endsSong = false) => (s.cue?.text ?? (endsSong && s.type === "blackout" ? "" : sectionName(s))).trim();
+/** A section's name as it's said: without a number or a note in brackets at the end. */
+export const sectionName = (s: Pick<Section, "name">) => s.name.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+\d+$/, "").trim();
 
 /** A section's callouts, split at a beat: those before stay, the rest move to the second part. */
 export function splitCallouts(callouts: Callout[] | undefined, cut: number): [Callout[] | undefined, Callout[] | undefined] {
@@ -301,7 +307,7 @@ export function clickPlan(
     sections.forEach((s, i) => {
       const start = starts[i]!;
       // The first section has the count-in instead.
-      if (i > 0) lead(start, sectionCueText(s), s.cue?.countdown !== false);
+      if (i > 0) lead(start, sectionCueText(s, i === sections.length - 1), s.cue?.countdown !== false);
       const beatMs = 60000 / s.bpm;
       for (const c of s.callouts ?? []) {
         const at = start + c.at * beatMs;
