@@ -597,7 +597,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
               <LookEditor
                 key={current.id}
                 pinTransportRef={setPinTransportSlot}
-                coach={<CoachPanel song={song} hasMovers={store.project.rig.fixtures.some((f) => f.role === "mover")} onSong={(next) => {
+                coach={<CoachPanel song={song} context={{ hasMovers: store.project.rig.fixtures.some((f) => f.role === "mover"), rig: store.project.rig, control: store.project.control, click: store.project.click }} onSong={(next) => {
                   const ids = changedSections(song.sections, next.sections);
                   set({ sections: next.sections });
                   sendCommand({ type: "flash", ids });

@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { coachSong, variationChanges, variationsOf, type CoachTip, type Rig, type Section, type Sequence, type Song } from "../core";
+import { coachHints, coachSong, type CoachContext, variationChanges, variationsOf, type CoachTip, type Rig, type Section, type Sequence, type Song } from "../core";
 import { Icon } from "./icons";
 import { StagePreview } from "./StagePreview";
 import { toast } from "./Toast";
 
 const DISMISSED_KEY = "lightsmith.coachDismissed.v1";
 const OPEN_KEY = "lightsmith.coachOpen.v1";
+const HINTS_KEY = "lightsmith.coachHintsHidden.v1";
+
+function readHidden(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(HINTS_KEY) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
 
 function readDismissed(): Record<string, string[]> {
   try {
@@ -27,7 +36,7 @@ function writeDismissed(all: Record<string, string[]>) {
  * doesn't lift, no ending, heads that never move), each with a one-click fix
  * where there is one. Dismissed tips stay dismissed for that song in this browser.
  */
-export function CoachPanel({ song, hasMovers, onSong, onSelect, onVariations }: { song: Song; hasMovers: boolean; onSong: (next: Song) => void; onSelect: (sectionId: string) => void; onVariations: (sectionId: string) => void }) {
+export function CoachPanel({ song, context, onSong, onSelect, onVariations }: { song: Song; context: CoachContext; onSong: (next: Song) => void; onSelect: (sectionId: string) => void; onVariations: (sectionId: string) => void }) {
   const [dismissed, setDismissed] = useState<Record<string, string[]>>(readDismissed);
   const [open, setOpenState] = useState<boolean>(() => {
     try {
@@ -45,8 +54,24 @@ export function CoachPanel({ song, hasMovers, onSong, onSelect, onVariations }: 
     }
   };
   const mine = dismissed[song.id] ?? [];
-  const all = coachSong(song, { hasMovers });
+  const all = coachSong(song, context);
+  // A hint under the suggestions, so the coach always has something to offer: one at a time,
+  // starting with one that fits the song; "Another tip" moves on, "Hide" retires it.
+  const [hiddenHints, setHiddenHints] = useState<string[]>(readHidden);
+  const [hintAt, setHintAt] = useState(0);
+  const hints = coachHints(song, context).filter((h) => !hiddenHints.includes(h.id));
+  const hint = hints.length ? hints[hintAt % hints.length] : undefined;
+  const hideHint = (id: string) => {
+    const next = [...hiddenHints, id];
+    setHiddenHints(next);
+    try {
+      localStorage.setItem(HINTS_KEY, JSON.stringify(next));
+    } catch {
+      /* not remembered; fine */
+    }
+  };
   const tips = all.filter((t) => !mine.includes(t.id));
+  const warns = tips.filter((t) => t.kind === "warn").length;
   const hidden = all.length - tips.length;
   const dismiss = (t: CoachTip) => {
     const next = { ...dismissed, [song.id]: [...mine, t.id] };
@@ -66,7 +91,9 @@ export function CoachPanel({ song, hasMovers, onSong, onSelect, onVariations }: 
       <button type="button" className="coach-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="sparkle" size={16} />
         <strong>Show coach</strong>
-        <span className="coach-count">{tips.length ? `${tips.length} ${tips.length === 1 ? "idea" : "ideas"} for this song` : "Looking good"}</span>
+        <span className={warns ? "coach-count warn" : "coach-count"}>
+          {warns ? `${warns} to check${tips.length > warns ? `, ${tips.length - warns} ${tips.length - warns === 1 ? "idea" : "ideas"}` : ""}` : tips.length ? `${tips.length} ${tips.length === 1 ? "idea" : "ideas"} for this song` : "Looking good"}
+        </span>
         <Icon name={open ? "chevronUp" : "chevronDown"} size={16} />
       </button>
       {open && (
@@ -76,8 +103,10 @@ export function CoachPanel({ song, hasMovers, onSong, onSelect, onVariations }: 
           ) : (
             <ul className="coach-tips">
               {tips.map((t) => (
-                <li key={t.id} className="coach-tip">
-                  <strong>{t.title}</strong>
+                <li key={t.id} className={t.kind === "warn" ? "coach-tip warn" : "coach-tip"}>
+                  <strong>
+                    {t.kind === "warn" && <Icon name="alert" size={14} />} {t.title}
+                  </strong>
                   <p>{t.detail}</p>
                   <div className="coach-actions">
                     {t.fix && (
@@ -114,6 +143,22 @@ export function CoachPanel({ song, hasMovers, onSong, onSelect, onVariations }: 
             <button type="button" className="link small" onClick={restore}>
               Show {hidden} dismissed {hidden === 1 ? "suggestion" : "suggestions"}
             </button>
+          )}
+          {hint && (
+            <div className="coach-hint">
+              <Icon name="info" size={14} />
+              <span>{hint.text}</span>
+              <span className="coach-hint-actions">
+                {hints.length > 1 && (
+                  <button type="button" className="link small" onClick={() => setHintAt((i) => i + 1)}>
+                    Another tip
+                  </button>
+                )}
+                <button type="button" className="link small" onClick={() => hideHint(hint.id)} title="Don't show this tip again">
+                  Hide
+                </button>
+              </span>
+            </div>
           )}
         </div>
       )}

@@ -6,7 +6,9 @@
  * Everything here is pure: a tip's fix and a variation's patch return new
  * data and never change what they're given.
  */
-import { isBlackout, newSection, type Section, type Song } from "./model";
+import { aimOf, isBlackout, moverTiming, newSection, sectionMs, UPRIGHT_TILT, type Rig, type Section, type ShowControl, type Song } from "./model";
+import { stopsPastEnd } from "./stops";
+import type { ClickSettings } from "./click";
 import { COLOR_CHANGES, MOODS, MOVEMENTS, colorById, hexToRgb, moodById, patternById, type ColorChange } from "./presets";
 
 /** One suggestion. `fix` (when there is one) returns the song with it applied. */
@@ -19,6 +21,16 @@ export interface CoachTip {
   fix?: { label: string; apply: (song: Song) => Song };
   /** A suggestion the app acts on itself, such as opening variations for a section. */
   action?: "variations";
+  /** "warn": something that would go wrong at the gig; otherwise an idea for the look. */
+  kind?: "warn";
+}
+
+/** What the coach knows beyond the song: the rig, the show control and the click track. */
+export interface CoachContext {
+  hasMovers: boolean;
+  rig?: Pick<Rig, "fixtures" | "positions">;
+  control?: ShowControl;
+  click?: Partial<ClickSettings>;
 }
 
 const VERSE_LIKE = new Set(["verse", "prechorus"]);
@@ -59,10 +71,11 @@ function slowerChange(c: ColorChange): ColorChange {
  * Suggestions for a song, most useful first. `hasMovers` says whether the
  * stage has moving heads (the movement tip only makes sense with them).
  */
-export function coachSong(song: Song, opts: { hasMovers: boolean }): CoachTip[] {
+export function coachSong(song: Song, opts: CoachContext): CoachTip[] {
+  const warnings = gigWarnings(song, opts);
   const tips: CoachTip[] = [];
   const lit = song.sections.filter((s) => !isBlackout(s));
-  if (lit.length < 2) return tips;
+  if (lit.length < 2) return warnings;
 
   // Chorus versus the verse before it: the chorus should feel bigger.
   song.sections.forEach((s, i) => {
@@ -167,7 +180,181 @@ export function coachSong(song: Song, opts: { hasMovers: boolean }): CoachTip[] 
       },
     });
   }
-  return tips;
+  tips.push(...lookIdeas(song, lit));
+  return [...warnings, ...tips];
+}
+
+/** Things that would go wrong at the gig: these come first. */
+function gigWarnings(song: Song, opts: CoachContext): CoachTip[] {
+  const out: CoachTip[] = [];
+  const warn = (t: Omit<CoachTip, "kind">) => out.push({ ...t, kind: "warn" });
+  // Events left past a shortened section's end.
+  for (const s of song.sections) {
+    const past = stopsPastEnd(s);
+    if (past.length)
+      warn({
+        id: `past:${s.id}`,
+        sectionId: s.id,
+        title: `${past.length === 1 ? "An event" : `${past.length} events`} in ${s.name} never ${past.length === 1 ? "plays" : "play"}`,
+        detail: `${past.length === 1 ? "It starts" : "They start"} after the section ends, since it was shortened. Its Events tab can bring ${past.length === 1 ? "it" : "them"} back in or delete ${past.length === 1 ? "it" : "them"}.`,
+      });
+  }
+  // Sections that start after the recording has ended.
+  const audio = song.audio;
+  if (audio?.durationMs) {
+    const end = audio.durationMs - audio.offsetMs;
+    let at = 0;
+    const late: Section[] = [];
+    for (const s of song.sections) {
+      if (!isBlackout(s) && at > end + 500) late.push(s);
+      at += sectionMs(s);
+    }
+    if (late.length)
+      warn({
+        id: "past-recording",
+        sectionId: late[0]!.id,
+        title: `${late.length === 1 ? late[0]!.name : `${late.length} sections`} ${late.length === 1 ? "starts" : "start"} after the recording ends`,
+        detail: `Played with the recording, ${late.length === 1 ? "it has" : "they have"} no music under ${late.length === 1 ? "it" : "them"}. Check the sections' lengths and tempos against the waveform, or where the recording starts.`,
+      });
+  }
+  // Moving heads: movements slowed down, and heads pointing straight up.
+  if (opts.hasMovers && opts.rig) {
+    const heads = opts.rig.fixtures.filter((f) => f.role === "mover");
+    const upright: Section[] = [];
+    for (const s of song.sections) {
+      if (isBlackout(s)) continue;
+      const mv = MOVEMENTS.find((m) => m.id === effectiveLook(s).movement);
+      if (!mv?.algorithm) continue;
+      const timing = moverTiming(s, mv, opts.rig);
+      if (timing.slowed)
+        warn({
+          id: `slowed:${s.id}`,
+          sectionId: s.id,
+          title: `The heads can't keep up in ${s.name}`,
+          detail: `A ${mv.label.toLowerCase()} this size every ${beats(timing.asked)} is faster than they can move, so it runs every ${beats(timing.beats)} instead (${(timing.beats * 60 / s.bpm).toFixed(1)} s). Make it smaller or slower on the Motion tab if you want it on the beat.`,
+        });
+      if (heads.some((f) => Math.abs(aimOf(s, opts.rig!, f).tilt + (s.moverShape?.tiltNudge ?? 0) - 128) < UPRIGHT_TILT)) upright.push(s);
+    }
+    // One warning for every section where it happens (usually it's the home position, shared by all).
+    if (upright.length) {
+      const names = upright.length <= 3 ? listNames(upright.map((s) => s.name)) : `${upright.slice(0, 2).map((s) => s.name).join(", ")} and ${upright.length - 2} more`;
+      warn({
+        id: "upright",
+        sectionId: upright[0]!.id,
+        title: `In ${names}, the moving heads point almost straight up`,
+        detail: "So their movement mostly spins the beams in place. Point them at the stage or over the crowd: the home position on the Stage page, or Where they point on a section's Motion tab.",
+      });
+    }
+  }
+  // Long strobing: worth knowing for anyone in the room sensitive to flashing light.
+  for (const s of song.sections) {
+    if (s.effects.strobe && sectionMs(s) > 30000)
+      warn({
+        id: `strobe:${s.id}`,
+        sectionId: s.id,
+        title: `${s.name} strobes for ${Math.round(sectionMs(s) / 1000)} seconds`,
+        detail: "Long strobing tires an audience and can affect people sensitive to flashing light; many venues ask for short bursts. Strobe hits on events, or a shorter section, keep the punch.",
+      });
+  }
+  // Show control: a stepped song nothing can move on.
+  const c = opts.control;
+  if (c?.devices.length) {
+    if (c.cueing === "step" && !c.nextSection && !(c.cues ?? []).length && !song.sections.some((s) => s.trigger))
+      warn({
+        id: "no-go",
+        title: "Nothing moves the song on",
+        detail: "Each song steps through its sections, but no switch or message is set to do it. Learn your GO switch on Show control (Next section).",
+      });
+    if (!c.safeLook)
+      warn({
+        id: "no-safe",
+        title: "No switch brings up the safe look",
+        detail: "If something goes wrong mid-song, the safe look is the way out. Learn a switch for it on Show control.",
+      });
+  }
+  return out;
+}
+
+const beats = (n: number) => { const r = Math.round(n * 10) / 10; return `${r} ${r === 1 ? "beat" : "beats"}`; };
+const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+/** More ideas for the look, after the main ones. */
+function lookIdeas(song: Song, lit: Section[]): CoachTip[] {
+  const out: CoachTip[] = [];
+  // A bridge in the colors of the section before it.
+  song.sections.forEach((s, i) => {
+    if (s.type !== "bridge" || isBlackout(s)) return;
+    const before = song.sections.slice(0, i).reverse().find((x) => !isBlackout(x));
+    if (before && effectiveLook(s).palette.join() === effectiveLook(before).palette.join())
+      out.push({
+        id: `bridge:${s.id}`,
+        sectionId: s.id,
+        title: `${s.name} keeps ${before.name}'s colors`,
+        detail: "A bridge is the song going somewhere new; new colors tell the audience so, and make the last chorus feel like coming home.",
+        action: "variations",
+      });
+  });
+  // A solo with no spotlight.
+  for (const s of song.sections) {
+    if (s.type !== "solo" || isBlackout(s)) continue;
+    if (s.focus === "all" && !(s.stops ?? []).some((st) => st.style === "focus" && !st.off))
+      out.push({
+        id: `solo:${s.id}`,
+        sectionId: s.id,
+        title: `Nobody's spotlit in ${s.name}`,
+        detail: "A Focus on the soloist (Lights tab) points every eye at them: their side lit, the rest dimmed.",
+      });
+  }
+  // The last chorus no bigger than the first.
+  const choruses = song.sections.filter((s) => s.type === "chorus" && !isBlackout(s));
+  if (choruses.length >= 2) {
+    const first = choruses[0]!;
+    const last = choruses.at(-1)!;
+    if (last.energy <= first.energy && last.energy < 5) {
+      const energy = Math.min(5, first.energy + 1);
+      out.push({
+        id: `last-chorus:${last.id}`,
+        sectionId: last.id,
+        title: `${last.name} is no bigger than ${first.name}`,
+        detail: "The last chorus is usually the peak of the song. A step up in energy makes it feel like one.",
+        fix: { label: `Raise ${last.name} to ${energy}`, apply: (song) => patchSection(song, last.id, { energy }) },
+      });
+    }
+  }
+  // Never quiet.
+  if (lit.length >= 4 && lit.every((s) => s.energy >= 4))
+    out.push({
+      id: "never-quiet",
+      title: "The song never gets quiet",
+      detail: "Every section is at energy 4 or 5. A calmer verse or breakdown gives the big moments something to rise from.",
+    });
+  return out;
+}
+
+/** A short pointer to something useful, shown under the coach's suggestions so it always has one. */
+export interface CoachHint {
+  id: string;
+  text: string;
+}
+
+/** Hints that fit this song and stage, the most fitting first. */
+export function coachHints(song: Song, opts: CoachContext): CoachHint[] {
+  const h: CoachHint[] = [];
+  const add = (when: boolean, id: string, text: string) => when && h.push({ id, text });
+  add(!!song.audio, "mark", "Press M while the recording plays to mark where each section starts.");
+  add(!!song.audio, "playhead-event", "Pause the recording on a hit and add an event At the playhead: it lands exactly there.");
+  add(opts.hasMovers, "trace", "On the Motion tab, the box under Movement shows each head's real path, as QLC+ will run it.");
+  add(opts.hasMovers, "aim", "In Full view, Aim on the rig (Stage page) moves a real head as you drag its pan and tilt.");
+  add(!!opts.click?.on && !opts.control?.playWithClick, "play-switch", "Show control → Play a whole song: one switch starts the song with its click track, and stops it.");
+  add(true, "variations", "Try variations deals three different looks for a section, side by side; Undo takes back any you use.");
+  add(true, "energy", "Drag the energy dots on the timeline to shape how the song rises and falls.");
+  add(true, "search", "Ctrl+K (⌘K on a Mac) finds any command, setting or song.");
+  add(true, "copy-look", "Copy look to… puts this section's look on every section of its type, or ones you pick.");
+  add(true, "split", "Section menu → Split into two sections cuts a long section in half, each with its own events.");
+  add(true, "popout", "Pop the preview out onto a second screen, or full screen, from the buttons above it.");
+  add(true, "send", "Export → Send to QLC+ loads your latest change into the running QLC+ in seconds.");
+  add(true, "library", "The Look library has over a hundred ready-made looks by genre; each previews on your own stage.");
+  return h;
 }
 
 // ---------------------------------------------------------------------------

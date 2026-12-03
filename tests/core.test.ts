@@ -1781,3 +1781,34 @@ test("a footswitch can play the showing song with its click track, on every song
   // CC 16 on MIDI channel 2, any-channel listening; the second song's page in the top bits.
   assert.deepEqual(ch, [(1 << 12) | 16, (1 << 16) | (1 << 12) | 16]);
 });
+
+test("the coach warns about what would go wrong at a gig, and always has a tip", async () => {
+  const { coachHints, newStop } = await import("../src/core/index");
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs());
+  const rig = guessRig(ws.fixtures, profiles);
+  const secs = sectionsFromTemplate("short", 120);
+  const ids = (song: Song, ctx: Parameters<typeof coachSong>[1]) => coachSong(song, ctx).map((t) => t.id.split(":")[0]);
+  // An event left past a shortened section's end, and long strobing.
+  const s0 = { ...secs[0]!, bars: 4, stops: [{ ...newStop(40, 1), id: "late" }] };
+  const s1 = { ...secs[1]!, bars: 32, effects: { ...secs[1]!.effects, strobe: true } };
+  const song = { ...newSong("Gig", 120), sections: [s0, s1, ...secs.slice(2)] };
+  const got = ids(song, { hasMovers: false });
+  assert.ok(got.includes("past") && got.includes("strobe"), got.join());
+  assert.equal(coachSong(song, { hasMovers: false })[0]!.kind, "warn", "warnings come first");
+  // A recording shorter than the song: the sections after its end.
+  const short = { ...song, audio: { key: "k", name: "a.mp3", durationMs: 20000, offsetMs: 0 } };
+  assert.ok(ids(short, { hasMovers: false }).includes("past-recording"));
+  // Show control with devices but no safe look, and a stepped song nothing moves on.
+  const control = { devices: [{ id: "d", name: "Captain", universe: 3, channel: 2 }], listen: "any" as const, slots: [], cueing: "step" as const, cues: [] };
+  const c = ids(song, { hasMovers: false, control });
+  assert.ok(c.includes("no-go") && c.includes("no-safe"));
+  // A head pointing straight up under a movement.
+  const up = { ...rig, fixtures: rig.fixtures.map((f) => (f.role === "mover" ? { ...f, home: { pan: 128, tilt: 128 } } : f)) };
+  const moving = { ...song, sections: song.sections.map((s) => ({ ...s, movement: "circle" })) };
+  assert.ok(ids(moving, { hasMovers: true, rig: up }).includes("upright"));
+  // Hints: always some, and the recording's ones only with a recording.
+  assert.ok(coachHints(song, { hasMovers: false }).length > 3);
+  assert.ok(!coachHints(song, { hasMovers: false }).some((h) => h.id === "mark"));
+  assert.ok(coachHints(short, { hasMovers: false }).some((h) => h.id === "mark"));
+});

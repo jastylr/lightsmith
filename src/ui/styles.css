@@ -10903,3 +10903,38 @@ body.resizing-timeline {
   display: flex;
   gap: 0.4rem;
 }
+/* The coach: warnings (things that would go wrong at the gig) first, and a tip at the bottom. */
+.coach-tip.warn {
+  border-left-color: var(--warn);
+}
+.coach-tip.warn strong .icon,
+.coach-tip.warn strong svg {
+  color: var(--warn);
+  vertical-align: -2px;
+}
+.coach-count.warn {
+  color: var(--warn);
+}
+.coach-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.5rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line-soft);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.coach-hint > span:first-of-type {
+  flex: 1 1 14rem;
+}
+.coach-hint > svg {
+  flex: none;
+  align-self: center;
+}
+.coach-hint-actions {
+  display: flex;
+  gap: 0.7rem;
+}
