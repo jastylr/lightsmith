@@ -179,11 +179,11 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
               </Row>
             </Panel>
             <Panel title="When a cue is missed or doubled">
-              <Row label="Next section">
-                <TriggerField label="Next section" value={control.nextSection} control={control} inputs={inputs} onChange={setTrigger("nextSection")} />
-              </Row>
               <Row label="Previous section">
                 <TriggerField label="Previous section" value={control.previousSection} control={control} inputs={inputs} onChange={setTrigger("previousSection")} />
+              </Row>
+              <Row label="Next section">
+                <TriggerField label="Next section" value={control.nextSection} control={control} inputs={inputs} onChange={setTrigger("nextSection")} />
               </Row>
             </Panel>
           </>
@@ -211,12 +211,12 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
           </>
         }
       >
-        <Panel title="Next and previous">
-          <Row label="Next song">
-            <TriggerField label="Next song" value={control.nextSong} control={control} inputs={inputs} onChange={setTrigger("nextSong")} />
-          </Row>
+        <Panel title="Previous and next">
           <Row label="Previous song">
             <TriggerField label="Previous song" value={control.previousSong} control={control} inputs={inputs} onChange={setTrigger("previousSong")} />
+          </Row>
+          <Row label="Next song">
+            <TriggerField label="Next song" value={control.nextSong} control={control} inputs={inputs} onChange={setTrigger("nextSong")} />
           </Row>
         </Panel>
         <Panel title="Jump to a song" description="Optional: a trigger that goes straight to a song, such as a different preset on your amp modeler for each one.">
@@ -267,14 +267,14 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
           <tbody>
             {(
               [
-                ["Next song", control.nextSong],
                 ["Previous song", control.previousSong],
+                ["Next song", control.nextSong],
                 ["Safe look", control.safeLook],
                 ["Blackout", control.blackout],
                 ...(step
                   ? ([
-                      ["Next section", control.nextSection],
                       ["Previous section", control.previousSection],
+                      ["Next section", control.nextSection],
                       ...(control.cues ?? []).map((t, i) => [`Cue ${i + 1}: next section`, t] as const),
                     ] as const)
                   : []),

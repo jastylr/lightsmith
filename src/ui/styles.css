@@ -10051,6 +10051,7 @@ dialog.shortcuts {
 .prow.stack {
   flex-direction: column;
   align-items: stretch;
+  flex-wrap: nowrap;
 }
 .prow.stack > .prow-control {
   margin-left: 0;
@@ -10379,10 +10380,14 @@ dialog.shortcuts {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.safe-look-preview-row .safe-look-preview {
+/* The stage picture, at its full height: in a stacked row's column it mustn't shrink (its
+   overflow: hidden would let it), and it keeps its own width cap over the row's 100%. */
+.safe-look-preview-row .prow-control > .safe-look-preview {
+  flex: none;
   width: 100%;
   max-width: 40rem;
   margin: 0 auto;
+  align-self: center;
 }
 .cheat-body {
   display: flex;
@@ -10457,6 +10462,8 @@ dialog.shortcuts {
 .prow.stack > .prow-control {
   flex-direction: column;
   align-items: stretch;
+  /* Wrapping a column would size it by a guess and spill tall content (a picture) out of the row. */
+  flex-wrap: nowrap;
 }
 .prow.stack > .prow-control > .choices {
   width: 100%;
