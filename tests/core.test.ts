@@ -1812,3 +1812,15 @@ test("the coach warns about what would go wrong at a gig, and always has a tip",
   assert.ok(!coachHints(song, { hasMovers: false }).some((h) => h.id === "mark"));
   assert.ok(coachHints(short, { hasMovers: false }).some((h) => h.id === "mark"));
 });
+
+test("a split off the bar line is flagged, with a fix that moves the line between the two parts", () => {
+  const secs = sectionsFromTemplate("short", 156);
+  // 25 bars split at beat 15: 3¾ bars and 21¼ bars, then a section on the bar line.
+  const song = { ...newSong("Split", 156), sections: [{ ...secs[0]!, name: "Sample Start", bars: 15 / 4 }, { ...secs[0]!, id: "intro", name: "Intro", bars: 85 / 4 }, { ...secs[1]!, name: "Guitar Intro", bars: 16 }] };
+  const tips = coachSong(song, { hasMovers: false }).filter((t) => t.id.startsWith("part-bar"));
+  assert.equal(tips.length, 1, "one warning for the pair");
+  assert.match(tips[0]!.title, /Intro ends partway through a bar/);
+  const fixed = tips[0]!.fix!.apply(song);
+  assert.deepEqual(fixed.sections.map((s) => s.bars), [4, 21, 16], "the total stays 25 bars, so Guitar Intro doesn't move");
+  assert.equal(coachSong(fixed, { hasMovers: false }).filter((t) => t.id.startsWith("part-bar")).length, 0);
+});

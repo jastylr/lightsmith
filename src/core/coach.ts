@@ -256,6 +256,38 @@ function gigWarnings(song: Song, opts: CoachContext): CoachTip[] {
         detail: "Long strobing tires an audience and can affect people sensitive to flashing light; many venues ask for short bursts. Strobe hits on events, or a shorter section, keep the punch.",
       });
   }
+  // A section of whole beats that ends partway through a bar (usually a split off the bar line):
+  // the click restarts the bar at the next section, so two downbeats come in a row.
+  song.sections.forEach((s, i) => {
+    const next = song.sections[i + 1];
+    const beatsIn = s.bars * s.beatsPerBar;
+    const partial = beatsIn % s.beatsPerBar;
+    if (!next || isBlackout(s) || Math.abs(beatsIn - Math.round(beatsIn)) > 1e-6 || partial < 1e-6) return;
+    // When the next section makes up the missing beats, its warning (and fix) covers both.
+    const nextBeats = next.bars * next.beatsPerBar;
+    if (next.beatsPerBar === s.beatsPerBar && nextBeats % s.beatsPerBar > 1e-6 && (beatsIn + nextBeats) % s.beatsPerBar < 1e-6 && !isBlackout(next)) return;
+    const whole = Math.floor(s.bars);
+    const prev = song.sections[i - 1];
+    // Most often the section before it took the missing beats: move the line between them.
+    const pair = prev && !isBlackout(prev) && prev.beatsPerBar === s.beatsPerBar && Math.abs(((prev.bars * prev.beatsPerBar + beatsIn) % s.beatsPerBar)) < 1e-6 ? prev : undefined;
+    const prevBeats = pair ? pair.bars * pair.beatsPerBar : 0;
+    const fixedPrev = pair ? Math.round(prevBeats / s.beatsPerBar) : 0;
+    const fixedThis = pair ? (prevBeats + beatsIn) / s.beatsPerBar - fixedPrev : 0;
+    warn({
+      id: `part-bar:${s.id}`,
+      sectionId: s.id,
+      title: `${s.name} ends partway through a bar`,
+      detail: `It's ${whole} bars and ${Math.round(partial)} ${Math.round(partial) === 1 ? "beat" : "beats"}, so the click starts a new bar for its last ${Math.round(partial) === 1 ? "beat" : "beats"} and again at ${next.name}: two downbeats in a row, and the spoken cues land off the bar. Usually it comes from a split off the bar line.`,
+      ...(pair
+        ? {
+            fix: {
+              label: `Make ${pair.name} ${fixedPrev} and ${s.name} ${fixedThis} bars`,
+              apply: (song: Song) => ({ ...song, sections: song.sections.map((x) => (x.id === pair.id ? { ...x, bars: fixedPrev } : x.id === s.id ? { ...x, bars: fixedThis } : x)) }),
+            },
+          }
+        : {}),
+    });
+  });
   // Show control: a stepped song nothing can move on.
   const c = opts.control;
   if (c?.devices.length) {
