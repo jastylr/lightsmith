@@ -1824,3 +1824,12 @@ test("a split off the bar line is flagged, with a fix that moves the line betwee
   assert.deepEqual(fixed.sections.map((s) => s.bars), [4, 21, 16], "the total stays 25 bars, so Guitar Intro doesn't move");
   assert.equal(coachSong(fixed, { hasMovers: false }).filter((t) => t.id.startsWith("part-bar")).length, 0);
 });
+
+test("the mid-bar fix works when the section before is a blackout", () => {
+  const secs = sectionsFromTemplate("short", 156);
+  const dark = { ...newSection("blackout", 156), name: "Sample Start", bars: 15 / 4 };
+  const song = { ...newSong("Split", 156), sections: [dark, { ...secs[0]!, name: "Intro", bars: 85 / 4 }, { ...secs[1]!, bars: 16 }] };
+  const tip = coachSong(song, { hasMovers: false }).find((t) => t.id.startsWith("part-bar"))!;
+  assert.ok(tip.fix, "a blackout has a length too, so the line between them can move");
+  assert.deepEqual(tip.fix!.apply(song).sections.map((s) => s.bars), [4, 21, 16]);
+});

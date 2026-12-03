@@ -262,14 +262,14 @@ function gigWarnings(song: Song, opts: CoachContext): CoachTip[] {
     const next = song.sections[i + 1];
     const beatsIn = s.bars * s.beatsPerBar;
     const partial = beatsIn % s.beatsPerBar;
-    if (!next || isBlackout(s) || Math.abs(beatsIn - Math.round(beatsIn)) > 1e-6 || partial < 1e-6) return;
+    if (!next || Math.abs(beatsIn - Math.round(beatsIn)) > 1e-6 || partial < 1e-6) return;
     // When the next section makes up the missing beats, its warning (and fix) covers both.
     const nextBeats = next.bars * next.beatsPerBar;
-    if (next.beatsPerBar === s.beatsPerBar && nextBeats % s.beatsPerBar > 1e-6 && (beatsIn + nextBeats) % s.beatsPerBar < 1e-6 && !isBlackout(next)) return;
+    if (next.beatsPerBar === s.beatsPerBar && nextBeats % s.beatsPerBar > 1e-6 && (beatsIn + nextBeats) % s.beatsPerBar < 1e-6) return;
     const whole = Math.floor(s.bars);
     const prev = song.sections[i - 1];
     // Most often the section before it took the missing beats: move the line between them.
-    const pair = prev && !isBlackout(prev) && prev.beatsPerBar === s.beatsPerBar && Math.abs(((prev.bars * prev.beatsPerBar + beatsIn) % s.beatsPerBar)) < 1e-6 ? prev : undefined;
+    const pair = prev && prev.beatsPerBar === s.beatsPerBar && Math.abs(((prev.bars * prev.beatsPerBar + beatsIn) % s.beatsPerBar)) < 1e-6 ? prev : undefined;
     const prevBeats = pair ? pair.bars * pair.beatsPerBar : 0;
     const fixedPrev = pair ? Math.round(prevBeats / s.beatsPerBar) : 0;
     const fixedThis = pair ? (prevBeats + beatsIn) / s.beatsPerBar - fixedPrev : 0;

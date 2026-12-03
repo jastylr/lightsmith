@@ -3090,7 +3090,19 @@ function LookEditor({
                 <NumberInput label="Section tempo in BPM" value={s.bpm} min={30} max={300} suffix="BPM" onChange={(bpm) => onChange({ bpm })} />
                 <TapTempo label="Section tempo" onTempo={(bpm) => onChange({ bpm })} />
               </Row>
-              <Row label="Length" hint={lengthLabel(s).includes("+") ? `Plus ${lengthLabel(s).slice(lengthLabel(s).indexOf("+") + 1).trim()}` : undefined}>
+              <Row
+                label="Length"
+                hint={
+                  lengthLabel(s).includes("+") ? (
+                    <>
+                      Plus {lengthLabel(s).slice(lengthLabel(s).indexOf("+") + 1).trim()}.{" "}
+                      <button type="button" className="link small" onClick={() => onChange({ bars: Math.max(1, Math.floor(s.bars + 1e-6)) })} title="Drop the part bar, so the section ends on a bar line">
+                        Make it exactly {Math.max(1, Math.floor(s.bars + 1e-6))} {Math.floor(s.bars + 1e-6) === 1 ? "bar" : "bars"}
+                      </button>
+                    </>
+                  ) : undefined
+                }
+              >
                 <NumberInput label="Length in whole bars" value={Math.max(1, Math.floor(s.bars + 1e-6))} min={1} max={256} suffix="bars" onChange={(bars) => onChange({ bars: Math.max(1, Math.round(bars)) + Math.max(0, s.bars - Math.floor(s.bars + 1e-6)) })} />
                 <Dropdown label="Beats per bar" value={String(s.beatsPerBar)} options={["2", "3", "4", "5", "6", "7"].map((v) => ({ value: v, label: `${v}/4` }))} onChange={(v) => onChange({ beatsPerBar: +v })} />
               </Row>
