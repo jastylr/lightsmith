@@ -1063,19 +1063,27 @@ class ControlInputs {
     this.universes.add(dev.universe);
     return { Universe: dev.universe - 1, Channel: qlcInputChannel(t, dev, this.control.listen) };
   }
+  /**
+   * A widget on a multipage frame's page answers only an input that carries that page: QLC+
+   * keeps the page in the input channel's top 16 bits (QLCInputSource::setPage), and its Virtual
+   * Console passes a message on only where that page matches the widget's.
+   */
+  private onPage(src: { Universe: number; Channel: number }, page: number) {
+    return page ? { ...src, Channel: ((page << 16) | (src.Channel & 0xffff)) >>> 0 } : src;
+  }
   /** The <Input> a button reads. */
-  button(t: Trigger | undefined, what: string, scope: string): XmlElement[] {
+  button(t: Trigger | undefined, what: string, scope: string, page = 0): XmlElement[] {
     const src = this.source(t, what, scope);
-    return src ? [el("Input", { ID: 0, ...src })] : [];
+    return src ? [el("Input", { ID: 0, ...this.onPage(src, page) })] : [];
   }
   /** Several <Input>s for one control (QLC+ 5 answers each of them; QLC+ 4 only the last). */
-  many(ts: Trigger[], what: string, scope: string): XmlElement[] {
-    return ts.flatMap((t) => this.inner(t, what, scope));
+  many(ts: Trigger[], what: string, scope: string, page = 0): XmlElement[] {
+    return ts.flatMap((t) => this.inner(t, what, scope, page));
   }
   /** An <Input> wrapped in a frame's own tag (Next, Previous, Shortcut). */
-  inner(t: Trigger | undefined, what: string, scope: string): XmlElement[] {
+  inner(t: Trigger | undefined, what: string, scope: string, page = 0): XmlElement[] {
     const src = this.source(t, what, scope);
-    return src ? [el("Input", src)] : [];
+    return src ? [el("Input", this.onPage(src, page))] : [];
   }
   finish(): string[] {
     for (const u of this.universes) {
@@ -1090,7 +1098,7 @@ class ControlInputs {
         for (const c of childElements(e)) {
           const mine = ours || (getAttr(c, "Caption") ?? "").endsWith(`(${APP_NAME})`);
           const input = c.name !== "Input" ? childElements(c, "Input")[0] : undefined;
-          if (!mine && input && this.universes.has(Number(getAttr(input, "Universe")) + 1) && Number(getAttr(input, "Channel")) < 4096) yours.push(getAttr(c, "Caption") ?? c.name);
+          if (!mine && input && this.universes.has(Number(getAttr(input, "Universe")) + 1) && (Number(getAttr(input, "Channel")) & 0xffff) < 4096) yours.push(getAttr(c, "Caption") ?? c.name);
           walk(c, mine);
         }
       };
@@ -1289,8 +1297,8 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
           r.songChaserId,
           box(content.x, content.y, content.w, content.h),
           p,
-          inputs.many(cues, `“${song.title}”: next section`, scope),
-          inputs.many(control?.previousSection ? [control.previousSection] : [], `“${song.title}”: previous section`, scope),
+          inputs.many(cues, `“${song.title}”: next section`, scope, p),
+          inputs.many(control?.previousSection ? [control.previousSection] : [], `“${song.title}”: previous section`, scope, p),
         ),
       );
       stepNotes.push(...oneInputNote(ws, cues, control, `“${song.title}”`));
@@ -1301,7 +1309,7 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
             el("WindowState", box(content.x + (i % perRow) * stepPx, content.y + Math.floor(i / perRow) * stepPx)),
             el("Function", { ID: r.startIds[i]! }),
             textEl("Action", "Toggle"),
-            ...inputs.button(triggerFor(control, s, i), `“${song.title}”: ${s.name}`, scope),
+            ...inputs.button(triggerFor(control, s, i), `“${song.title}”: ${s.name}`, scope, p),
           ]),
         );
       });

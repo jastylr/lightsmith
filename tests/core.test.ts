@@ -1003,7 +1003,8 @@ test("show control: triggers become QLC+ external inputs, the way its MIDI plugi
   assert.deepEqual(inputOf(page0[1]!), ["2", String((1 << 12) | 168)], "its own trigger");
   assert.equal(inputOf(page0[2]!), null, "no trigger for section 3");
   const page1 = buttons.filter((x) => getAttr(x, "Page") === "1");
-  assert.deepEqual(inputOf(page1[1]!), ["2", String((1 << 12) | 165)], "slot 2 on the second song");
+  // On the Songs frame's second page, the input carries that page in its top 16 bits, or QLC+ ignores it there.
+  assert.deepEqual(inputOf(page1[1]!), ["2", String((1 << 16) | (1 << 12) | 165)], "slot 2 on the second song");
   const outer = childElements(set[0]!, "Button");
   assert.ok(outer.some((x) => getAttr(x, "Caption") === "Safe look" && inputOf(x)?.[1] === String((2 << 12) | 22)));
   assert.ok(outer.some((x) => getAttr(x, "Caption") === "Blackout" && textOf(firstChild(x, "Action")) === "Blackout"));
@@ -1284,6 +1285,13 @@ test("step cueing: each song is a cue list that any of its cues moves on one sec
   assert.equal(childElements(firstChild(first, "Next")!, "Input").length, 4);
   assert.equal(childElements(firstChild(first, "Previous")!, "Input").length, 1);
   assert.equal(getAttr(lists[1]!, "Page"), "1");
+  // A widget on page 2 of the Songs frame answers only inputs that carry its page (QLC+ keeps it
+  // in the channel's top 16 bits): the same footswitch on page 1 and page 2 differs only there.
+  const chans = (l: XmlElement, tag: string) => childElements(firstChild(l, tag)!, "Input").map((x) => Number(getAttr(x, "Channel")));
+  assert.ok(chans(first, "Next").every((c) => c >> 16 === 0));
+  assert.deepEqual(chans(lists[1]!, "Next").map((c) => c >> 16), [1, 1, 1]);
+  assert.deepEqual(chans(lists[1]!, "Next").map((c) => c & 0xffff), chans(first, "Next").slice(0, 3).map((c) => c & 0xffff));
+  assert.equal(chans(lists[1]!, "Previous")[0]! >> 16, 1);
   // The list's chaser: the linked first section moves on by itself, the others wait.
   const ch = childElements(again.engine, "Function").find((f) => getAttr(f, "ID") === textOf(firstChild(first, "Chaser")))!;
   const holds = childElements(ch, "Step").map((st) => getAttr(st, "Hold"));
