@@ -64,8 +64,19 @@ export interface ClickSettings {
    * 0 with the name announced: just enough bars for the name.
    */
   leadIn: number;
-  /** The count-in's words: "1, 2, 3, 4" (up) or "4, 3, 2, 1" (down). */
-  countInWords: "up" | "down";
+  /**
+   * The count-in's words: "1, 2, 3, 4" (up), "4, 3, 2, 1" (down), or the song's name then
+   * "in 3, 2, 1, go" ("song"), which takes the place of announcing the song.
+   */
+  countInWords: "up" | "down" | "song";
+  /** For the "song" count-in: beats of click between "go" and the song's first beat, 0–3. */
+  countInGap: number;
+  /**
+   * How fast a countdown's numbers come: one a beat, one every other beat, or "auto": every
+   * other beat when a word takes longer than a beat to say (so a fast song's count isn't
+   * rushed or clipped). For "3, 2, 1" countdowns and the "song" count-in.
+   */
+  countPace: "auto" | "beat" | "two";
   /**
    * Beats of click left between the end of a countdown ("1", "go") and the change, 0–3. With 0
    * the count ends on the last beat before it. Not for the guide-track style, whose "2, 3, 4"
@@ -116,11 +127,11 @@ export const CLICK_SOUNDS: { id: ClickSound; label: string; hint: string }[] = [
   { id: "classic", label: "Metronome", hint: "A mechanical metronome: a bell on the one, a tick on the rest" },
 ]
 
-export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countStyle: "bar", sound: "beep", announceSong: true, leadIn: 0, countInWords: "up", countGap: 0 };
+export const DEFAULT_CLICK: ClickSettings = { on: false, countIn: 1, countInVoice: true, eighths: false, voice: true, clickLevel: 0.7, voiceLevel: 0.9, countStyle: "bar", sound: "beep", announceSong: true, leadIn: 0, countInWords: "up", countGap: 0, countInGap: 1, countPace: "auto" };
 
 export function clickSettings(p?: Partial<ClickSettings>): ClickSettings {
   const s = { ...DEFAULT_CLICK, ...(p?.countdowns === false && !p.countStyle ? { countStyle: "off" as const } : {}), ...(p ?? {}) };
-  return { ...s, leadIn: Math.max(0, Math.min(4, Math.round(s.leadIn))), countIn: Math.max(0, Math.min(4, Math.round(s.countIn))), countGap: Math.max(0, Math.min(3, Math.round(s.countGap) || 0)), clickLevel: clamp01(s.clickLevel), voiceLevel: clamp01(s.voiceLevel) };
+  return { ...s, leadIn: Math.max(0, Math.min(4, Math.round(s.leadIn))), countIn: Math.max(0, Math.min(4, Math.round(s.countIn))), countGap: Math.max(0, Math.min(3, Math.round(s.countGap) || 0)), countInGap: Math.max(0, Math.min(3, Math.round(s.countInGap) || 0)), clickLevel: clamp01(s.clickLevel), voiceLevel: clamp01(s.voiceLevel) };
 }
 
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.8);
@@ -205,10 +216,20 @@ export function clickPlan(
   const inBeatMs = 60000 / inBpm;
   const barMs = inPer * inBeatMs;
   // The song's name, said over the click after its first beat, finished a beat before the count-in.
-  const title = set.voice && set.announceSong ? (song.title ?? "").trim() : "";
-  const titleMs = title ? (sayMs(sayKey(title)) ?? guessSayMs(title)) : 0;
-  const leadIn = Math.max(set.leadIn, title ? Math.ceil((2 * inBeatMs + titleMs) / barMs) : 0);
-  const bars = leadIn + set.countIn;
+  const lengthOf = (text: string) => sayMs(sayKey(text)) ?? guessSayMs(text);
+  // A countdown's pace: a word every beat, or every other beat when a word won't fit in one.
+  const paceFor = (beatMs: number, words: string[]) => (set.countPace === "two" ? 2 : set.countPace === "beat" ? 1 : Math.max(...words.map(lengthOf)) > beatMs * 0.85 ? 2 : 1);
+  // "First Time in 3, 2, 1, go": the name and "in" said just before the count, which is on the
+  // beats (every other one at a fast tempo), "go" leaving `countInGap` beats before the song.
+  const songIn = set.voice && set.countInVoice && set.countIn > 0 && set.countInWords === "song";
+  const songName = (song.title ?? "").trim();
+  const inPace = songIn ? paceFor(inBeatMs, ["3", "2", "1", "go"]) : 1;
+  const title = set.voice && (set.announceSong || songIn) ? songName : "";
+  const titleMs = title ? lengthOf(title) : 0;
+  const leadIn = Math.max(set.leadIn, title && !songIn ? Math.ceil((2 * inBeatMs + titleMs) / barMs) : 0);
+  // The song count-in needs its count, its gap and room before them for the name and "in".
+  const songInBeats = songIn ? 3 * inPace + 1 + set.countInGap + Math.ceil((titleMs + lengthOf("in") + 140) / inBeatMs) + 1 : 0;
+  const bars = Math.max(leadIn + set.countIn, Math.ceil(songInBeats / inPer));
   const countInMs = bars * barMs;
 
   // Every beat of the file: the lead-in and count-in, then each section's beats at its own tempo.
@@ -241,11 +262,18 @@ export function clickPlan(
     const words = text.trim();
     if (words && ms >= 0) voice.push({ ms, text: words, key: sayKey(words), kind });
   };
-  const lengthOf = (text: string) => sayMs(sayKey(text)) ?? guessSayMs(text);
-
-  if (title) say(inBeatMs, title, "song");
+  if (title && !songIn) say(inBeatMs, title, "song");
+  if (songIn) {
+    const all = bars * inPer;
+    const last = all - 1 - set.countInGap;
+    const slots = [3, 2, 1, 0].map((k) => last - k * inPace);
+    ["3", "2", "1", "go"].forEach((w, i) => say(slots[i]! * inBeatMs, w, "count"));
+    const inAt = slots[0]! * inBeatMs - 40 - lengthOf("in");
+    say(Math.max(0, inAt), "in", "count");
+    if (title) say(Math.max(0, inAt - 60 - titleMs), title, "song");
+  }
   // The count-in: "1, 2, 3, 4" (or "4, 3, 2, 1") over its last bar, "1 … 2 …" over the bar before (in 4/4).
-  if (set.voice && set.countInVoice && set.countIn > 0) {
+  if (set.voice && set.countInVoice && set.countIn > 0 && !songIn) {
     const last = (bars - 1) * inPer;
     for (let k = 0; k < inPer; k++) say((last + k) * inBeatMs, String(set.countInWords === "down" ? inPer - k : k + 1), "count");
     if (set.countIn >= 2 && inPer === 4 && set.countInWords === "up") {
@@ -288,8 +316,11 @@ export function clickPlan(
       slots.push({ ms: before[Math.max(0, n - (n >= 3 ? 3 : 2))]!.ms, word: "ready" }, { ms: before[n - 1]!.ms, word: "go" });
       if (n < 2) slots.shift();
     } else {
-      const c = Math.min(countdownBeats(per), n);
-      for (let i = 0; i < c; i++) slots.push({ ms: before[n - c + i]!.ms, word: String(c - i) });
+      // The numbers on the last beats, or every other beat at a fast tempo (as many as fit).
+      const want = countdownBeats(per);
+      const pace = paceFor(before.at(-1)!.beatMs, Array.from({ length: want }, (_, i) => String(i + 1)));
+      const c = Math.min(want, Math.floor((n - 1) / pace) + 1);
+      for (let i = 0; i < c; i++) slots.push({ ms: before[n - 1 - (c - 1 - i) * pace]!.ms, word: String(c - i) });
     }
     slots.forEach((x) => say(x.ms, x.word, "count"));
     // The gap between the announcement and the count: a quarter of a beat, at least 60 ms.

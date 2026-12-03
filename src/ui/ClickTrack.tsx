@@ -67,7 +67,7 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
           </Panel>
 
           <Panel title="Start of each song" description="What the band hears before the first downbeat.">
-            <SwitchRow checked={set.announceSong} onChange={(announceSong) => save({ announceSong })} label="Announce the song" hint="Its name over the click, before the count-in." />
+            <SwitchRow checked={set.announceSong} onChange={(announceSong) => save({ announceSong })} label="Announce the song" hint={set.countInVoice && set.countIn > 0 && set.countInWords === "song" ? "The count-in says the name (“Song in 3, 2, 1, go”), so it isn't said again." : "Its name over the click, before the count-in."} />
             <Row label="Click before the count-in" hint={set.voice && set.announceSong ? "“Just enough” gives the song's name the bars it needs." : "Bars of click to set the tempo before counting."}>
               <Segmented
                 label="Bars of click before the count-in"
@@ -96,14 +96,30 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
             </Row>
             {set.countIn > 0 && <SwitchRow checked={set.countInVoice} onChange={(countInVoice) => save({ countInVoice })} label="Say the count-in" hint="Spoken over its last bar, the last word on the beat before the song starts." />}
             {set.voice && set.countInVoice && set.countIn > 0 && (
-              <Row label="Count-in words">
+              <Row label="Count-in words" hint={set.countInWords === "song" ? "The song's name, then “in 3, 2, 1, go” on the beats: in place of announcing the song. At a fast tempo the numbers come every other beat (Count pace, under Spoken cues)." : undefined}>
                 <Segmented
                   label="Count-in words"
                   value={set.countInWords}
-                  onChange={(countInWords: "up" | "down") => save({ countInWords })}
+                  onChange={(countInWords: "up" | "down" | "song") => save({ countInWords })}
                   options={[
                     { value: "up", label: "1, 2, 3, 4" },
                     { value: "down", label: "4, 3, 2, 1" },
+                    { value: "song", label: "Song in 3, 2, 1, go" },
+                  ]}
+                />
+              </Row>
+            )}
+            {set.voice && set.countInVoice && set.countIn > 0 && set.countInWords === "song" && (
+              <Row label="Beats after “go”" hint="Plain clicks between “go” and the song's first beat, to feel the downbeat coming.">
+                <Segmented
+                  label="Beats of click between go and the song"
+                  value={String(set.countInGap)}
+                  onChange={(v: string) => save({ countInGap: +v })}
+                  options={[
+                    { value: "0", label: "None" },
+                    { value: "1", label: "1 beat" },
+                    { value: "2", label: "2 beats" },
+                    { value: "3", label: "3 beats" },
                   ]}
                 />
               </Row>
@@ -128,6 +144,20 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
                     { value: "1", label: "1 beat" },
                     { value: "2", label: "2 beats" },
                     { value: "3", label: "3 beats" },
+                  ]}
+                />
+              </Row>
+            )}
+            {set.voice && (set.countStyle === "numbers" || set.countStyle === "in" || (set.countInVoice && set.countInWords === "song")) && (
+              <Row label="Count pace" hint="Every other beat gives each number time to be said in full at a fast tempo. Auto counts every other beat only when a number takes longer to say than a beat lasts.">
+                <Segmented
+                  label="How fast the numbers of a countdown come"
+                  value={set.countPace}
+                  onChange={(countPace: "auto" | "beat" | "two") => save({ countPace })}
+                  options={[
+                    { value: "auto", label: "Auto" },
+                    { value: "beat", label: "Every beat" },
+                    { value: "two", label: "Every other beat" },
                   ]}
                 />
               </Row>
