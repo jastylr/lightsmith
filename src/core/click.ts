@@ -219,8 +219,10 @@ export function clickPlan(
   const lengthOf = (text: string) => sayMs(sayKey(text)) ?? guessSayMs(text);
   // A countdown's pace: a word every beat, or every other beat when a word won't fit in one.
   const paceFor = (beatMs: number, words: string[]) => (set.countPace === "two" ? 2 : set.countPace === "beat" ? 1 : Math.max(...words.map(lengthOf)) > beatMs * 0.85 ? 2 : 1);
-  // "First Time in 3, 2, 1, go": the name and "in" said just before the count, which is on the
-  // beats (every other one at a fast tempo), "go" leaving `countInGap` beats before the song.
+  // "First Time … in … 3, 2, 1, go": the count on the beats (every other one at a fast tempo),
+  // "go" leaving `countInGap` beats before the song; "in" on the beat before the "3", at the
+  // count's pace, so there's room after it; the name ending a pause (half a beat, at least
+  // 250 ms) before "in".
   const songIn = set.voice && set.countInVoice && set.countIn > 0 && set.countInWords === "song";
   const songName = (song.title ?? "").trim();
   const inPace = songIn ? paceFor(inBeatMs, ["3", "2", "1", "go"]) : 1;
@@ -228,7 +230,8 @@ export function clickPlan(
   const titleMs = title ? lengthOf(title) : 0;
   const leadIn = Math.max(set.leadIn, title && !songIn ? Math.ceil((2 * inBeatMs + titleMs) / barMs) : 0);
   // The song count-in needs its count, its gap and room before them for the name and "in".
-  const songInBeats = songIn ? 3 * inPace + 1 + set.countInGap + Math.ceil((titleMs + lengthOf("in") + 140) / inBeatMs) + 1 : 0;
+  const namePause = Math.max(250, inBeatMs / 2);
+  const songInBeats = songIn ? 4 * inPace + 1 + set.countInGap + Math.ceil((titleMs + namePause) / inBeatMs) + 1 : 0;
   const bars = Math.max(leadIn + set.countIn, Math.ceil(songInBeats / inPer));
   const countInMs = bars * barMs;
 
@@ -268,9 +271,9 @@ export function clickPlan(
     const last = all - 1 - set.countInGap;
     const slots = [3, 2, 1, 0].map((k) => last - k * inPace);
     ["3", "2", "1", "go"].forEach((w, i) => say(slots[i]! * inBeatMs, w, "count"));
-    const inAt = slots[0]! * inBeatMs - 40 - lengthOf("in");
-    say(Math.max(0, inAt), "in", "count");
-    if (title) say(Math.max(0, inAt - 60 - titleMs), title, "song");
+    const inAt = (slots[0]! - inPace) * inBeatMs;
+    say(inAt, "in", "count");
+    if (title) say(Math.max(0, inAt - namePause - titleMs), title, "song");
   }
   // The count-in: "1, 2, 3, 4" (or "4, 3, 2, 1") over its last bar, "1 … 2 …" over the bar before (in 4/4).
   if (set.voice && set.countInVoice && set.countIn > 0 && !songIn) {

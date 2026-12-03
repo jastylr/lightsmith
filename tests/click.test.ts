@@ -297,19 +297,21 @@ test("the song count-in: “First Time in 3, 2, 1, go”, a relaxed pace at a fa
   const s = song([sec("intro", "Intro", 2)]);
   const p = clickPlan(s, { countIn: 1, countInWords: "song", countInGap: 1 }, lengths);
   const said = p.voice.map((v) => [v.ms, v.text]);
-  // The count, the gap beat, room for the name and "in", and a first beat of plain click: three
-  // bars, so the song starts at 6 s. "Go" on the beat before the gap beat, the numbers on the
-  // beats before it, every beat at this tempo.
+  // The count, "in" on the beat before it, the gap beat, room for the name and a pause, and a
+  // first beat of plain click: three bars, so the song starts at 6 s. "Go" on the beat before the
+  // gap beat, the numbers on the beats before it, every beat at this tempo.
   assert.equal(p.countInMs, 6000);
   assert.deepEqual(said.slice(-4), [[3500, "3"], [4000, "2"], [4500, "1"], [5000, "go"]]);
-  // "in" ends 40 ms before the "3"; the name 60 ms before "in", and said only once.
-  assert.deepEqual(said.slice(0, 2), [[2300, "First Time"], [3160, "in"]]);
+  // "in" on the beat before the "3"; the name ends half a beat (250 ms) before "in", said once.
+  assert.deepEqual(said.slice(0, 2), [[1950, "First Time"], [3000, "in"]]);
   assert.equal(p.voice.filter((v) => v.text === "First Time").length, 1);
   // At 200 BPM (300 ms beats) a 300 ms word won't fit a beat: one every other beat, and more bars.
   const fast = { ...s, bpm: 200, sections: [{ ...sec("intro", "Intro", 2), bpm: 200 }] };
   const f = clickPlan(fast, { countIn: 1, countInWords: "song", countInGap: 0 }, lengths);
   const nums = f.voice.filter((v) => ["3", "2", "1", "go"].includes(v.text)).map((v) => Math.round(v.ms / 300));
   assert.deepEqual(nums.map((b, i) => (i ? b - nums[i - 1]! : 0)), [0, 2, 2, 2], "every other beat");
+  const inBeat = Math.round(f.voice.find((v) => v.text === "in")!.ms / 300);
+  assert.equal(nums[0]! - inBeat, 2, "“in” two beats before the “3”, at the count's pace");
   assert.equal(Math.round(f.countInMs / 300) - nums.at(-1)!, 1, "go on the last beat before the song with no gap");
   // Asked for every beat, it counts every beat whatever the tempo.
   const every = clickPlan(fast, { countIn: 1, countInWords: "song", countInGap: 0, countPace: "beat" }, lengths).voice.filter((v) => ["3", "2", "1", "go"].includes(v.text)).map((v) => Math.round(v.ms / 300));
