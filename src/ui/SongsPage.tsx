@@ -100,6 +100,7 @@ import {
   type Transition,
   stopsInTimeOrder,
   stopsPastEnd,
+  isFade,
   bringStopsIn,
 } from "../core";
 import { AddColor, cssColor, MAX_COLORS, PaletteEditor } from "./ColorPicker";
@@ -1586,10 +1587,16 @@ function Timeline({
                             key={st.id}
                             className={`block-stop ${st.style}${st.off ? " off" : ""}${isWhole(st) ? "" : " some"}`}
                             style={{ left: `${(st.at / total) * 100}%`, width: `${(Math.min(st.length, total - st.at) / total) * 100}%`, ...(!st.off && st.style === "color" && st.color ? { background: cssColor(st.color) } : {}), ...(!st.off && st.style === "flash" && st.flashColor === "look" ? { background: cssColor(mainColor(s)), boxShadow: `0 0 8px ${cssColor(mainColor(s))}` } : {}) }}
-                            title={st.off ? `Event ${n} is switched off (${stopLabel(st, song.sections)}): it doesn't play. Switch it on in the section's Events tab.` : `Event ${n}: ${stopLabel(st, song.sections)} for ${beatsText(st.length)}. Drag to move it, drag its right edge to change its length.`}
+                            title={
+                              st.off
+                                ? `Event ${n} is switched off (${stopLabel(st, song.sections)}): it doesn't play. Switch it on in the section's Events tab.`
+                                : "shown" in st && st.shown
+                                  ? `Event ${n}: ${stopLabel(st, song.sections)} over ${beatsText((s.stops ?? []).find((x) => x.id === st.id)?.length ?? 0)}${st.shown === "fadeout" ? ", then dark to the end of the section" : ", dark before it"}. Drag to move it; set how long the fade takes in the Events tab.`
+                                  : `Event ${n}: ${stopLabel(st, song.sections)} for ${beatsText(st.length)}. Drag to move it, drag its right edge to change its length.`
+                            }
                             onPointerDown={(e) => startStopDrag(e, s.id, st.id, false)}
                           >
-                            <span className="stop-edge" onPointerDown={(e) => startStopDrag(e, s.id, st.id, true)} aria-hidden="true" />
+                            {!("shown" in st && st.shown) && <span className="stop-edge" onPointerDown={(e) => startStopDrag(e, s.id, st.id, true)} aria-hidden="true" />}
                             <button
                               type="button"
                               className="stop-badge"
@@ -4076,9 +4083,13 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                         </span>
                       </Row>
                       <Row
-                        label="Lasts"
+                        label={isFade(st) ? "Fade takes" : "Lasts"}
                         hint={
-                          st.off
+                          isFade(st)
+                            ? st.style === "fadeout"
+                              ? "From the event's start; the lights then stay dark until the section ends (or a later event lights them)."
+                              : "Ending this long after the event's start; the lights are dark from the section's start until the event."
+                            : st.off
                             ? undefined
                             : played.get(st.id)?.cut
                               ? `Plays for ${beatsText(played.get(st.id)!.length)}: the next event starts then`
@@ -4095,6 +4106,11 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                           <button type="button" className="ghost small" onClick={() => endAtPlayhead(st)} title="End the event exactly where the timeline's playhead is: put the playhead where it should end, then click this">
                             <Icon name="focus" size={14} /> Ends at the playhead
                           </button>
+                          {st.style !== "fadein" && Math.abs(st.at + st.length - total) > 1e-6 && (
+                            <button type="button" className="link small" onClick={() => edit(st.id, { length: Math.max(0.25, total - st.at) })} title={st.style === "fadeout" ? "Fade over the rest of the section" : "Last until the section ends"}>
+                              To the end of the section
+                            </button>
+                          )}
                         </span>
                       </Row>
                       {click?.on && click.voice !== false && (

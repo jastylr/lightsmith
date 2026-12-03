@@ -2,7 +2,7 @@
 // look) with no cue of its own, then the section's look straight back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, splitStops, isWhole, phaseLook, touchedLights, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, splitStops, isWhole, phaseLook, touchedLights, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, stopLabel, textOf, type FixtureDef, type Section } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
@@ -370,4 +370,15 @@ test("events past a shortened section's end are found, and brought in on the sam
   // Cut to fit where the end comes first.
   const tight = bringStopsIn({ ...s, stops: [{ ...newStop(126, 8), id: "d" }] })!;
   assert.deepEqual([tight[0]!.at, tight[0]!.length], [62, 2]);
+});
+
+test("a Fade out fades to dark over its length and stays dark; a Fade in is dark until it, then fades up", () => {
+  // 120 BPM, 4 bars of 4: 16 beats, 8 s; a beat is 500 ms.
+  const base = { ...newSection("verse", 120), bars: 4, beatsPerBar: 4 };
+  const out = sectionPhases({ ...base, stops: [{ ...newStop(8, 4), id: "o", style: "fadeout" }] });
+  assert.deepEqual(out.map((p) => [p.startMs, p.endMs, p.active.map((x) => x.ev.style).join(), p.fadeInMs ?? 0]), [[0, 4000, "", 0], [4000, 8000, "blackout", 2000]], "dark from beat 8 to the end, faded into over 4 beats");
+  const fin = sectionPhases({ ...base, stops: [{ ...newStop(4, 8), id: "i", style: "fadein" }] });
+  assert.deepEqual(fin.map((p) => [p.startMs, p.endMs, p.active.map((x) => x.ev.style).join(), p.fadeInMs ?? 0]), [[0, 2000, "blackout", 0], [2000, 8000, "", 4000]], "dark until beat 4, then up over 8 beats");
+  // Named as what they are.
+  assert.equal(stopLabel(stopsOf({ ...base, stops: [{ ...newStop(8, 4), id: "o", style: "fadeout" }] })[0]!), "Fade out");
 });

@@ -11,7 +11,7 @@ import { lightLevels, LOOK_KEYS, newId, newSection, sectionMs, type Rig, type Se
 import { colorById, moodById } from "./presets";
 import { focusLights } from "./rig";
 
-export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "focus" | "look" | "color" | "level" | "chaser";
+export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "focus" | "look" | "color" | "level" | "chaser" | "fadeout" | "fadein";
 
 export interface SectionStop {
   id: string;
@@ -51,7 +51,10 @@ export interface SectionStop {
 }
 
 /** Whether an event can fade in and out (a hit is a snap; a chaser has fades of its own). */
-export const canFade = (st: Pick<SectionStop, "style">) => st.style !== "hit" && st.style !== "chaser";
+export const canFade = (st: Pick<SectionStop, "style">) => st.style !== "hit" && st.style !== "chaser" && st.style !== "fadeout" && st.style !== "fadein";
+
+/** A Fade out or Fade in: the event's length is how long the fade takes. */
+export const isFade = (st: Pick<SectionStop, "style">) => st.style === "fadeout" || st.style === "fadein";
 
 /** What a Focus does with every other light (see `focusRest`). */
 export const restOf = (st: Pick<SectionStop, "lights" | "focusRest">) => st.focusRest ?? (st.lights ? "as-is" : "dark");
@@ -87,6 +90,8 @@ export const STOP_STYLES: { id: StopStyle; label: string; description: string; o
   { id: "flash", label: "Flash", description: "The lights flash full white (or the part's color) for the event's length, then carry on: for drum hits and accents", on: "both" },
   { id: "hit", label: "Hit, then dark", description: "A white flash as the event starts, then dark for the rest of it", on: "both" },
   { id: "color", label: "A color", description: "The lights turn one color, at the brightness you choose", on: "both" },
+  { id: "fadeout", label: "Fade out", description: "The lights fade to dark over the event's length, starting at its start, and stay dark until the section ends", on: "both" },
+  { id: "fadein", label: "Fade in", description: "The lights are dark until the event, then fade up to the section's look over its length", on: "both" },
   { id: "level", label: "Brightness", description: "The lights keep their color at the brightness you choose: dim them, or bring them up", on: "both" },
   { id: "chaser", label: "A chaser", description: "One of your chasers runs for the event's length, on top of everything else; lights not in its steps carry on", on: "layer" },
   { id: "freeze", label: "Freeze", description: "Everything holds still: no movement, no patterns, no color changes", on: "all" },
@@ -104,11 +109,20 @@ export function newStop(at: number, length = 1): SectionStop {
  * Overlapping events both play: where they share lights, the later one wins (see
  * `sectionPhases`). (`cut` is no longer set; it stays in the type for older callers.)
  */
-export function stopsOf(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): (SectionStop & { cut?: number })[] {
+export function stopsOf(s: Pick<Section, "stops" | "bars" | "beatsPerBar">): (SectionStop & { cut?: number; shown?: StopStyle })[] {
   const total = s.bars * s.beatsPerBar;
+  // A fade is played as the dark it leads to or from: a Fade out is dark from its start to the
+  // section's end, faded into over its length; a Fade in is dark from the section's start until
+  // it, faded out of over its length. (`shown` keeps what it is, for naming it.)
+  const played = (st: SectionStop): SectionStop & { shown?: StopStyle } =>
+    st.style === "fadeout"
+      ? { ...st, style: "blackout", length: Math.max(0, total - st.at), fadeIn: st.length, fadeOut: undefined, shown: st.style }
+      : st.style === "fadein"
+        ? { ...st, style: "blackout", at: 0, length: Math.max(0.01, st.at), fadeIn: undefined, fadeOut: st.length, shown: st.style }
+        : st;
   // An event that's switched off plays no part.
   return (s.stops ?? [])
-    .map((st, i) => ({ st, i }))
+    .map((st, i) => ({ st: played(st), i }))
     .filter(({ st }) => !st.off)
     .map(({ st, i }) => ({ st: { ...st, at: Math.max(0, Math.min(total, st.at)) }, i }))
     .map(({ st, i }) => ({ st: { ...st, length: Math.max(0, Math.min(st.length, total - st.at)) }, i }))
@@ -420,6 +434,8 @@ export const HIT_MS = 180;
 
 /** What a stop's look is, in words. */
 export function stopLabel(st: SectionStop, song: Section[] = []): string {
+  const shown = (st as { shown?: StopStyle }).shown;
+  if (shown) return STOP_STYLES.find((x) => x.id === shown)!.label;
   // Every light off is a blackout.
   if (st.style === "blackout" && isWhole(st)) return "Blackout";
   if (st.style === "color") return st.color ? `${colorById(st.color).label}${st.level !== undefined && st.level < 1 ? ` at ${Math.round(st.level * 100)}%` : ""}` : "A color";
