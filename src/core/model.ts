@@ -488,6 +488,12 @@ export interface ShowControl {
   slots: (Trigger | null)[];
   nextSong?: Trigger;
   previousSong?: Trigger;
+  /**
+   * Start the showing song's whole timeline (every section in time, with its click track or its
+   * recording) from the top; the same message again stops it. For playing a song hands-free.
+   */
+  playWithClick?: Trigger;
+  playWithRecording?: Trigger;
   /** Stops everything and brings up a plain warm look: one button for the whole set. */
   safeLook?: Trigger;
   /** What the safe look looks like; it doubles as the look between songs. */

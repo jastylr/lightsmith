@@ -990,8 +990,8 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
         ]),
       );
     });
-  if (showId !== undefined) frame.children.push(playButton(wid++, showId, { Visible: "True", X: playX, Y: 40, Width: size, Height: size }));
-  if (clickShowId !== undefined) frame.children.push(playButton(wid++, clickShowId, { Visible: "True", X: playX, Y: 40 + (showId !== undefined ? stepPx : 0), Width: size, Height: size }, undefined, "▶ With click"));
+  if (showId !== undefined) frame.children.push(playButton(wid++, showId, { Visible: "True", X: playX, Y: 40, Width: size, Height: size }, undefined, undefined, inputs.button(control?.playWithRecording, `${song.title}: with the recording`, song.title)));
+  if (clickShowId !== undefined) frame.children.push(playButton(wid++, clickShowId, { Visible: "True", X: playX, Y: 40 + (showId !== undefined ? stepPx : 0), Width: size, Height: size }, undefined, "▶ With click", inputs.button(control?.playWithClick, `${song.title}: with the click`, song.title)));
   spot.parent.children.push(frame);
 
   return { sections: song.sections.length, functions: b.functions.length, removedPrevious: removed, buttonsFrame: frameCaption, buttonsWhere: spot.where, songChaserId, ...played, sectionIds, startIds, controlNotes: [...inputs.finish(), ...extraNotes], gearNotes: gear.notes };
@@ -1004,8 +1004,8 @@ function showColor(s: Section): string {
 }
 
 /** The button that plays a song along with its recording, from the top. */
-function playButton(id: number, showId: number, box: { Visible: string; X: number; Y: number; Width: number; Height: number }, page?: number, caption = "▶ With recording"): XmlElement {
-  return el("Button", { Caption: caption, ID: id, ...(page ? { Page: page } : {}) }, [el("WindowState", box), el("Function", { ID: showId }), textEl("Action", "Toggle")]);
+function playButton(id: number, showId: number, box: { Visible: string; X: number; Y: number; Width: number; Height: number }, page?: number, caption = "▶ With recording", input: XmlElement[] = []): XmlElement {
+  return el("Button", { Caption: caption, ID: id, ...(page ? { Page: page } : {}) }, [el("WindowState", box), el("Function", { ID: showId }), textEl("Action", "Toggle"), ...input]);
 }
 
 /**
@@ -1314,12 +1314,12 @@ export function generateSet({ ws, profiles, rig, songs, sequences = [], control,
         );
       });
     if (r.showId !== undefined) {
-      const btn = playButton(wid++, r.showId, box(rec.x, rec.y, rec.w, rec.h), p);
+      const btn = playButton(wid++, r.showId, box(rec.x, rec.y, rec.w, rec.h), p, undefined, inputs.button(control?.playWithRecording, `“${song.title}”: with the recording`, scope, p));
       btn.children.splice(1, 0, look({ size: 13, bold: true }));
       songsFrame.children.push(btn);
     }
     if (r.clickShowId !== undefined) {
-      const btn = playButton(wid++, r.clickShowId, box(clickBox.x, clickBox.y, clickBox.w, clickBox.h), p, "▶ With click");
+      const btn = playButton(wid++, r.clickShowId, box(clickBox.x, clickBox.y, clickBox.w, clickBox.h), p, "▶ With click", inputs.button(control?.playWithClick, `“${song.title}”: with the click`, scope, p));
       btn.children.splice(1, 0, look({ size: 13, bold: true }));
       songsFrame.children.push(btn);
     }

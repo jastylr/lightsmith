@@ -1759,3 +1759,25 @@ test("a focus can have its own color and brightness, in the section and in a foc
   const plain = stopLook(s, { id: "c", at: 0, length: 4, style: "focus", lights: [id] }, [], rig)!;
   assert.deepEqual(plain.lights?.[String(id)], { color: "warmWhite", level: 1 });
 });
+
+test("a footswitch can play the showing song with its click track, on every song page", () => {
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const { profiles } = matchProfiles(ws.fixtures, defs());
+  const rig = guessRig(ws.fixtures, profiles);
+  const a = { ...newSong("One", 120), sections: sectionsFromTemplate("short", 120).slice(0, 2) };
+  const b = { ...newSong("Two", 100), sections: sectionsFromTemplate("short", 100).slice(0, 2) };
+  const control = { devices: [{ id: "cap", name: "MIDI Captain", universe: 3, channel: 2 }], listen: "any" as const, slots: [], cueing: "step" as const, cues: [], playWithClick: { device: "cap", kind: "cc" as const, number: 16 } };
+  generateSet({ ws, profiles, rig, songs: [a, b], control, click: { on: true } });
+  const again = parseWorkspace(serializeWorkspace(ws));
+  const buttons: XmlElement[] = [];
+  (function find(e: XmlElement) {
+    for (const c of childElements(e)) {
+      if (c.name === "Button" && getAttr(c, "Caption") === "▶ With click") buttons.push(c);
+      find(c);
+    }
+  })(again.virtualConsole!);
+  assert.equal(buttons.length, 2, "one per song page");
+  const ch = buttons.map((x) => Number(getAttr(firstChild(x, "Input")!, "Channel")));
+  // CC 16 on MIDI channel 2, any-channel listening; the second song's page in the top bits.
+  assert.deepEqual(ch, [(1 << 12) | 16, (1 << 16) | (1 << 12) | 16]);
+});

@@ -22,7 +22,7 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
   const heard = useLastHeard();
   const set = (patch: Partial<ShowControl>) => store.setControl({ ...control, ...patch });
   // A learned trigger may bring a new device with it (`withDevices`).
-  const setTrigger = (key: "nextSong" | "previousSong" | "safeLook" | "blackout" | "nextSection" | "previousSection") => (t: Trigger | undefined, withDevices?: ShowControl) => {
+  const setTrigger = (key: "nextSong" | "previousSong" | "safeLook" | "blackout" | "nextSection" | "previousSection" | "playWithClick" | "playWithRecording") => (t: Trigger | undefined, withDevices?: ShowControl) => {
     const base = { ...(withDevices ?? control) };
     if (t) base[key] = t;
     else delete base[key];
@@ -64,6 +64,8 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
       slots: control.slots.map((t) => keep(t) ?? null),
       nextSong: keep(control.nextSong) ?? undefined,
       previousSong: keep(control.previousSong) ?? undefined,
+      playWithClick: keep(control.playWithClick) ?? undefined,
+      playWithRecording: keep(control.playWithRecording) ?? undefined,
       nextSection: keep(control.nextSection) ?? undefined,
       previousSection: keep(control.previousSection) ?? undefined,
       cues: (control.cues ?? []).filter((t) => t.device !== d.id),
@@ -96,7 +98,13 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
         <div className="notice good no-print">
           <Icon name="midi" />
           <span>
-            Listening to {midi.ports.length ? midi.ports.join(", ") : "no devices yet: plug one in"}.{" "}
+            {midi.ports.length ? (
+              <>
+                Lightsmith can hear every MIDI input on this computer, for Learn: {midi.ports.join(", ")}. (QLC+ listens only to the one patched to its universe.){" "}
+              </>
+            ) : (
+              "Listening, but no MIDI devices are plugged in yet. "
+            )}
             {heard ? (
               <>
                 Last heard: <strong>{heard.port}</strong>, channel {heard.channel}, {heard.kind === "note" ? `note ${heard.number}` : heard.kind === "cc" ? `CC ${heard.number}` : `program change ${heard.number}`}.
@@ -219,6 +227,17 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
             <TriggerField label="Next song" value={control.nextSong} control={control} inputs={inputs} onChange={setTrigger("nextSong")} />
           </Row>
         </Panel>
+        <Panel
+          title="Play a whole song"
+          description="For a song played start to finish against its click track or recording: every section and event runs in time by itself, so nobody cues anything. The message starts the song that's showing from the top; the same message again stops it. Each song gets these when its click track or recording goes into the show."
+        >
+          <Row label="With its click track">
+            <TriggerField label="Play the song with its click track" value={control.playWithClick} control={control} inputs={inputs} onChange={setTrigger("playWithClick")} />
+          </Row>
+          <Row label="With its recording">
+            <TriggerField label="Play the song with its recording" value={control.playWithRecording} control={control} inputs={inputs} onChange={setTrigger("playWithRecording")} />
+          </Row>
+        </Panel>
         <Panel title="Jump to a song" description="Optional: a trigger that goes straight to a song, such as a different preset on your amp modeler for each one.">
           {order.map(({ song }, i) => (
             <Row key={song.id} label={`${i + 1}. ${song.title || "Untitled song"}`}>
@@ -269,6 +288,8 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
               [
                 ["Previous song", control.previousSong],
                 ["Next song", control.nextSong],
+                ...(control.playWithClick ? ([["Play the song with its click track", control.playWithClick]] as const) : []),
+                ...(control.playWithRecording ? ([["Play the song with its recording", control.playWithRecording]] as const) : []),
                 ["Safe look", control.safeLook],
                 ["Blackout", control.blackout],
                 ...(step
