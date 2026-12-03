@@ -103,3 +103,58 @@ export function liveAimHead(fixtureId: number, aim: PanTilt) {
   const p = rigProfiles.get(fixtureId);
   if (f && p) sendLive(aimValues(p, f, aim.pan, aim.tilt));
 }
+
+export type SendResult = "loaded" | "sent" | "unreachable";
+
+/**
+ * Send a show to the QLC+ running on this computer (web access on): QLC+ replaces what it has
+ * open with it, as its web page's "Load project" does. QLC+ sends no CORS headers, so the post
+ * goes as a plain form (its answer can't be read); loading is then confirmed over the web socket.
+ */
+export async function sendShowToQlc(xml: string, fileName: string, port = 9999): Promise<SendResult> {
+  const form = new FormData();
+  form.append("qlcprj", new Blob([xml], { type: "application/xml" }), fileName);
+  try {
+    await fetch(`http://127.0.0.1:${port}/loadProject`, { method: "POST", mode: "no-cors", body: form });
+  } catch {
+    return "unreachable";
+  }
+  return (await waitLoaded(port)) ? "loaded" : "sent";
+}
+
+/** Ask QLC+ whether the show it was sent has loaded, for up to `ms`. */
+function waitLoaded(port: number, ms = 10000): Promise<boolean> {
+  return new Promise((resolve) => {
+    let done = false;
+    let poll = 0;
+    let sock: WebSocket;
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      window.clearInterval(poll);
+      window.clearTimeout(limit);
+      try {
+        sock.close();
+      } catch {
+        /* already closed */
+      }
+      resolve(ok);
+    };
+    const limit = window.setTimeout(() => finish(false), ms);
+    try {
+      sock = new WebSocket(`ws://127.0.0.1:${port}/qlcplusWS`);
+    } catch {
+      finish(false);
+      return;
+    }
+    sock.onopen = () => {
+      const ask = () => sock.readyState === WebSocket.OPEN && sock.send("QLC+API|isProjectLoaded");
+      ask();
+      poll = window.setInterval(ask, 400);
+    };
+    sock.onmessage = (e) => {
+      if (String(e.data).startsWith("QLC+API|isProjectLoaded|true")) finish(true);
+    };
+    sock.onerror = () => finish(false);
+  });
+}

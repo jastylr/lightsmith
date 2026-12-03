@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { checkWorkspace, clickFileName, clickSettings, formatClock, launcherNames, macLauncher, windowsLauncher, generateSet, generateSong, moodById, newId, parseWorkspace, PATH_ROOT, sectionMs, serializeWorkspace, setlistsOf, setMs, setOrder, songMs, songPathFor, type Setlist, type GenerateSummary, type Issue, type SetSummary, type Song } from "../core";
 import { ClickTrackCard, saveClickFiles } from "./ClickTrack";
+import { sendShowToQlc, type SendResult } from "./qlcLive";
 import { canSaveToFolder, chooseShowFolder, hasFile, ready, savedShowFolder, writeFile } from "./showFolder";
 import { getAudio } from "./songAudio";
 import { songClickFile } from "./voice";
@@ -128,7 +129,8 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
         }
       // The launcher is only written when it changes: macOS asks once before opening a file from the
       // web ("Open Anyway"), and a rewritten file would have to be allowed again.
-      const launchText = mac ? macLauncher(fileName) : windowsLauncher(fileName);
+      const web = { web: store.project.qlcRemote !== false };
+      const launchText = mac ? macLauncher(fileName, web) : windowsLauncher(fileName, web);
       const same = await dir
         .getFileHandle(launcher)
         .then((h) => h.getFile())
@@ -139,8 +141,27 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
       else await put(launcher, launchText);
       const clicks = clickSettings(store.project.click ?? {}).on && exported.every((s) => ok.includes(clickFileName(s.title)));
       setSaved({ ok, failed, launcher: ok.includes(launcher) ? launcher : undefined, clicks, missing });
+      return true;
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Sending the show straight to the QLC+ running on this computer (its web access on): saved in
+  // the show folder first, so QLC+ finds the click files and recordings beside it.
+  const remote = store.project.qlcRemote !== false;
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState<SendResult | null>(null);
+  useEffect(() => setSent(null), [result]);
+  const send = async () => {
+    if (!result) return;
+    setSending(true);
+    setSent(null);
+    try {
+      if (canSaveToFolder() && folder) await saveToFolder();
+      setSent(await sendShowToQlc(result.xml, fileName));
+    } finally {
+      setSending(false);
     }
   };
 
@@ -221,6 +242,16 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
             </>
           )}
         </Row>
+        <SwitchRow
+          checked={store.project.qlcRemote !== false}
+          onChange={(v) => store.setQlcRemote(v)}
+          label="Let Lightsmith control QLC+"
+          hint={
+            store.project.qlcRemote !== false
+              ? "For rehearsal: the launcher starts QLC+ with its web access on, so Lightsmith can send it shows and aim the heads. Anyone on the same network could reach it too, so switch this off for a gig's launcher on a shared network."
+              : "For a gig: the launcher starts QLC+ with its web access off, so nobody on the network can reach it. Send to QLC+ and Aim on the rig need it on."
+          }
+        />
         {recorded > 0 && (
           <SwitchRow
             checked={withRecording}
@@ -337,11 +368,41 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
                   <Icon name="folder" /> {saving ? "Saving…" : folder ? `Save to “${folder.name}”` : "Save to your show folder…"}
                 </button>
               )}
+              <button
+                className="ghost"
+                disabled={errors.length > 0 || sending || saving || !remote}
+                onClick={() => void send()}
+                title={remote ? "Load this show into the QLC+ running on this computer, replacing what it has open" : "Switch on “Let Lightsmith control QLC+” (beside Show folder, above) to send shows to QLC+"}
+              >
+                <Icon name="play" /> {sending ? "Sending…" : "Send to QLC+"}
+              </button>
               <button className={canSaveToFolder() ? "ghost" : "primary"} disabled={errors.length > 0} onClick={() => download(fileName, result.xml)}>
                 <Icon name="download" /> Download
               </button>
             </div>
           </div>
+          {sent && (
+            <div className={`notice ${sent === "unreachable" ? "warn" : "ok"} stacked`}>
+              {sent === "loaded" ? (
+                <>
+                  <strong>Sent: QLC+ has loaded “{fileName}”</strong>
+                  <span>{folder && canSaveToFolder() ? `It's saved in “${folder.name}” too. ` : ""}Make a change here, build and send again to see it on the rig in seconds.</span>
+                </>
+              ) : sent === "sent" ? (
+                <>
+                  <strong>Sent to QLC+</strong>
+                  <span>QLC+ took the show but didn't say it had loaded. Check QLC+'s window: if it still shows the old show, load it from your show folder instead.</span>
+                </>
+              ) : (
+                <>
+                  <strong>Couldn't reach QLC+</strong>
+                  <span>
+                    QLC+ has to be running on this computer with web access on: open your show with {launcher ? `“${launcher}”` : "the launcher"} from your show folder (made with “Let Lightsmith control QLC+” on), or start QLC+ with -w. Your browser may also ask to let Lightsmith reach devices on your network: allow it.
+                  </span>
+                </>
+              )}
+            </div>
+          )}
           {saved && (
             <div className={`notice ${saved.failed.length ? "warn" : "ok"} stacked saved-to-folder`}>
               <strong>{saved.failed.length ? "Saved, with a problem" : `Saved in “${folder?.name}”`}</strong>

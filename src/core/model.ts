@@ -710,6 +710,11 @@ export interface Project {
   bandColors?: string[];
   /** The click track: count-in, spoken cues, and whether Export makes it. */
   click?: Partial<ClickSettings>;
+  /**
+   * Whether the launcher Export writes turns on QLC+'s web access, so Lightsmith can aim heads
+   * and send shows to it. Unset is on (rehearsal); off for a gig on a shared network.
+   */
+  qlcRemote?: boolean;
 }
 
 export interface Setlist {

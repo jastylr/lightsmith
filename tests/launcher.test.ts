@@ -73,3 +73,11 @@ test("live aiming: a head's pan and tilt, and its beam on, as QLC+ channel numbe
   assert.deepEqual([at(0), at(1), at(2), at(3), at(5), at(6), at(7), at(8), at(4)], [42, 0, 200, 0, 255, 255, 255, 255, 12]);
   assert.equal(liveMessage({ address: 513, value: 42 }), "CH|513|42");
 });
+
+test("a gig launcher leaves QLC+'s web access off", () => {
+  const { env } = fakeMac(false);
+  const out = execFileSync("bash", ["-c", macLaunchCommand("Bob's Band - Full set.qxw", { web: false })], { env }).toString().split("\n");
+  assert.ok(!out.includes("-w") && out.includes("-p"));
+  assert.ok(!windowsLauncher("X.qxw", { web: false }).includes(" -w"));
+  assert.ok(windowsLauncher("X.qxw").includes(" -w"));
+});

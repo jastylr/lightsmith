@@ -407,6 +407,7 @@ export function useLightsmith() {
   );
   /** The click track's settings (count-in, voice, whether Export makes it). */
   const setClick = useCallback((click: Partial<ClickSettings>) => change((p) => ({ ...p, click: { ...p.click, ...click } })), [change]);
+  const setQlcRemote = useCallback((on: boolean) => change((p) => ({ ...p, qlcRemote: on ? undefined : false })), [change]);
   const updateSong = useCallback((song: Song) => change((p) => ({ ...p, songs: p.songs.map((s) => (s.id === song.id ? song : s)) })), [change]);
   const addSong = useCallback(() => {
     const s = newSong("Untitled song", 120);
@@ -482,6 +483,7 @@ export function useLightsmith() {
     chooseSet,
     deleteSet,
     setControl,
+    setQlcRemote,
     setBandColors,
     setClick,
     projectFile,

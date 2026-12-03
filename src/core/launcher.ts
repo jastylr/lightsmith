@@ -23,7 +23,14 @@ export const launcherNames = (title: string) => {
 };
 
 /** The shell command the Mac launcher runs. */
-export function macLaunchCommand(showFile: string): string {
+/** What a launcher turns on: QLC+'s web access, so Lightsmith can aim heads and send shows to it. */
+export interface LaunchOptions {
+  /** On (the default) for rehearsal; off for a gig, where anyone on the network could reach it. */
+  web?: boolean;
+}
+
+export function macLaunchCommand(showFile: string, opts: LaunchOptions = {}): string {
+  const w = opts.web === false ? "" : " -w";
   return [
     `SHOW=${sh(showFile)}`,
     // QLC+ 4 installs as QLC+.app; prefer it, else any QLC+ app (QLC+ 5).
@@ -37,20 +44,20 @@ export function macLaunchCommand(showFile: string): string {
     `if [ -z "$FILE" ]; then echo "Couldn't find $SHOW. Open QLC+ and open it from the File menu."; read -r -p "Press Return to close. "; exit 1; fi`,
     // A running QLC+ ignores a file passed to it, so it has to be quit first.
     `while pgrep -x "qlcplus|qlcplus-qml" >/dev/null 2>&1; do echo "QLC+ is already open, so it can't take this show. Quit QLC+ (save first if you changed anything), then press Return."; read -r; done`,
-    `if [ -e "$APP/Contents/MacOS/qlcplus-qml" ]; then open -a "$APP" --args -o "$FILE" -f -w; else open -a "$APP" --args -o "$FILE" -p -f -w; fi`,
+    `if [ -e "$APP/Contents/MacOS/qlcplus-qml" ]; then open -a "$APP" --args -o "$FILE" -f${w}; else open -a "$APP" --args -o "$FILE" -p -f${w}; fi`,
     `echo "Opening $FILE in QLC+."`,
     `exit 0`,
   ].join("\n");
 }
 
 /** The Mac launcher: a Terminal settings file whose command opens the show in QLC+. */
-export function macLauncher(showFile: string): string {
+export function macLauncher(showFile: string, opts: LaunchOptions = {}): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 	<key>CommandString</key>
-	<string>${xml(`bash -c ${sh(macLaunchCommand(showFile))}; exit`)}</string>
+	<string>${xml(`bash -c ${sh(macLaunchCommand(showFile, opts))}; exit`)}</string>
 	<key>ProfileCurrentVersion</key>
 	<real>2.07</real>
 	<key>RunCommandAsShell</key>
@@ -67,15 +74,16 @@ export function macLauncher(showFile: string): string {
 }
 
 /** The Windows launcher: a batch file that opens the show beside it in QLC+. */
-export function windowsLauncher(showFile: string): string {
+export function windowsLauncher(showFile: string, opts: LaunchOptions = {}): string {
+  const w = opts.web === false ? "" : " -w";
   const name = showFile.replace(/%/g, "%%");
   return [
     "@echo off",
     `set "SHOW=%~dp0${name}"`,
     `if exist "C:\\QLC+\\qlcplus.exe" (`,
-    `  start "" "C:\\QLC+\\qlcplus.exe" -o "%SHOW%" -p -f -w`,
+    `  start "" "C:\\QLC+\\qlcplus.exe" -o "%SHOW%" -p -f${w}`,
     `) else if exist "C:\\QLC+5\\qlcplus-qml.exe" (`,
-    `  start "" "C:\\QLC+5\\qlcplus-qml.exe" -o "%SHOW%" -f -w`,
+    `  start "" "C:\\QLC+5\\qlcplus-qml.exe" -o "%SHOW%" -f${w}`,
     `) else (`,
     `  echo QLC+ isn't in C:\\QLC+ or C:\\QLC+5. Open the show from QLC+'s File menu.`,
     `  pause`,
