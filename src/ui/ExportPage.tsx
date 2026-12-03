@@ -387,6 +387,7 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
                 <>
                   <strong>Sent: QLC+ has loaded “{fileName}”</strong>
                   <span>{folder && canSaveToFolder() ? `It's saved in “${folder.name}” too. ` : ""}Make a change here, build and send again to see it on the rig in seconds.</span>
+                  <span>QLC+'s Inputs/Outputs (which port feeds which universe) come from the show file Lightsmith has, so a change you made in QLC+ and didn't bring back is undone by sending. Save it in QLC+, then on the Stage page use <strong>Replace or add files</strong> with that show file.</span>
                 </>
               ) : sent === "sent" ? (
                 <>
