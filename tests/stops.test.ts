@@ -2,7 +2,7 @@
 // look) with no cue of its own, then the section's look straight back.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childElements, copiedStops, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, splitStops, isWhole, phaseLook, touchedLights, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, stopLabel, textOf, type FixtureDef, type Section } from "../src/core/index";
+import { childElements, copiedStops, entryFadeMs, fixtureKey, moodById, scaleToFit, sequenceMs, generateSong, getAttr, guessRig, INFINITE, matchProfiles, newSection, newStop, parseFixtureDef, parseWorkspace, sectionPhases, serializeWorkspace, focusLights, FOCUS_DIM, splitStops, isWhole, phaseLook, touchedLights, quickStart, resumeAt, toMs, lightLevels, STOP_FOCUS_DIM, stopLook, stopsOf, stopLabel, textOf, type FixtureDef, type Section } from "../src/core/index";
 import { BAR_QXF, MOVER_QXF, PAR_QXF, WORKSPACE_QXW } from "./fixtures";
 
 const intro = (stops: Section["stops"]): Section => ({ ...newSection("intro", 120), name: "Intro", bars: 4, beatsPerBar: 4, stops });
@@ -447,4 +447,27 @@ test("an effect event runs strobe hits or a blinder hit for its length on its li
   // The blinder: a 2-beat event at 120 BPM is a beat full on (500 ms), then a 500 ms fade.
   const chaser = xml.match(/Type="Chaser" Name="Blinder hit"[\s\S]*?<\/Function>/)![0];
   assert.match(chaser, /FadeOut="500"/);
+});
+
+test("an event at the section's very start that fades in fades the section in", () => {
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const side = rig.fixtures.find((f) => f.role === "side")!.fixtureId;
+  // 120 BPM: a beat is 500 ms. A spotlight from the first beat to the end, fading in over 12 beats.
+  const s: Section = { ...newSection("intro", 120), name: "Intro", transition: "snap", bars: 8, beatsPerBar: 4, stops: [{ ...newStop(0, 32), id: "f", style: "focus", lights: [side], focusRest: "dim-moving", fadeIn: 12 }] };
+  const phases = sectionPhases(s);
+  assert.equal(phases[0]!.startMs, 0);
+  assert.equal(phases[0]!.fadeInMs, 6000);
+  assert.equal(entryFadeMs(s), 6000, "the preview fades the section in over it too");
+  assert.equal(entryFadeMs({ ...s, stops: [] }), 0);
+  generateSong({ ws, profiles, rig, song: { id: "x", title: "X", bpm: 120, sections: [s] } });
+  const xml = serializeWorkspace(ws);
+  const chaser = xml.match(/Type="Chaser" Name="1\. Intro with events"[\s\S]*?<\/Function>/)![0];
+  assert.match(chaser, /<Step Number="0" FadeIn="6000"/);
 });

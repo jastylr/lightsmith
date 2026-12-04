@@ -8,6 +8,7 @@ import {
   newStop,
   canFade,
   isWhole,
+  entryFadeMs,
   effectOf,
   splitStops,
   splitCallouts,
@@ -2117,7 +2118,7 @@ function SectionPreview(props: { s: Section; rig: Store["project"]["rig"]; seque
     const was = last.current;
     const n = replay?.n ?? 0;
     last.current = { s, follow: !!follow, n };
-    const ms = isBlackout(s) ? 0 : fadeInMs(s);
+    const ms = isBlackout(s) ? 0 : entryFadeMs(s);
     let from: Section | null = null;
     if (follow && was.follow && was.s.id !== s.id) {
       // Playing on into the next section.

@@ -7,7 +7,7 @@
  * one carries on.
  */
 import { applyLibraryLook, LIBRARY } from "./library";
-import { lightLevels, LOOK_KEYS, newId, newSection, sectionMs, type Rig, type Section, type Side } from "./model";
+import { fadeInMs, lightLevels, LOOK_KEYS, newId, newSection, sectionMs, type Rig, type Section, type Side } from "./model";
 import { colorById, EFFECTS, moodById, type EffectId } from "./presets";
 import { effectTargets, focusLights, patternTargets } from "./rig";
 
@@ -295,14 +295,15 @@ export function sectionPhases(s: Section): SectionPhase[] {
   }
   // Fades: into a stretch where an event starts (its fade in) or ends (its fade out), at
   // most as long as the event and the stretch (a fade is cut short where something else changes).
-  for (const [i, ph] of out.entries()) {
-    if (i === 0 && ph.startMs === 0) continue;
+  // At the section's very start, an event there fading in fades the section in from what came
+  // before (the section before, or dark), as the section's own fade in would.
+  for (const ph of out) {
     const fades = evs.flatMap((x) => {
       if (!canFade(x.ev)) return [];
       const len = x.b - x.a;
       const f: number[] = [];
       if (Math.abs(x.a - ph.startMs) < 0.5 && x.ev.fadeIn) f.push(Math.min(len, x.ev.fadeIn * beatMs));
-      if (Math.abs(Math.min(total, x.b) - ph.startMs) < 0.5 && x.ev.fadeOut) f.push(x.ev.fadeOut * beatMs);
+      if (ph.startMs > 0 && Math.abs(Math.min(total, x.b) - ph.startMs) < 0.5 && x.ev.fadeOut) f.push(x.ev.fadeOut * beatMs);
       return f;
     });
     const ms = Math.min(Math.max(0, ...fades), ph.endMs - ph.startMs);
@@ -496,4 +497,15 @@ export function stopLabel(st: SectionStop, song: Section[] = []): string {
   if (ref && "section" in ref) return `${song.find((x) => x.id === ref.section)?.name ?? "another part"}'s look`;
   if (ref && "library" in ref) return `“${LIBRARY.find((x) => x.id === ref.library)?.name ?? "a library look"}”`;
   return "Blackout";
+}
+
+/**
+ * How long a section takes to come in from what was before it: its own fade in, or longer
+ * when an event at its very start fades in (a spotlight rising as the section begins).
+ */
+export function entryFadeMs(s: Section): number {
+  const own = fadeInMs(s);
+  if (!s.stops?.length) return own;
+  const first = sectionPhases(s)[0];
+  return Math.max(own, first && first.startMs === 0 ? (first.fadeInMs ?? 0) : 0);
 }
