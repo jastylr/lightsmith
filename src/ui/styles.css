@@ -11060,3 +11060,50 @@ input[type="range"].recording-volume::-moz-range-thumb {
     flex-wrap: wrap;
   }
 }
+/* Song Builder: making a song its own (song color and intensity). */
+.song-own {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.2rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.song-own-row {
+  display: grid;
+  gap: 0.4rem;
+}
+.song-own-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.song-own-colors .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.song-own-colors .band-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.song-own-colors .band-swatch {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+.song-own-intensity {
+  display: grid;
+  gap: 0.15rem;
+  max-width: 26rem;
+}
+.song-own-intensity input[type="range"] {
+  width: 100%;
+}
+.song-own-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  color: var(--muted);
+}

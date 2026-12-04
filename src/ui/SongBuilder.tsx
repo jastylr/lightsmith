@@ -12,6 +12,10 @@ import {
   templateSections,
   VIBES,
   buildSong,
+  colorById,
+  INTENSITIES,
+  SONG_COLORS,
+  standOutColor,
   isBlackout,
   momentMarks,
   moodById,
@@ -65,7 +69,9 @@ function rememberedStyle(): BuildStyle | null {
 }
 function rememberStyle(v: BuildStyle) {
   try {
-    localStorage.setItem(LAST_KEY, JSON.stringify(v));
+    // A song's own color isn't carried to the next song (that's what makes them alike); "auto" is.
+    const { songColor, ...rest } = v;
+    localStorage.setItem(LAST_KEY, JSON.stringify(songColor === "auto" ? v : rest));
   } catch {
     /* not remembered */
   }
@@ -148,6 +154,17 @@ export function SongBuilder({
   const [moments, setMoments] = useState<string[]>(() => start?.moments ?? (restyle && !restyle.endsInBlackout ? DEFAULT_MOMENTS.filter((m) => m !== "ending") : DEFAULT_MOMENTS));
   const [band, setBand] = useState<string[]>(savedBand ?? start?.bandColors ?? []);
   const [shuffle, setShuffle] = useState(0);
+  // The song's own color: "auto" (whatever stands out from the rest of the set), "" (the style's
+  // own) or a color. A new, empty song in a set starts on "auto"; a song built before keeps its choice.
+  const others = useMemo(() => songs.filter((x) => x.id !== song.id && x.sections.some((sec) => !isBlackout(sec))), [songs, song.id]);
+  const [songColor, setSongColor] = useState<string>(song.build ? (song.build.songColor ?? "") : others.length && !song.sections.length ? "auto" : "");
+  const [intensity, setIntensity] = useState(song.build?.intensity ?? 0);
+  // A new song in a genre the set already has starts on the next take of its looks (Shuffle
+  // the looks), so its intro isn't the same intro as the last one.
+  useEffect(() => {
+    if (song.build || song.sections.length || route !== "genre") return;
+    setShuffle(others.filter((x) => x.build?.route === "genre" && x.build.genre === genre).length);
+  }, [genre, route]); // eslint-disable-line react-hooks/exhaustive-deps
   const devicesSet = !!control?.devices.length;
   const [playback, setPlayback] = useState<Playback>(devicesSet ? (control?.cueing === "step" ? "step" : "jump") : "skip");
   const [recording, setRecording] = useState<BuilderRecording | null>(existingRecording ? { url: existingRecording.url, durationMs: existingRecording.durationMs, name: existingRecording.name } : null);
@@ -170,9 +187,17 @@ export function SongBuilder({
   }, []);
   useEffect(() => () => (recording?.file ? URL.revokeObjectURL(recording.url) : undefined), [recording]);
 
-  const plan = { bpm, beatsPerBar, sections, vibe, arc, moments, genre: route === "genre" ? genre : undefined, bandColors: band, shuffle };
-  const built = useMemo(() => buildSong(plan, { hasMovers }), [bpm, beatsPerBar, sections, vibe, genre, route, arc, moments, band, shuffle, hasMovers]); // eslint-disable-line react-hooks/exhaustive-deps
-  const style: BuildStyle = { route, ...(route === "genre" ? { genre } : {}), vibe, arc, moments, ...(band.length ? { bandColors: band } : {}) };
+  const plan = { bpm, beatsPerBar, sections, vibe, arc, moments, genre: route === "genre" ? genre : undefined, bandColors: band, shuffle, intensity };
+  // "Stand out": the song color whose song shares the least color with the others, the songs either side of it most.
+  const autoColor = useMemo(() => {
+    if (songColor !== "auto") return undefined;
+    const at = songs.findIndex((x) => x.id === song.id);
+    const near = (at >= 0 ? [songs[at - 1], songs[at + 1]] : [songs.at(-1)]).filter((x): x is Song => !!x && x.id !== song.id).map((x) => x.sections);
+    return standOutColor((c) => buildSong({ ...plan, songColor: c }, { hasMovers }), others.map((x) => x.sections), near);
+  }, [songColor, bpm, beatsPerBar, sections, vibe, genre, route, arc, moments, band, shuffle, intensity, hasMovers, others]); // eslint-disable-line react-hooks/exhaustive-deps
+  const color = songColor === "auto" ? autoColor : songColor || undefined;
+  const built = useMemo(() => buildSong({ ...plan, songColor: color }, { hasMovers }), [bpm, beatsPerBar, sections, vibe, genre, route, arc, moments, band, shuffle, intensity, color, hasMovers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style: BuildStyle = { route, ...(route === "genre" ? { genre } : {}), vibe, arc, moments, ...(band.length ? { bandColors: band } : {}), ...(songColor ? { songColor } : {}), ...(intensity ? { intensity } : {}) };
   const madeBefore = songs.filter((x) => x.id !== song.id && x.build);
   const useStyleOf = (id: string) => {
     const b = songs.find((x) => x.id === id)?.build;
@@ -183,6 +208,7 @@ export function SongBuilder({
     setArc(b.arc);
     setMoments(b.moments);
     if (b.bandColors) setBand(b.bandColors);
+    // The same style; the song's own color and intensity stay this song's.
     setShuffle(0);
   };
   const marksOn = useMemo(() => momentMarks(built), [built]);
@@ -510,6 +536,7 @@ export function SongBuilder({
                     </div>
                   </>
                 )}
+                <SongOwn songColor={songColor} autoColor={autoColor} hasOthers={others.length > 0} band={band.length > 0} intensity={intensity} onColor={setSongColor} onIntensity={setIntensity} />
                 <BandColors value={band} onChange={setBand} />
               </div>
             )}
@@ -731,6 +758,60 @@ function PlaybackCard({ on, value, onPick, icon, title, text, disabled }: { on: 
       <strong>{title}</strong>
       <span>{text}</span>
     </button>
+  );
+}
+
+/**
+ * What makes this song its own within the style: one main color the style is recolored
+ * around (or the one that stands out from the rest of the set), and the style turned down or up.
+ */
+function SongOwn({ songColor, autoColor, hasOthers, band, intensity, onColor, onIntensity }: { songColor: string; autoColor?: string; hasOthers: boolean; band: boolean; intensity: number; onColor: (v: string) => void; onIntensity: (v: number) => void }) {
+  const level = INTENSITIES.find((x) => x.value === intensity) ?? INTENSITIES[2]!;
+  const autoSays = !hasOthers ? "No other songs yet, so it keeps the style's colors." : autoColor ? `It picked ${colorById(autoColor).label.toLowerCase()}, the color your other songs use least (the songs next to this one in the set count most).` : "The style's own colors already stand apart from your other songs.";
+  return (
+    <div className="song-own">
+      <h4 className="builder-subhead">Make it this song's own</h4>
+      <p className="hint">The same style can look very different. Recolor it around one main color, and turn it down or up, so this song doesn't look like the last one.</p>
+      <div className="song-own-row">
+        <strong>Song color</strong>
+        <div className="song-own-colors" role="radiogroup" aria-label="Song color">
+          <button type="button" role="radio" aria-checked={songColor === ""} className={songColor === "" ? "chip on" : "chip"} onClick={() => onColor("")}>
+            The style's colors
+          </button>
+          <button type="button" role="radio" aria-checked={songColor === "auto"} className={songColor === "auto" ? "chip on" : "chip"} onClick={() => onColor("auto")}>
+            <Icon name="sparkle" size={13} /> Stand out from my set
+          </button>
+          <span className="band-swatches">
+            {SONG_COLORS.map((c) => {
+              const on = songColor === c || (songColor === "auto" && autoColor === c);
+              const label = colorById(c).label;
+              return (
+                <button key={c} type="button" role="radio" aria-checked={songColor === c} className={on ? "band-swatch on" : "band-swatch"} style={{ background: cssColor(c) }} title={label} aria-label={label} onClick={() => onColor(c)}>
+                  {on && <Icon name="check" size={14} />}
+                </button>
+              );
+            })}
+          </span>
+        </div>
+        <p className="hint small">
+          {songColor === "auto" ? autoSays : songColor ? `Every look turned round the color wheel so the song's main color is ${colorById(songColor).label.toLowerCase()}; whites stay white.` : "Each look in the style's own colors."}
+          {songColor && band ? " For this song, it takes the place of your band's colors." : ""}
+        </p>
+      </div>
+      <div className="song-own-row">
+        <strong>Intensity</strong>
+        <div className="song-own-intensity">
+          <input type="range" min={-2} max={2} step={1} value={intensity} onChange={(e) => onIntensity(Number(e.target.value))} aria-label="Intensity" aria-valuetext={level.label} />
+          <span className="song-own-ends" aria-hidden="true">
+            <span>Holding back</span>
+            <span>All out</span>
+          </span>
+        </div>
+        <p className="hint small">
+          <b>{level.label}.</b> {level.description}.
+        </p>
+      </div>
+    </div>
   );
 }
 

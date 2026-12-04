@@ -6,6 +6,7 @@
 import { isBlackout, newSection, patternSpeedOf, type Section } from "./model";
 import { colorById, moodById, PATTERNS, SONG_TEMPLATES, sectionTypeById, templateSections, type RGB } from "./presets";
 import { genreLooksFor } from "./library";
+import { recolorSong, withIntensity } from "./variety";
 
 /** One section of the plan: what kind it is, what it's called and how long it is. */
 export interface PlannedSection {
@@ -29,6 +30,10 @@ export interface SongPlan {
   bandColors?: string[];
   /** Above 0: a different take on the looks, within the same choices ("Shuffle the looks"). */
   shuffle?: number;
+  /** One main color the song is recolored around (in place of the band's colors, for this song). */
+  songColor?: string;
+  /** The style turned down (below 0) or up (above 0), -2 to 2. */
+  intensity?: number;
 }
 
 /** A vibe: the mood for each kind of section (`default` for any other). */
@@ -314,7 +319,8 @@ export function buildSong(plan: SongPlan, opts: { hasMovers: boolean }): Section
     peak.effects = { ...peak.effects, strobe: true, strobeColor: "look" };
   }
   if (has("ending")) sections.push({ ...newSection("blackout", plan.bpm), bars: 1, beatsPerBar: plan.beatsPerBar, transition: "snap" });
-  return plan.bandColors?.length ? withBandColors(sections, plan.bandColors) : sections;
+  const colored = plan.songColor ? recolorSong(sections, plan.songColor) : plan.bandColors?.length ? withBandColors(sections, plan.bandColors) : sections;
+  return withIntensity(colored, plan.intensity ?? 0);
 }
 
 /**

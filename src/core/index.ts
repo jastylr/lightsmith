@@ -15,6 +15,7 @@ export * from "./audio";
 export * from "./coach";
 export * from "./builder";
 export * from "./library";
+export * from "./variety";
 export * from "./stops";
 export * from "./folder";
 export * from "./click";

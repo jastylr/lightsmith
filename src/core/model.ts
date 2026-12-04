@@ -452,6 +452,10 @@ export interface BuildStyle {
   moments: string[];
   /** Up to three color IDs every look leans toward. */
   bandColors?: string[];
+  /** The song's own main color ("auto": the one that stands out from the rest of the set). */
+  songColor?: string;
+  /** The style turned down or up, -2 to 2. */
+  intensity?: number;
 }
 
 // ---------------------------------------------------------------------------
