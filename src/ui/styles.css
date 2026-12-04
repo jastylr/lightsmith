@@ -10990,3 +10990,73 @@ input[type="range"].recording-volume::-moz-range-thumb {
   padding-top: 0.45rem;
   padding-bottom: 0.45rem;
 }
+
+/* ------------------------------------------------------------- phone header, three rows */
+/* 1: the logo, centred and a size up, search on the right (a matching space on the left keeps
+   the logo in the middle); 2: undo, redo, new and save, with View mode at the right; 3: the steps. */
+@media (max-width: 640px) {
+  .rail::before {
+    content: "";
+    order: 0;
+    flex: 0 0 2.1rem;
+  }
+  .rail-head {
+    order: 1;
+    /* The whole first row but the two 2.1rem squares and their gaps, so the rest wraps below. */
+    flex: 1 1 calc(100% - 5.2rem);
+    display: flex;
+    justify-content: center;
+  }
+  .rail-head .logo-img {
+    width: 168px;
+    max-width: 100%;
+    height: auto;
+  }
+  .rail-search {
+    order: 2;
+    flex: 0 0 2.1rem;
+  }
+  .undo-bar {
+    order: 3;
+    flex: 0 0 auto;
+  }
+  .rail-level {
+    order: 4;
+    margin-left: auto;
+    padding: 0;
+  }
+  .rail-level .level-switch {
+    flex-direction: row;
+    align-items: center;
+  }
+  .rail-level .level-label {
+    display: none;
+  }
+  .rail-level .level-options button {
+    padding: 0.3rem 0.7rem;
+    font-size: 0.82rem;
+  }
+  .rail nav {
+    order: 5;
+  }
+  .rail-collapse {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  /* The four steps evenly across, each centred in its quarter. */
+  .rail-steps > li {
+    display: flex;
+    justify-content: center;
+  }
+  .rail-step {
+    width: 100%;
+    justify-content: center;
+  }
+  /* The song's tools wrap on a phone, so the divider after them only dangles. */
+  .song-actions {
+    border-right: 0;
+    padding-right: 0;
+    flex-wrap: wrap;
+  }
+}
