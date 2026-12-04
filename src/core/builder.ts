@@ -3,7 +3,7 @@
  * of section gets), an energy arc and a few signature moments, turned into
  * sections. Pure, so the builder's preview and its tests see the same song.
  */
-import { isBlackout, lookOf, newSection, patternSpeedOf, type BuildStyle, type Section, type SectionLook } from "./model";
+import { aimOf, isBlackout, lookOf, newSection, patternSpeedOf, UPRIGHT_TILT, type BuildStyle, type Rig, type Section, type SectionLook } from "./model";
 import { colorById, kindOf, moodById, PATTERNS, SONG_TEMPLATES, sectionTypeById, templateSections, type RGB } from "./presets";
 import { genreLooksFor } from "./library";
 import { intoPalette, mainColorOf, recolorSong, songPalette, withIntensity } from "./variety";
@@ -398,11 +398,54 @@ export function matchingLook(song: { bpm: number; sections: Section[]; build?: B
     if (made) {
       const look = lookOf(made);
       const palette = songPalette(lit.map((x) => x.s));
-      return { look: { ...look, colors: intoPalette(made.colors.length ? made.colors : moodById(made.mood).colors, palette), colorLayout: undefined }, from: "the song's style, in its colors" };
+      return { look: { ...look, colors: intoPalette(made.colors.length ? made.colors : moodById(made.mood).colors, palette), colorLayout: undefined, aim: nearAim(lit, at) }, from: "the song's style, in its colors" };
     }
   }
   const near = lit.filter((x) => x.i < at).at(-1)?.s ?? lit[0]?.s;
   if (!near) return null;
   const stock = newSection(type, song.bpm);
-  return { look: { ...lookOf(stock), colors: [...(near.colors.length ? near.colors : moodById(near.mood).colors)], colorLayout: undefined }, from: `the colors of ${near.name}` };
+  return { look: { ...lookOf(stock), colors: [...(near.colors.length ? near.colors : moodById(near.mood).colors)], colorLayout: undefined, aim: near.aim }, from: `the colors of ${near.name}` };
+}
+/** Where the heads point in the section before `at` (else the first), for a new section beside it. */
+const nearAim = (lit: { s: Section; i: number }[], at: number) => (lit.filter((x) => x.i < at).at(-1) ?? lit[0])?.s.aim;
+
+/** Whether a section's heads (any of them) point almost straight up, where their movement mostly spins the beams in place. */
+export function headsUpright(s: Section, rig: Pick<Rig, "fixtures" | "positions">): boolean {
+  return rig.fixtures.filter((f) => f.role === "mover").some((f) => Math.abs(aimOf(s, rig, f).tilt + (s.moverShape?.tiltNudge ?? 0) - 128) < UPRIGHT_TILT);
+}
+
+// Which saved positions suit which kinds of section, by their names (the band's own words).
+const AIM_WORDS: [RegExp, string[]][] = [
+  [/lead|guitar|solo|shred/i, ["solo"]],
+  [/crowd|audience|fans|sweep|out front|house/i, ["chorus", "postchorus", "solo"]],
+  [/sing|vocal|voice|front ?man|mic/i, ["verse", "prechorus"]],
+  [/drum|kit|band|stage|back|cross|x\b/i, ["intro", "outro", "bridge", "breakdown", "interlude"]],
+];
+const AIM_ORDER = ["chorus", "verse", "bridge", "solo", "intro", "prechorus", "interlude", "postchorus", "breakdown", "outro", "custom"];
+
+/**
+ * Sections whose heads would point almost straight up (no position of their own, and a home
+ * that points up) aimed from the rig's saved positions instead: a position whose name suits
+ * the kind of section ("Audience sweep" for a chorus, "On the lead" for a solo), else the
+ * positions in turn by kind, so each kind of section has its own and the song moves around.
+ * Positions that point up themselves aren't used. `only`: just these sections (any aim).
+ */
+export function aimSections(sections: Section[], rig: Pick<Rig, "fixtures" | "positions">, only?: Set<string>): Section[] {
+  const heads = rig.fixtures.filter((f) => f.role === "mover");
+  if (!heads.length) return sections;
+  const usable = (rig.positions ?? []).filter((p) => !headsUpright({ ...newSection("verse", 120), aim: p.id }, rig));
+  if (!usable.length) return sections;
+  const kinds = [...new Set(sections.map((s) => kindOf(s.type)))].sort((a, b) => AIM_ORDER.indexOf(a) - AIM_ORDER.indexOf(b));
+  const pick = new Map<string, string>();
+  let turn = 0;
+  for (const k of kinds) {
+    // The first rule for the kind that some position's name fits (a solo: "lead" before "crowd").
+    const named = AIM_WORDS.filter(([, ks]) => ks.includes(k)).map(([re]) => usable.find((p) => re.test(p.name))).find(Boolean);
+    pick.set(k, (named ?? usable[turn++ % usable.length]!).id);
+  }
+  return sections.map((s) => {
+    if (isBlackout(s)) return s;
+    if (only ? !only.has(s.id) : s.aim || !headsUpright(s, rig)) return s;
+    return { ...s, aim: pick.get(kindOf(s.type)) };
+  });
 }

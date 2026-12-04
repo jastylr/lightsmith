@@ -8,6 +8,7 @@
  */
 import { aimOf, isBlackout, moverTiming, newSection, sectionMs, UPRIGHT_TILT, type Rig, type Section, type ShowControl, type Song } from "./model";
 import { stopsPastEnd } from "./stops";
+import { aimSections, headsUpright } from "./builder";
 import type { ClickSettings } from "./click";
 import { COLOR_CHANGES, MOODS, MOVEMENTS, colorById, hexToRgb, moodById, patternById, type ColorChange } from "./presets";
 
@@ -236,13 +237,16 @@ function gigWarnings(song: Song, opts: CoachContext): CoachTip[] {
       if (heads.some((f) => Math.abs(aimOf(s, opts.rig!, f).tilt + (s.moverShape?.tiltNudge ?? 0) - 128) < UPRIGHT_TILT)) upright.push(s);
     }
     // One warning for every section where it happens (usually it's the home position, shared by all).
+    const ids = new Set(upright.map((s) => s.id));
+    const aimable = upright.length > 0 && aimSections(upright, opts.rig, ids).some((s, i) => s.aim !== upright[i]!.aim);
     if (upright.length) {
       const names = upright.length <= 3 ? listNames(upright.map((s) => s.name)) : `${upright.slice(0, 2).map((s) => s.name).join(", ")} and ${upright.length - 2} more`;
       warn({
         id: "upright",
         sectionId: upright[0]!.id,
         title: `In ${names}, the moving heads point almost straight up`,
-        detail: "So their movement mostly spins the beams in place. Point them at the stage or over the crowd: the home position on the Stage page, or Where they point on a section's Motion tab.",
+        detail: `So their movement mostly spins the beams in place. Point them at the stage or over the crowd: the home position on the Stage page, or Where they point on a section's Motion tab.${aimable ? " Or let Lightsmith aim them from your saved positions, one for each kind of section." : ""}`,
+        ...(aimable ? { fix: { label: "Aim them from my positions", apply: (song: Song) => ({ ...song, sections: aimSections(song.sections, opts.rig!, new Set(song.sections.filter((x) => !isBlackout(x) && headsUpright(x, opts.rig!)).map((x) => x.id))) }) } } : {}),
       });
     }
   }

@@ -12,6 +12,7 @@ import {
   templateSections,
   VIBES,
   buildSong,
+  aimSections,
   colorById,
   INTENSITIES,
   SONG_COLORS,
@@ -196,7 +197,8 @@ export function SongBuilder({
     return standOutColor((c) => buildSong({ ...plan, songColor: c }, { hasMovers }), others.map((x) => x.sections), near);
   }, [songColor, bpm, beatsPerBar, sections, vibe, genre, route, arc, moments, band, shuffle, intensity, hasMovers, others]); // eslint-disable-line react-hooks/exhaustive-deps
   const color = songColor === "auto" ? autoColor : songColor || undefined;
-  const built = useMemo(() => buildSong({ ...plan, songColor: color }, { hasMovers }), [bpm, beatsPerBar, sections, vibe, genre, route, arc, moments, band, shuffle, intensity, color, hasMovers]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Heads that would point straight up (no position, and a home pointing up) aimed from the rig's saved positions.
+  const built = useMemo(() => aimSections(buildSong({ ...plan, songColor: color }, { hasMovers }), rig), [bpm, beatsPerBar, sections, vibe, genre, route, arc, moments, band, shuffle, intensity, color, hasMovers, rig]); // eslint-disable-line react-hooks/exhaustive-deps
   const style: BuildStyle = { route, ...(route === "genre" ? { genre } : {}), vibe, arc, moments, ...(band.length ? { bandColors: band } : {}), ...(songColor ? { songColor } : {}), ...(color ? { colorUsed: color } : {}), ...(intensity ? { intensity } : {}) };
   const madeBefore = songs.filter((x) => x.id !== song.id && x.build);
   const useStyleOf = (id: string) => {

@@ -128,3 +128,36 @@ test("an interlude added to a yellow and lime song takes those colors, not the o
   const turned = recolorSong([mk("verse", "A", 16, ["red", "white"]), mk("outro", "B", 8, ["plum", "white"])], "yellow");
   assert.notEqual(turned[1]!.colors[0], "plum");
 });
+
+test("heads that would point straight up are aimed from the rig's saved positions, by kind", async () => {
+  const { aimSections, headsUpright, coachSong: coachTips, newSection } = await import("../src/core");
+  // The band's rig: two heads whose home points straight up, and their saved positions.
+  const head = (fixtureId: number) => ({ fixtureId, role: "mover", home: { pan: 128, tilt: 128 } }) as any;
+  const rig = {
+    fixtures: [head(6), head(7)],
+    positions: [
+      { id: "x", name: "X over the drums", aims: { "6": { pan: 42, tilt: 70 }, "7": { pan: 42, tilt: 70 } } },
+      { id: "aud", name: "Audience sweep", aims: { "6": { pan: 77, tilt: 78 }, "7": { pan: 77, tilt: 78 } } },
+      { id: "up", name: "Straight up", aims: { "6": { pan: 128, tilt: 128 }, "7": { pan: 128, tilt: 128 } } },
+      { id: "lead", name: "On the lead", aims: { "6": { pan: 47, tilt: 74 }, "7": { pan: 47, tilt: 74 } } },
+      { id: "sing", name: "On the singer", aims: { "6": { pan: 47, tilt: 74 }, "7": { pan: 47, tilt: 74 } } },
+    ],
+  };
+  const song = buildSong(plan({ sections: [
+    { type: "verse", name: "Verse 1", bars: 16 }, { type: "chorus", name: "Chorus 1", bars: 16 }, { type: "interlude", name: "Interlude", bars: 8 },
+    { type: "solo", name: "Solo", bars: 16 }, { type: "outro", name: "Outro", bars: 8 },
+  ] }), { hasMovers: true });
+  assert.ok(song.every((s) => headsUpright(s, rig)), "built at home, every section points up");
+  const aimed = aimSections(song, rig);
+  assert.deepEqual(aimed.map((s) => s.aim), ["sing", "aud", "x", "lead", "x"]);
+  assert.ok(aimed.every((s) => !headsUpright(s, rig)));
+  // A section with its own position keeps it.
+  assert.equal(aimSections([{ ...song[0]!, aim: "up" }], rig)[0]!.aim, "up");
+  // The coach's warning comes with a fix that does the same.
+  const tip = coachTips({ id: "u", title: "U", bpm: 140, sections: song } as any, { hasMovers: true, rig }).find((t) => t.id === "upright")!;
+  assert.ok(tip.fix);
+  assert.ok(tip.fix!.apply({ id: "u", title: "U", bpm: 140, sections: song } as any).sections.every((s) => !headsUpright(s, rig)));
+  // No positions that point anywhere else: nothing to aim with.
+  assert.deepEqual(aimSections(song, { ...rig, positions: [rig.positions[2]!] }), song);
+  void newSection;
+});
