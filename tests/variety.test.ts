@@ -62,3 +62,30 @@ test("stand out picks a song color the rest of the set doesn't use", () => {
   assert.equal(standOutColor(make, [make("cyan"), make("green")]), undefined);
   assert.ok(colorsOf(make(pick)).length > 0);
 });
+
+test("interlude and post-chorus: their own kinds, borrowing looks from a bridge and a chorus", async () => {
+  const { genreLooksFor, kindOf, sectionTypeById, ARCS } = await import("../src/core");
+  assert.equal(sectionTypeById("interlude").label, "Interlude");
+  assert.equal(kindOf("interlude"), "bridge");
+  assert.equal(kindOf("postchorus"), "chorus");
+  for (const g of GENRES) {
+    assert.ok(genreLooksFor(g.id, "interlude").length > 0, `${g.id} has looks for an interlude`);
+    assert.ok(genreLooksFor(g.id, "postchorus").every((l) => l.roles.includes("chorus") || l.roles.includes("postchorus")));
+  }
+  const sections = [
+    { type: "verse", name: "Verse", bars: 16 },
+    { type: "chorus", name: "Chorus", bars: 16 },
+    { type: "postchorus", name: "Post-Chorus", bars: 8 },
+    { type: "interlude", name: "Interlude", bars: 8 },
+    { type: "solo", name: "Solo", bars: 16 },
+  ];
+  const song = buildSong(plan({ sections }), { hasMovers: true });
+  assert.deepEqual(song.map((s) => s.type), sections.map((s) => s.type));
+  // A post-chorus is as big as the chorus; an interlude sits between the verse and the chorus.
+  const e = ARCS.find((a) => a.id === "punch")!.energies(sections);
+  assert.equal(e[2], e[1]);
+  assert.ok(e[3]! > e[0]! && e[3]! < e[1]!);
+  // By vibe, an interlude takes the vibe's bridge mood.
+  const byVibe = buildSong(plan({ genre: undefined, vibe: "rock", sections }), { hasMovers: false });
+  assert.equal(byVibe[3]!.mood, VIBES.find((v) => v.id === "rock")!.moods.bridge);
+});

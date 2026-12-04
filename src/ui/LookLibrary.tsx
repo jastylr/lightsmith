@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { GENRES, applyLibraryLook, libraryFor, moodById, patternById, MOVEMENTS, sectionTypeById, type LibraryLook, type Rig, type Section, type Sequence } from "../core";
+import { GENRES, applyLibraryLook, kindOf, libraryFor, moodById, patternById, MOVEMENTS, sectionTypeById, type LibraryLook, type Rig, type Section, type Sequence } from "../core";
 import { cssColor } from "./ColorPicker";
 import { Icon } from "./icons";
 import { StagePreview } from "./StagePreview";
@@ -40,7 +40,7 @@ export function LookLibraryDialog({ s, rig, sequences, onApply, onClose }: { s: 
 
   const kind = sectionTypeById(s.type).label;
   const all = libraryFor(genre === "classic" ? undefined : genre, onlyKind ? s.type : undefined).filter((l) => genre !== "classic" || l.genres.includes("classic"));
-  const suits = (l: LibraryLook) => l.roles.includes(s.type) || (s.type === "prechorus" && l.roles.includes("bridge")) || (s.type === "breakdown" && l.roles.includes("bridge"));
+  const suits = (l: LibraryLook) => l.roles.includes(s.type) || l.roles.includes(kindOf(s.type)) || (s.type === "interlude" && l.roles.includes("solo")) || (s.type === "prechorus" && l.roles.includes("bridge")) || (s.type === "breakdown" && l.roles.includes("bridge"));
   const filtered = onlyKind ? all.filter(suits) : all;
   // Nothing made for this kind in this genre: show the genre's others rather than an empty page.
   const fellBack = onlyKind && filtered.length === 0;

@@ -4,7 +4,7 @@
  * sections. Pure, so the builder's preview and its tests see the same song.
  */
 import { isBlackout, newSection, patternSpeedOf, type Section } from "./model";
-import { colorById, moodById, PATTERNS, SONG_TEMPLATES, sectionTypeById, templateSections, type RGB } from "./presets";
+import { colorById, kindOf, moodById, PATTERNS, SONG_TEMPLATES, sectionTypeById, templateSections, type RGB } from "./presets";
 import { genreLooksFor } from "./library";
 import { recolorSong, withIntensity } from "./variety";
 
@@ -92,7 +92,9 @@ export interface Arc {
 }
 
 const clamp = (n: number) => Math.max(1, Math.min(5, Math.round(n)));
-const BASE: Record<string, number> = { intro: 2, verse: 2, prechorus: 3, chorus: 4, bridge: 3, solo: 5, breakdown: 1, outro: 2, custom: 3, blackout: 1 };
+const BASE: Record<string, number> = { intro: 2, verse: 2, prechorus: 3, chorus: 4, postchorus: 4, bridge: 3, interlude: 3, solo: 5, breakdown: 1, outro: 2, custom: 3, blackout: 1 };
+/** A chorus, post-chorus or solo: the big parts. */
+const isBig = (type: string) => kindOf(type) === "chorus" || type === "solo";
 const lastIndexOf = (xs: PlannedSection[], type: string) => xs.map((x) => x.type).lastIndexOf(type);
 
 export const ARCS: Arc[] = [
@@ -112,7 +114,7 @@ export const ARCS: Arc[] = [
     energies: (xs) =>
       xs.map((x, i) => {
         if (x.type === "outro" && i === xs.length - 1) return 2;
-        const lift = x.type === "chorus" || x.type === "solo" ? 1 : 0;
+        const lift = isBig(x.type) ? 1 : 0;
         return clamp(1 + (3 * i) / Math.max(1, xs.length - 1) + lift);
       }),
   },
@@ -120,7 +122,7 @@ export const ARCS: Arc[] = [
     id: "steady",
     label: "Steady groove",
     description: "An even feel, the choruses a step up",
-    energies: (xs) => xs.map((x) => (x.type === "chorus" || x.type === "solo" ? 4 : x.type === "intro" || x.type === "outro" || x.type === "breakdown" ? 2 : 3)),
+    energies: (xs) => xs.map((x) => (isBig(x.type) ? 4 : x.type === "intro" || x.type === "outro" || x.type === "breakdown" ? 2 : 3)),
   },
   {
     id: "finish",
@@ -130,14 +132,14 @@ export const ARCS: Arc[] = [
       xs.map((x, i) => {
         if (x.type === "outro" && i === xs.length - 1) return 3;
         const late = i >= Math.floor((xs.length * 2) / 3);
-        return clamp((BASE[x.type] ?? 3) - (late ? -1 : 1) + (late && (x.type === "chorus" || x.type === "solo") ? 1 : 0));
+        return clamp((BASE[x.type] ?? 3) - (late ? -1 : 1) + (late && (isBig(x.type)) ? 1 : 0));
       }),
   },
   {
     id: "quietLoud",
     label: "Quiet, loud, quiet",
     description: "Hushed verses, choruses that explode, then it drops away again",
-    energies: (xs) => xs.map((x) => (x.type === "chorus" || x.type === "solo" ? 5 : x.type === "prechorus" ? 3 : x.type === "verse" || x.type === "custom" ? 2 : 1)),
+    energies: (xs) => xs.map((x) => (isBig(x.type) ? 5 : x.type === "prechorus" ? 3 : x.type === "verse" || x.type === "custom" || x.type === "interlude" ? 2 : 1)),
   },
   {
     id: "twoPeaks",
@@ -146,7 +148,7 @@ export const ARCS: Arc[] = [
     energies: (xs) => {
       const mid = Math.floor(xs.length / 2);
       return xs.map((x, i) => {
-        const big = x.type === "chorus" || x.type === "solo";
+        const big = isBig(x.type);
         if (i === xs.length - 1 && x.type === "outro") return 2;
         if (i < mid) return clamp(1 + (3 * i) / Math.max(1, mid) + (big ? 1 : 0));
         if (i <= mid + 1 && !big) return 2;
@@ -287,7 +289,7 @@ export function buildSong(plan: SongPlan, opts: { hasMovers: boolean }): Section
     const looks = plan.genre ? genreLooksFor(plan.genre, p.type) : [];
     const fromGenre = looks[roll % Math.max(1, looks.length)];
     if (fromGenre) return { ...base, ...structuredClone(fromGenre.look), energy };
-    const mood = vibe.moods[p.type] ?? vibe.moods.default ?? s.mood;
+    const mood = vibe.moods[p.type] ?? vibe.moods[kindOf(p.type)] ?? vibe.moods.default ?? s.mood;
     const plain = p.type === "intro" || p.type === "outro" || p.type === "breakdown";
     return {
       ...base,

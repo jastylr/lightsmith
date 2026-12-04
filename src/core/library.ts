@@ -5,7 +5,7 @@
  * section's own lights, chasers, aim and cues alone.
  */
 import { newSection, type Section } from "./model";
-import type { ColorChange, EffectId, MoverSpread } from "./presets";
+import { kindOf, type ColorChange, type EffectId, type MoverSpread } from "./presets";
 
 export interface Genre {
   id: string;
@@ -330,7 +330,7 @@ export function libraryFor(genre: string | undefined, role?: string): LibraryLoo
   // The genre's own looks before the classics.
   inGenre.sort((a, b) => Number(a.genres.includes("classic")) - Number(b.genres.includes("classic")));
   if (!role) return inGenre;
-  const fits = (l: LibraryLook) => l.roles.includes(role) || (role === "prechorus" && l.roles.includes("bridge")) || (role === "breakdown" && l.roles.includes("bridge"));
+  const fits = (l: LibraryLook) => l.roles.includes(role) || l.roles.includes(kindOf(role)) || (role === "interlude" && l.roles.includes("solo")) || (role === "prechorus" && l.roles.includes("bridge")) || (role === "breakdown" && l.roles.includes("bridge"));
   return [...inGenre.filter(fits), ...inGenre.filter((l) => !fits(l))];
 }
 
@@ -343,7 +343,7 @@ export function genreLookFor(genre: string, role: string): LibraryLook | undefin
 export function genreLooksFor(genre: string, role: string): LibraryLook[] {
   if (!genre || genre === "any") return [];
   const own = LIBRARY.filter((l) => l.genres.includes(genre));
-  const alias: Record<string, string[]> = { prechorus: ["prechorus", "bridge", "verse"], breakdown: ["breakdown", "bridge"], custom: ["verse"], bridge: ["bridge", "breakdown"] };
+  const alias: Record<string, string[]> = { prechorus: ["prechorus", "bridge", "verse"], breakdown: ["breakdown", "bridge"], custom: ["verse"], bridge: ["bridge", "breakdown"], interlude: ["interlude", "bridge", "solo", "verse"], postchorus: ["postchorus", "chorus"] };
   for (const r of alias[role] ?? [role]) {
     const hits = own.filter((l) => l.roles.includes(r));
     if (hits.length) return hits;

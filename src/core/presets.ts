@@ -252,6 +252,8 @@ export interface SectionTypePreset {
   energy: number;
   bars: number;
   transition: "snap" | "fade" | "build";
+  /** The kind it borrows looks and moods from where nothing is made for it (an interlude, a bridge's). */
+  like?: string;
 }
 
 export const SECTION_TYPES: SectionTypePreset[] = [
@@ -259,7 +261,9 @@ export const SECTION_TYPES: SectionTypePreset[] = [
   { id: "verse", label: "Verse", mood: "moody", energy: 2, bars: 16, transition: "fade" },
   { id: "prechorus", label: "Pre-Chorus", mood: "warm", energy: 3, bars: 8, transition: "build" },
   { id: "chorus", label: "Chorus", mood: "lively", energy: 4, bars: 16, transition: "snap" },
+  { id: "postchorus", label: "Post-Chorus", mood: "energetic", energy: 4, bars: 8, transition: "snap", like: "chorus" },
   { id: "bridge", label: "Bridge", mood: "energetic", energy: 4, bars: 8, transition: "snap" },
+  { id: "interlude", label: "Interlude", mood: "lively", energy: 3, bars: 8, transition: "snap", like: "bridge" },
   { id: "solo", label: "Solo", mood: "colorful", energy: 5, bars: 16, transition: "snap" },
   { id: "breakdown", label: "Breakdown", mood: "dark", energy: 1, bars: 8, transition: "fade" },
   { id: "outro", label: "Outro", mood: "dark", energy: 2, bars: 8, transition: "fade" },
@@ -270,6 +274,9 @@ export const SECTION_TYPES: SectionTypePreset[] = [
 export function sectionTypeById(id: string): SectionTypePreset {
   return SECTION_TYPES.find((s) => s.id === id) ?? SECTION_TYPES[SECTION_TYPES.length - 1]!;
 }
+
+/** The kind a section acts as, for looks, moods and energy: its own, or the one it's like (an interlude: a bridge). */
+export const kindOf = (type: string) => SECTION_TYPES.find((s) => s.id === type)?.like ?? type;
 
 /** Optional starting structures for a new song. */
 export interface SongTemplate {
