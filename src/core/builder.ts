@@ -3,10 +3,10 @@
  * of section gets), an energy arc and a few signature moments, turned into
  * sections. Pure, so the builder's preview and its tests see the same song.
  */
-import { isBlackout, newSection, patternSpeedOf, type Section } from "./model";
+import { isBlackout, lookOf, newSection, patternSpeedOf, type BuildStyle, type Section, type SectionLook } from "./model";
 import { colorById, kindOf, moodById, PATTERNS, SONG_TEMPLATES, sectionTypeById, templateSections, type RGB } from "./presets";
 import { genreLooksFor } from "./library";
-import { recolorSong, withIntensity } from "./variety";
+import { mainColorOf, recolorSong, withIntensity } from "./variety";
 
 /** One section of the plan: what kind it is, what it's called and how long it is. */
 export interface PlannedSection {
@@ -371,4 +371,32 @@ function hsvOf([r, g, b]: RGB): { h: number; s: number } {
   let h = 0;
   if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return { h: (h * 60 + 360) % 360, s: max ? d / max : 0 };
+}
+
+/**
+ * The look for a new section of `type` going in at `at`, so it fits the song rather than
+ * arriving in its kind's stock colors: a section of the same kind in the song (the nearest),
+ * else the song's Song Builder style for that kind (in the song's own color), else the stock
+ * look in the colors of the section before it. `from` says which, for the person adding it.
+ */
+export function matchingLook(song: { bpm: number; sections: Section[]; build?: BuildStyle }, type: string, at: number, opts: { hasMovers: boolean }): { look: SectionLook; from: string } | null {
+  if (type === "blackout") return null;
+  const lit = song.sections.map((s, i) => ({ s, i })).filter((x) => !isBlackout(x.s));
+  const same = lit.filter((x) => x.s.type === type).sort((a, b) => Math.abs(a.i - at) - Math.abs(b.i - at))[0];
+  if (same) return { look: lookOf(same.s), from: `the same look as ${same.s.name}` };
+  const b = song.build;
+  if (b && lit.length) {
+    const { sections } = planFromSong(song.sections, song.bpm);
+    const k = Math.min(at, sections.length);
+    const fresh = newSection(type, song.bpm);
+    sections.splice(k, 0, { type, name: fresh.name, bars: fresh.bars });
+    const color = b.colorUsed ?? (b.songColor && b.songColor !== "auto" ? b.songColor : b.songColor === "auto" ? mainColorOf(lit.map((x) => x.s)) : undefined);
+    const built = buildSong({ bpm: song.bpm, beatsPerBar: song.sections[0]?.beatsPerBar ?? 4, sections, vibe: b.vibe, genre: b.route === "genre" ? b.genre : undefined, arc: b.arc, moments: [], bandColors: b.bandColors, songColor: color, intensity: b.intensity }, opts);
+    const made = built[k];
+    if (made) return { look: lookOf(made), from: "the song's style" };
+  }
+  const near = lit.filter((x) => x.i < at).at(-1)?.s ?? lit[0]?.s;
+  if (!near) return null;
+  const stock = newSection(type, song.bpm);
+  return { look: { ...lookOf(stock), colors: [...(near.colors.length ? near.colors : moodById(near.mood).colors)], colorLayout: undefined }, from: `the colors of ${near.name}` };
 }

@@ -52,6 +52,7 @@ import {
   recordingMs,
   timelineMs,
   applyLook,
+  matchingLook,
   copyLook,
   copiedStops,
   moverTiming,
@@ -343,21 +344,38 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
    * end (before a closing blackout, which stays last). It takes its neighbor's tempo and
    * time signature, so it fits a song that changes tempo.
    */
-  const insert = (make: (bpm: number) => Section, where: AddPlace = "end") => {
+  const insert = (make: (bpm: number, at: number) => Section, where: AddPlace = "end") => {
     const all = song.sections;
     const sel = all.findIndex((x) => x.id === selected);
     const lastDark = all.length > 1 && isBlackout(all.at(-1)!) ? all.length - 1 : all.length;
     let at = where === "before" && sel >= 0 ? sel : where === "after" && sel >= 0 ? sel + 1 : lastDark;
-    const fresh = make(song.bpm);
     // Nothing but another blackout goes after the song's closing blackout.
-    if (at > lastDark && !isBlackout(fresh)) at = lastDark;
+    if (at > lastDark && !isBlackout(newSection(typeOfNext.current, song.bpm))) at = lastDark;
+    const fresh = make(song.bpm, at);
     const near = all[Math.max(0, at - 1)] ?? all[at];
     const s: Section = near && !isBlackout(near) ? { ...fresh, bpm: near.bpm, beatsPerBar: near.beatsPerBar } : fresh;
     set({ sections: [...all.slice(0, at), s, ...all.slice(at)] });
     setSelected(s.id);
   };
-  const add = (type: string, where?: AddPlace) => insert((bpm) => newSection(type, bpm), where);
-  const addFromPreset = (p: LookPreset, where?: AddPlace) => insert((bpm) => applyLook(newSection(p.type, bpm), p), where);
+  const typeOfNext = useRef("custom");
+  // A plain new section matches the song: another section of its kind, else the song's Song
+  // Builder style, else its stock look in the colors of the section before it.
+  const add = (type: string, where?: AddPlace, match = true) => {
+    typeOfNext.current = type;
+    let said = "";
+    insert((bpm, at) => {
+      const s = newSection(type, bpm);
+      const m = match && song.sections.length ? matchingLook(song, type, at, { hasMovers: store.project.rig.fixtures.some((f) => f.role === "mover") }) : null;
+      if (!m) return s;
+      said = m.from;
+      return applyLook(s, { id: "", name: "", type, look: m.look });
+    }, where);
+    if (said) toast(`Added ${sectionTypeById(type).label}, with ${said}`);
+  };
+  const addFromPreset = (p: LookPreset, where?: AddPlace) => {
+    typeOfNext.current = p.type;
+    insert((bpm) => applyLook(newSection(p.type, bpm), p), where);
+  };
   const duplicate = (s: Section) => {
     const i = song.sections.findIndex((x) => x.id === s.id);
     // A copy doesn't take the section's own MIDI trigger: two sections can't answer one pad.
@@ -780,8 +798,9 @@ function SongStarter({ onAdd, onTemplate, onBuild }: { onAdd: (type: string) => 
 /** Where a new section goes: before or after the selected one, or at the end (before a closing blackout). */
 type AddPlace = "before" | "after" | "end";
 const ADD_PLACE_KEY = "lightsmith.addPlace.v1";
+const ADD_MATCH_KEY = "lightsmith.addMatch.v1";
 
-function AddSectionMenu({ onAdd, presets = [], onAddPreset, selected, closing }: { onAdd: (type: string, where?: AddPlace) => void; presets?: LookPreset[]; onAddPreset?: (p: LookPreset, where?: AddPlace) => void; selected?: Section; closing?: Section }) {
+function AddSectionMenu({ onAdd, presets = [], onAddPreset, selected, closing }: { onAdd: (type: string, where?: AddPlace, match?: boolean) => void; presets?: LookPreset[]; onAddPreset?: (p: LookPreset, where?: AddPlace) => void; selected?: Section; closing?: Section }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
@@ -797,6 +816,21 @@ function AddSectionMenu({ onAdd, presets = [], onAddPreset, selected, closing }:
     setPlace(p);
     try {
       localStorage.setItem(ADD_PLACE_KEY, p);
+    } catch {
+      /* not remembered */
+    }
+  };
+  const [match, setMatch] = useState(() => {
+    try {
+      return localStorage.getItem(ADD_MATCH_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const chooseMatch = (on: boolean) => {
+    setMatch(on);
+    try {
+      localStorage.setItem(ADD_MATCH_KEY, on ? "1" : "0");
     } catch {
       /* not remembered */
     }
@@ -825,6 +859,9 @@ function AddSectionMenu({ onAdd, presets = [], onAddPreset, selected, closing }:
               ]}
             />
             <small>{where === "end" ? (closing ? `At the end, before the closing ${closing.name}` : "At the end of the song") : `${where === "before" ? "Before" : "After"} ${selected!.name}`}</small>
+            <label className="check-inline add-match" title="On: the new section copies another section of its kind in this song, else takes the song's Song Builder style, else the colors of the section before it. Off: the kind's stock look.">
+              <input type="checkbox" checked={match} onChange={(e) => chooseMatch(e.target.checked)} /> Match the song's look
+            </label>
           </div>
           {[...SECTION_TYPES.filter((t) => t.id === "blackout"), ...SECTION_TYPES.filter((t) => t.id !== "blackout")].map((t) => (
             <button
@@ -832,7 +869,7 @@ function AddSectionMenu({ onAdd, presets = [], onAddPreset, selected, closing }:
               role="menuitem"
               className={t.id === "blackout" ? "menu-blackout" : undefined}
               onClick={() => {
-                onAdd(t.id, where);
+                onAdd(t.id, where, match);
                 setOpen(false);
               }}
             >

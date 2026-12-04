@@ -89,3 +89,27 @@ test("interlude and post-chorus: their own kinds, borrowing looks from a bridge 
   const byVibe = buildSong(plan({ genre: undefined, vibe: "rock", sections }), { hasMovers: false });
   assert.equal(byVibe[3]!.mood, VIBES.find((v) => v.id === "rock")!.moods.bridge);
 });
+
+test("a new section matches the song: its kind's look in the song, else the song's style, else its neighbor's colors", async () => {
+  const { matchingLook, newSection, mainColorOf: main } = await import("../src/core");
+  const style = { route: "genre" as const, genre: "metal", vibe: "rock", arc: "punch", moments: [], songColor: "auto", colorUsed: "blue" };
+  const sections = buildSong(plan({ songColor: "blue" }), { hasMovers: true });
+  const song = { bpm: 140, sections, build: style };
+  // Another chorus: the same look as the nearest chorus.
+  const chorus = matchingLook(song, "chorus", 3, { hasMovers: true })!;
+  const nearest = sections.filter((s) => s.type === "chorus")[0]!;
+  assert.match(chorus.from, /same look as/);
+  assert.deepEqual(chorus.look.colors, nearest.colors);
+  // An interlude (none in the song): the style's look for it, in the song's blue.
+  const inter = matchingLook(song, "interlude", 3, { hasMovers: true })!;
+  assert.equal(inter.from, "the song's style");
+  const withIt = [...sections.slice(0, 3), { ...newSection("interlude", 140), ...inter.look }, ...sections.slice(3)];
+  assert.ok(inter.look.colors!.length > 0);
+  assert.equal(main(withIt), main(sections), "the song keeps its main color");
+  // A hand-made song: the stock look in the colors of the section before it.
+  const hand = { bpm: 120, sections: [{ ...newSection("verse", 120), colors: ["teal", "white"], name: "Verse" }] };
+  const solo = matchingLook(hand, "solo", 1, { hasMovers: false })!;
+  assert.deepEqual(solo.look.colors, ["teal", "white"]);
+  assert.equal(solo.look.energy, newSection("solo", 120).energy);
+  assert.equal(matchingLook(hand, "blackout", 1, { hasMovers: false }), null);
+});

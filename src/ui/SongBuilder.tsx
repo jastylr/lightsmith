@@ -197,7 +197,7 @@ export function SongBuilder({
   }, [songColor, bpm, beatsPerBar, sections, vibe, genre, route, arc, moments, band, shuffle, intensity, hasMovers, others]); // eslint-disable-line react-hooks/exhaustive-deps
   const color = songColor === "auto" ? autoColor : songColor || undefined;
   const built = useMemo(() => buildSong({ ...plan, songColor: color }, { hasMovers }), [bpm, beatsPerBar, sections, vibe, genre, route, arc, moments, band, shuffle, intensity, color, hasMovers]); // eslint-disable-line react-hooks/exhaustive-deps
-  const style: BuildStyle = { route, ...(route === "genre" ? { genre } : {}), vibe, arc, moments, ...(band.length ? { bandColors: band } : {}), ...(songColor ? { songColor } : {}), ...(intensity ? { intensity } : {}) };
+  const style: BuildStyle = { route, ...(route === "genre" ? { genre } : {}), vibe, arc, moments, ...(band.length ? { bandColors: band } : {}), ...(songColor ? { songColor } : {}), ...(color ? { colorUsed: color } : {}), ...(intensity ? { intensity } : {}) };
   const madeBefore = songs.filter((x) => x.id !== song.id && x.build);
   const useStyleOf = (id: string) => {
     const b = songs.find((x) => x.id === id)?.build;

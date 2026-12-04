@@ -454,6 +454,8 @@ export interface BuildStyle {
   bandColors?: string[];
   /** The song's own main color ("auto": the one that stands out from the rest of the set). */
   songColor?: string;
+  /** The main color it was built in, when it was recolored (what "auto" picked). */
+  colorUsed?: string;
   /** The style turned down or up, -2 to 2. */
   intensity?: number;
 }
