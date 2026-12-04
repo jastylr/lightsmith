@@ -382,3 +382,30 @@ test("a Fade out fades to dark over its length and stays dark; a Fade in is dark
   // Named as what they are.
   assert.equal(stopLabel(stopsOf({ ...base, stops: [{ ...newStop(8, 4), id: "o", style: "fadeout" }] })[0]!), "Fade out");
 });
+
+test("a pattern event runs another pattern on the backdrop for its length, then the section's own comes back", () => {
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const s: Section = { ...newSection("verse", 120), bars: 4, beatsPerBar: 4, pattern: "drift", stops: [{ ...newStop(4, 4), id: "p", style: "pattern", pattern: "stripes", patternSpeed: 2 }] };
+  // It changes only the backdrop: everything else runs straight through.
+  const touched = touchedLights(s, rig);
+  const backdrop = rig.fixtures.filter((f) => f.role === "backdrop").map((f) => f.fixtureId);
+  assert.ok(touched !== "all" && backdrop.every((id) => touched.has(id)) && touched.size === backdrop.length);
+  const phases = sectionPhases(s);
+  assert.equal(phases.length, 3);
+  const during = phaseLook(s, phases[1]!, 1, [s], rig)!;
+  assert.equal(during.pattern, "stripes");
+  assert.equal(during.patternSpeed, 2);
+  assert.equal(phaseLook(s, phases[2]!, 2, [s], rig)!.pattern, "drift", "the section's own pattern after it");
+  // In the show: the stretch with the event has a Stripes matrix, the rest the section's Noise.
+  generateSong({ ws, profiles, rig, song: { id: "x", title: "X", bpm: 120, sections: [s] } });
+  const xml = serializeWorkspace(ws);
+  const algs = [...xml.matchAll(/Type="RGBMatrix" Name="([^"]*)"[\s\S]*?<Algorithm Type="Script">([^<]*)</g)].map((m) => m[2]);
+  assert.ok(algs.includes("Stripes") && algs.includes("Noise"), algs.join());
+});

@@ -4154,7 +4154,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                                 edit(st.id, { lights: lights.filter((l) => l.role === "backdrop").map((l) => l.id), ...(fits ? {} : { style: "flash", length: Math.min(st.length, 1) }) });
                               }}
                               options={[
-                                { value: "all", label: "Every light" },
+                                { value: "all", label: st.style === "pattern" ? "The pattern's lights" : "Every light", ...(st.style === "pattern" ? { title: "The lights the section's pattern runs on (the backdrop, unless you changed them on the Look tab)" } : {}) },
                                 { value: "some", label: "Chosen lights" },
                               ]}
                             />
@@ -4174,6 +4174,8 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                               // A flash is short: start it at a sixteenth (lengthen it if you like).
                               ...(style === "flash" && st.length > 1 ? { length: 0.25 } : {}),
                               ...(style === "color" && !st.color ? { color: "white", level: 1 } : {}),
+                              // A pattern event starts as one that contrasts with the section's own.
+                              ...(style === "pattern" && !st.pattern ? { pattern: (s.pattern === "mood" ? moodById(s.mood).pattern : s.pattern) === "stripes" ? "waves" : "stripes", color: undefined } : {}),
                               ...(style === "level" && st.level === undefined ? { level: 0.3 } : {}),
                               ...(style === "chaser" && !st.chaser && sequences[0] ? { chaser: sequences[0].id } : {}),
                               // A chaser's own steps say which lights it lights.
@@ -4208,6 +4210,31 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                             <span className="muted">No chasers yet</span>
                           )}
                         </Row>
+                      )}
+                      {st.style === "pattern" && (
+                        <>
+                          <Row label="Pattern" hint={patternById(st.pattern ?? "stripes").description}>
+                            <Dropdown label="The pattern the event runs" value={st.pattern ?? "stripes"} options={PATTERNS.map((p) => ({ value: p.id, label: p.label, description: p.description }))} onChange={(pattern: string) => edit(st.id, { pattern })} className="wide" />
+                          </Row>
+                          <Row label="Speed" hint={st.patternSpeed ? undefined : "Auto follows the section's energy"}>
+                            <Segmented
+                              label="The event's pattern speed"
+                              value={st.patternSpeed ? String(st.patternSpeed) : "auto"}
+                              onChange={(v: string) => edit(st.id, { patternSpeed: v === "auto" ? undefined : Number(v) })}
+                              options={[{ value: "auto", label: "Auto" }, ...PATTERN_SPEEDS.map((x) => ({ value: String(x.speed), label: x.label, title: x.hint }))]}
+                            />
+                          </Row>
+                          <Row label="Colors" hint={st.color ? colorById(st.color).label : `${s.name}'s colors`}>
+                            <span className="event-colors" role="radiogroup" aria-label="The pattern's color">
+                              <button type="button" role="radio" aria-checked={!st.color} className={!st.color ? "chip on" : "chip"} onClick={() => edit(st.id, { color: undefined })}>
+                                The section's
+                              </button>
+                              {COLORS.map((c) => (
+                                <button key={c.id} type="button" role="radio" aria-checked={st.color === c.id} aria-label={c.label} title={c.label} className={st.color === c.id ? "event-swatch on" : "event-swatch"} style={{ background: cssColor(c.id) }} onClick={() => edit(st.id, { color: c.id })} />
+                              ))}
+                            </span>
+                          </Row>
+                        </>
                       )}
                       {st.style === "flash" && (
                         <Row label="Flash color">

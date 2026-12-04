@@ -9,9 +9,9 @@
 import { applyLibraryLook, LIBRARY } from "./library";
 import { lightLevels, LOOK_KEYS, newId, newSection, sectionMs, type Rig, type Section, type Side } from "./model";
 import { colorById, moodById } from "./presets";
-import { focusLights } from "./rig";
+import { focusLights, patternTargets } from "./rig";
 
-export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "focus" | "look" | "color" | "level" | "chaser" | "fadeout" | "fadein";
+export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "focus" | "look" | "color" | "level" | "chaser" | "fadeout" | "fadein" | "pattern";
 
 export interface SectionStop {
   id: string;
@@ -36,10 +36,17 @@ export interface SectionStop {
   off?: boolean;
   /** The lights it affects (fixture IDs); unset means every light. */
   lights?: number[];
-  /** For "color" and "focus": the color the lights take (a color ID or "#rrggbb"); a focus's is warm white when unset. */
+  /**
+   * For "color" and "focus": the color the lights take (a color ID or "#rrggbb"); a focus's is warm
+   * white when unset. For "pattern": one color for the pattern; unset, the section's colors.
+   */
   color?: string;
   /** For "color", "level" and "focus": how bright, 0–1. */
   level?: number;
+  /** For "pattern": the pattern that runs for the event's length (a pattern ID), in place of the section's. */
+  pattern?: string;
+  /** For "pattern": how fast it runs, as a multiple of its usual pace; unset follows the section's energy. */
+  patternSpeed?: number;
   /** For "chaser": which of the project's chasers runs for the event's length. */
   chaser?: string;
   /** Beats the lights take to reach the event's look as it starts (0 or unset: straight away). */
@@ -65,14 +72,16 @@ export const restOf = (st: Pick<SectionStop, "lights" | "focusRest">) => st.focu
  * one that darkens or dims the rest takes the whole stage.
  */
 export function isWhole(st: Pick<SectionStop, "lights" | "style" | "focusRest">): boolean {
-  if (st.style === "chaser") return false;
+  if (st.style === "chaser" || st.style === "pattern") return false;
   if (st.style === "focus") return restOf(st) !== "as-is";
   return !st.lights;
 }
 
 /** The lights an event changes: the ones chosen, or for a Focus by place, the lights there. */
-export function eventLights(st: SectionStop, rig?: Rig): number[] {
+export function eventLights(st: SectionStop, rig?: Rig, s?: Section): number[] {
   if (st.lights) return st.lights;
+  // A pattern event, by default, on the lights the section's pattern runs on (the backdrop).
+  if (st.style === "pattern" && rig) return s ? patternTargets(s, rig) : rig.fixtures.filter((f) => f.role === "backdrop").map((f) => f.fixtureId);
   if (st.style === "focus" && rig) return focusLights({ fixtures: rig.fixtures.filter((f) => f.role !== "ignore") }, st.focus ?? "SR");
   return [];
 }
@@ -92,6 +101,7 @@ export const STOP_STYLES: { id: StopStyle; label: string; description: string; o
   { id: "color", label: "A color", description: "The lights turn one color, at the brightness you choose", on: "both" },
   { id: "fadeout", label: "Fade out", description: "The lights fade to dark over the event's length, starting at its start, and stay dark until the section ends", on: "both" },
   { id: "fadein", label: "Fade in", description: "The lights are dark until the event, then fade up to the section's look over its length", on: "both" },
+  { id: "pattern", label: "A pattern", description: "Another pattern runs on the backdrop (or the lights you choose) for the event's length, in the section's colors, then the section's own pattern comes back; everything else carries on", on: "both" },
   { id: "level", label: "Brightness", description: "The lights keep their color at the brightness you choose: dim them, or bring them up", on: "both" },
   { id: "chaser", label: "A chaser", description: "One of your chasers runs for the event's length, on top of everything else; lights not in its steps carry on", on: "layer" },
   { id: "freeze", label: "Freeze", description: "Everything holds still: no movement, no patterns, no color changes", on: "all" },
@@ -292,7 +302,7 @@ export const plainPhase = (ph: SectionPhase) => ph.active.length === 0;
 export function touchedLights(s: Section, rig?: Rig): Set<number> | "all" {
   const evs = stopsOf(s);
   if (evs.some(isWhole)) return "all";
-  return new Set(evs.flatMap((ev) => (ev.style === "chaser" ? [] : eventLights(ev, rig))));
+  return new Set(evs.flatMap((ev) => (ev.style === "chaser" ? [] : eventLights(ev, rig, s))));
 }
 
 /**
@@ -319,6 +329,11 @@ export function phaseLook(s: Section, ph: SectionPhase, k: number, song: Section
   const sequences = [...(base.sequences ?? [])];
   const known = rig ? new Set(rig.fixtures.map((f) => f.fixtureId)) : undefined;
   for (const { ev, afterHit } of over) {
+    if (ev.style === "pattern") {
+      // The section's pattern swapped for the event's, on its lights; the rest of the look as it is.
+      base = { ...base, pattern: ev.pattern ?? base.pattern, patternSpeed: ev.patternSpeed, ...(ev.lights ? { patternTargets: ev.lights } : {}), ...(ev.color ? { colors: [ev.color], colorLayout: undefined } : {}) };
+      continue;
+    }
     if (ev.style === "chaser") {
       // From the event's start: a negative delay picks it up partway, after an earlier change.
       if (ev.chaser) sequences.push({ id: ev.chaser, delay: (ev.at * beatMs - ph.startMs) / 1000 });
