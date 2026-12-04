@@ -266,9 +266,15 @@ test("the song's name is announced over the click before the count-in, which can
   assert.deepEqual(p.voice.map((v) => [v.ms, v.text, v.kind]), [[500, "First Time", "song"], [2000, "1", "count"], [2500, "2", "count"], [3000, "3", "count"], [3500, "4", "count"]]);
   // Clicks run through the lead-in, so the tempo is there before anyone speaks.
   assert.deepEqual(p.ticks.slice(0, 5).map((t) => [t.ms, t.kind]), [[0, "accent"], [500, "beat"], [1000, "beat"], [1500, "beat"], [2000, "accent"]]);
-  // A long name gets more lead-in; a lead-in chosen by hand is kept.
+  // A long name gets more bars; click chosen before it comes first, the name on the next downbeat.
   assert.equal(clickPlan(s, { countIn: 1 }, () => 2600).countInMs, 6000);
-  assert.equal(clickPlan(s, { countIn: 1, leadIn: 2 }).countInMs, 6000);
+  const before = clickPlan(s, { countIn: 1, leadIn: 2 });
+  assert.equal(before.countInMs, 8000);
+  assert.deepEqual(before.voice[0]!.ms, 4000);
+  // And click after it, before the count-in.
+  const after = clickPlan(s, { countIn: 1, leadIn: 2, afterName: 1 });
+  assert.equal(after.countInMs, 10000);
+  assert.deepEqual(after.voice.map((v) => [v.ms, v.text]), [[4000, "First Time"], [8000, "1"], [8500, "2"], [9000, "3"], [9500, "4"]]);
   // Counting down: "4, 3, 2, 1", the 1 on the beat before the song.
   assert.deepEqual(clickPlan(s, { countIn: 1, countInWords: "down", announceSong: false }).voice.map((v) => [v.ms, v.text]), [[0, "4"], [500, "3"], [1000, "2"], [1500, "1"]]);
   // Off: no lead-in.
@@ -324,4 +330,18 @@ test("a section's countdown goes every other beat when a number won't fit in a b
   const nums = p.voice.filter((v) => /^[123]$/.test(v.text)).map((v) => Math.round(v.ms / 300));
   // The chorus at beat 16: "1" on beat 15, "2" on 13, "3" on 11.
   assert.deepEqual(nums, [11, 13, 15]);
+});
+
+test("the song count-in with click after the name: the name on its own, then “3, 2, 1, go”", () => {
+  // 120 BPM: two bars of click, the name on the third bar's downbeat, two bars of click, then the count.
+  const lengths = (k: string) => (k === sayKey("First Time") ? 800 : 300);
+  const s = song([sec("intro", "Intro", 2)]);
+  const p = clickPlan(s, { countIn: 1, countInWords: "song", countInGap: 1, leadIn: 2, afterName: 2 }, lengths);
+  // 2 + 1 (the name) + 2 + the count: "3, 2, 1, go" and the gap beat need 5 beats, so 2 bars;
+  // 7 bars, the song at 14 s.
+  assert.equal(p.countInMs, 14000);
+  const said = p.voice.map((v) => v.text);
+  assert.deepEqual(said, ["First Time", "3", "2", "1", "go"], "no “in” on its own");
+  assert.equal(p.voice[0]!.ms, 4000);
+  assert.deepEqual(p.voice.slice(1).map((v) => v.ms), [11500, 12000, 12500, 13000], "“go” on the beat before the gap beat (13.5 s)");
 });
