@@ -1027,7 +1027,13 @@ function SectionLook({
       {/* Blinder: one white hit as the section starts, for a beat, then fading, as in the show. */}
       {animate && section.effects.blinder && (
         <rect width={W} height={H} fill="#fff" opacity="0" pointerEvents="none" className="flash">
-          <animate attributeName="opacity" begin="0s" dur={`${60 / section.bpm + 1.5}s`} fill="remove" values="0.8;0.8;0" keyTimes={`0;${((60 / section.bpm) / (60 / section.bpm + 1.5)).toFixed(4)};1`} />
+          {(() => {
+            const beat = 60 / section.bpm;
+            const all = section.effects.blinderMs ? section.effects.blinderMs / 1000 : undefined;
+            const hold = all ? Math.min(beat, all / 2) : beat;
+            const dur = all ?? beat + 1.5;
+            return <animate attributeName="opacity" begin="0s" dur={`${dur}s`} fill="remove" values="0.8;0.8;0" keyTimes={`0;${(hold / dur).toFixed(4)};1`} />;
+          })()}
         </rect>
       )}
       {progress}

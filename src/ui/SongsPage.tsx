@@ -8,6 +8,7 @@ import {
   newStop,
   canFade,
   isWhole,
+  effectOf,
   splitStops,
   splitCallouts,
   sectionCueText,
@@ -3904,7 +3905,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
   // Simple shows the everyday kinds of event; the rest (and an event's own fades and words) are
   // in Full, or here after "More options", and always for an event that already uses them.
   const evMore = useReveal();
-  const SIMPLE_STYLES = new Set(["blackout", "flash", "hit", "color", "level", "focus", "fadeout", "fadein"]);
+  const SIMPLE_STYLES = new Set(["blackout", "flash", "hit", "color", "level", "focus", "effect", "fadeout", "fadein"]);
   // The events as you set them, in the order they happen (kept so on every change, so the numbers
   // read left to right); `played` is how they play, where one overlapping the next is cut short.
   const stops = s.stops ?? [];
@@ -4166,11 +4167,13 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                                 edit(st.id, { lights: lights.filter((l) => l.role === "backdrop").map((l) => l.id), ...(fits ? {} : { style: "flash", length: Math.min(st.length, 1) }) });
                               }}
                               options={[
-                                { value: "all", label: st.style === "pattern" ? "The pattern's lights" : "Every light", ...(st.style === "pattern" ? { title: "The lights the section's pattern runs on (the backdrop, unless you changed them on the Look tab)" } : {}) },
+                                st.style === "effect"
+                                  ? { value: "all", label: "The effect's lights", title: "The lights this section's own effect of the kind would use (set on the Accents tab), leaving out moving heads" }
+                                  : { value: "all", label: st.style === "pattern" ? "The pattern's lights" : "Every light", ...(st.style === "pattern" ? { title: "The lights the section's pattern runs on (the backdrop, unless you changed them on the Look tab)" } : {}) },
                                 { value: "some", label: "Chosen lights" },
                               ]}
                             />
-                            {st.lights && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom={false} lights={lights} needsRgb={false} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
+                            {st.lights && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom={false} lights={lights} needsRgb={st.style === "effect" && MATRIX_EFFECTS.includes(effectOf(st))} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
                           </span>
                         </Row>
                       )}
@@ -4189,6 +4192,8 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                               // A pattern event starts as one that contrasts with the section's own.
                               ...(style === "pattern" && !st.pattern ? { pattern: (s.pattern === "mood" ? moodById(s.mood).pattern : s.pattern) === "stripes" ? "waves" : "stripes", color: undefined } : {}),
                               ...(style === "level" && st.level === undefined ? { level: 0.3 } : {}),
+                              // An effect starts as strobe hits in white (its own color, not a color event's).
+                              ...(style === "effect" ? { effect: st.effect ?? "strobe", color: undefined, rate: undefined } : {}),
                               ...(style === "chaser" && !st.chaser && sequences[0] ? { chaser: sequences[0].id } : {}),
                               // A chaser's own steps say which lights it lights.
                               ...(style === "chaser" ? { lights: undefined } : {}),
@@ -4246,6 +4251,37 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                               ))}
                             </span>
                           </Row>
+                        </>
+                      )}
+                      {st.style === "effect" && (
+                        <>
+                          <Row label="Effect" hint={EFFECTS.find((x) => x.id === effectOf(st))!.description.replace(" as the section starts", "") + (effectOf(st) === "blinder" ? ", fading over the event's length" : effectOf(st) === "lightning" ? ", as the event starts" : ", for the event's length")}>
+                            <Dropdown label="The effect the event runs" value={effectOf(st)} options={EFFECTS.map((x) => ({ value: x.id, label: x.label }))} onChange={(effect: EffectId) => edit(st.id, { effect, ...(effect !== "strobe" ? { color: undefined, rate: undefined } : {}) })} />
+                          </Row>
+                          {effectOf(st) === "strobe" && (
+                            <>
+                              <Row label="Strobe color" hint={st.color === LOOK_COLOR ? "Each light flashes the color its look gives it" : colorById(st.color ?? "white").label}>
+                                <span className="event-colors" role="radiogroup" aria-label="Strobe color">
+                                  <button type="button" role="radio" aria-checked={st.color === LOOK_COLOR} className={st.color === LOOK_COLOR ? "chip on" : "chip"} onClick={() => edit(st.id, { color: LOOK_COLOR })}>
+                                    The look's colors
+                                  </button>
+                                  {STROBE_COLORS.map((c) => {
+                                    const on = (st.color ?? "white") === c;
+                                    const label = colorById(c).label;
+                                    return <button key={c} type="button" role="radio" aria-checked={on} aria-label={label} title={label} className={on ? "event-swatch on" : "event-swatch"} style={{ background: cssColor(c) }} onClick={() => edit(st.id, { color: c === "white" ? undefined : c })} />;
+                                  })}
+                                </span>
+                              </Row>
+                              <Row label="Strobe speed" hint={`${Math.round(((s.bpm * strobeRateOf({ strobeRate: st.rate })) / 60) * 10) / 10} flashes a second at ${s.bpm} BPM`}>
+                                <Segmented
+                                  label="Strobe speed"
+                                  value={String(strobeRateOf({ strobeRate: st.rate }))}
+                                  onChange={(v: string) => edit(st.id, { rate: v === "2" ? undefined : Number(v) })}
+                                  options={STROBE_RATES.map((r) => ({ value: String(r), label: `${r} per beat` }))}
+                                />
+                              </Row>
+                            </>
+                          )}
                         </>
                       )}
                       {st.style === "flash" && (

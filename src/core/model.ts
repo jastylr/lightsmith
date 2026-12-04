@@ -343,6 +343,8 @@ export interface SectionEffects {
   /** Strobe hits flashes per beat: 1, 2 (default) or 4. */
   strobeRate?: number;
   blinder?: boolean;
+  /** How long the blinder hit lasts, hit and fade (an event's length); unset, a beat then a 1.5 s fade. */
+  blinderMs?: number;
   beatPulse?: boolean;
   sparkle?: boolean;
 }

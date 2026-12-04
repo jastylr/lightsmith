@@ -768,7 +768,13 @@ export function generateSong({ ws, profiles, rig, song, sequences = [], buttons 
     if (strobeGroup !== undefined) parts.push(b.matrix("Strobe hits", path, { algorithm: "Strobe", colors: [s.effects.strobeColor ? colorById(s.effects.strobeColor).rgb : WHITE], stepMs: strobeStepMs, group: strobeGroup, props: { frequency: 2 }, blend: "Additive" }));
     if (s.effects.blinder) {
       const t = targetsIn(s, "blinder");
-      if (t.length) parts.push(b.chaser("Blinder hit", path, [{ id: sharedScene("Blinder flash", t, WHITE), hold: beat, fadeOut: 1500 }, { id: blank(), hold: 1500 }], "SingleShot"));
+      if (t.length) {
+        // A beat full on, then fading: over 1.5 s, or the rest of an event's length (a short one splits it half and half).
+        const all = s.effects.blinderMs;
+        const hold = all ? Math.min(beat, all / 2) : beat;
+        const fade = all ? Math.max(0, all - hold) : 1500;
+        parts.push(b.chaser("Blinder hit", path, [{ id: sharedScene("Blinder flash", t, WHITE), hold, fadeOut: fade }, { id: blank(), hold: Math.max(fade, 50) }], "SingleShot"));
+      }
     }
     if (s.effects.beatPulse) {
       const t = targetsIn(s, "beatPulse");

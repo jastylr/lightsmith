@@ -8,10 +8,10 @@
  */
 import { applyLibraryLook, LIBRARY } from "./library";
 import { lightLevels, LOOK_KEYS, newId, newSection, sectionMs, type Rig, type Section, type Side } from "./model";
-import { colorById, moodById } from "./presets";
-import { focusLights, patternTargets } from "./rig";
+import { colorById, EFFECTS, moodById, type EffectId } from "./presets";
+import { effectTargets, focusLights, patternTargets } from "./rig";
 
-export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "focus" | "look" | "color" | "level" | "chaser" | "fadeout" | "fadein" | "pattern";
+export type StopStyle = "blackout" | "freeze" | "hit" | "flash" | "focus" | "look" | "color" | "level" | "chaser" | "fadeout" | "fadein" | "pattern" | "effect";
 
 export interface SectionStop {
   id: string;
@@ -47,6 +47,10 @@ export interface SectionStop {
   pattern?: string;
   /** For "pattern": how fast it runs, as a multiple of its usual pace; unset follows the section's energy. */
   patternSpeed?: number;
+  /** For "effect": which effect runs for the event's length (strobe hits when unset). */
+  effect?: EffectId;
+  /** For an "effect" of strobe hits: flashes per beat, 1, 2 (the default) or 4. Its color is `color` (white when unset, "look" for each light's own). */
+  rate?: number;
   /** For "chaser": which of the project's chasers runs for the event's length. */
   chaser?: string;
   /** Beats the lights take to reach the event's look as it starts (0 or unset: straight away). */
@@ -58,7 +62,7 @@ export interface SectionStop {
 }
 
 /** Whether an event can fade in and out (a hit is a snap; a chaser has fades of its own). */
-export const canFade = (st: Pick<SectionStop, "style">) => st.style !== "hit" && st.style !== "chaser" && st.style !== "fadeout" && st.style !== "fadein";
+export const canFade = (st: Pick<SectionStop, "style">) => st.style !== "hit" && st.style !== "chaser" && st.style !== "effect" && st.style !== "fadeout" && st.style !== "fadein";
 
 /** A Fade out or Fade in: the event's length is how long the fade takes. */
 export const isFade = (st: Pick<SectionStop, "style">) => st.style === "fadeout" || st.style === "fadein";
@@ -72,7 +76,7 @@ export const restOf = (st: Pick<SectionStop, "lights" | "focusRest">) => st.focu
  * one that darkens or dims the rest takes the whole stage.
  */
 export function isWhole(st: Pick<SectionStop, "lights" | "style" | "focusRest">): boolean {
-  if (st.style === "chaser" || st.style === "pattern") return false;
+  if (st.style === "chaser" || st.style === "pattern" || st.style === "effect") return false;
   if (st.style === "focus") return restOf(st) !== "as-is";
   return !st.lights;
 }
@@ -82,8 +86,24 @@ export function eventLights(st: SectionStop, rig?: Rig, s?: Section): number[] {
   if (st.lights) return st.lights;
   // A pattern event, by default, on the lights the section's pattern runs on (the backdrop).
   if (st.style === "pattern" && rig) return s ? patternTargets(s, rig) : rig.fixtures.filter((f) => f.role === "backdrop").map((f) => f.fixtureId);
+  if (st.style === "effect" && rig) return eventEffectLights(st, rig, s);
   if (st.style === "focus" && rig) return focusLights({ fixtures: rig.fixtures.filter((f) => f.role !== "ignore") }, st.focus ?? "SR");
   return [];
+}
+
+/** The effect an "effect" event runs. */
+export const effectOf = (st: Pick<SectionStop, "effect">): EffectId => st.effect ?? "strobe";
+
+/**
+ * The lights an effect event uses, unless chosen: the lights the section's own effect of that
+ * kind would use, leaving out moving heads. The show picks an event's lights up again from
+ * the look's start when it ends, which a pattern hardly shows but a head jumping back
+ * to the start of its movement would; choose them to include them.
+ */
+export function eventEffectLights(st: SectionStop, rig: Rig, s?: Section): number[] {
+  if (st.lights) return st.lights;
+  const movers = new Set(rig.fixtures.filter((f) => f.role === "mover").map((f) => f.fixtureId));
+  return effectTargets(s ?? { lights: {} }, effectOf(st), rig).filter((id) => !movers.has(id));
 }
 
 /** How far a dimmed focus stop dims the backdrop: as far as a Focus dims the rest (FOCUS_DIM). */
@@ -102,6 +122,7 @@ export const STOP_STYLES: { id: StopStyle; label: string; description: string; o
   { id: "fadeout", label: "Fade out", description: "The lights fade to dark over the event's length, starting at its start, and stay dark until the section ends", on: "both" },
   { id: "fadein", label: "Fade in", description: "The lights are dark until the event, then fade up to the section's look over its length", on: "both" },
   { id: "pattern", label: "A pattern", description: "Another pattern runs on the backdrop (or the lights you choose) for the event's length, in the section's colors, then the section's own pattern comes back; everything else carries on", on: "both" },
+  { id: "effect", label: "An effect", description: "Strobe hits, a blinder hit, lightning, sparkle or a beat pulse for the event's length, over the look; everything else carries on", on: "both" },
   { id: "level", label: "Brightness", description: "The lights keep their color at the brightness you choose: dim them, or bring them up", on: "both" },
   { id: "chaser", label: "A chaser", description: "One of your chasers runs for the event's length, on top of everything else; lights not in its steps carry on", on: "layer" },
   { id: "freeze", label: "Freeze", description: "Everything holds still: no movement, no patterns, no color changes", on: "all" },
@@ -334,6 +355,20 @@ export function phaseLook(s: Section, ph: SectionPhase, k: number, song: Section
       base = { ...base, pattern: ev.pattern ?? base.pattern, patternSpeed: ev.patternSpeed, ...(ev.lights ? { patternTargets: ev.lights } : {}), ...(ev.color ? { colors: [ev.color], colorLayout: undefined } : {}) };
       continue;
     }
+    if (ev.style === "effect") {
+      // The effect switched on for the stretch, on the event's lights; the look as it is.
+      const e = effectOf(ev);
+      const ms = ev.length * beatMs;
+      const effects: Section["effects"] = {
+        ...base.effects,
+        [e]: true,
+        ...(e === "lightning" ? { lightningDelaySec: 0 } : {}),
+        ...(e === "blinder" ? { blinderMs: ms } : {}),
+        ...(e === "strobe" ? { strobeColor: ev.color, strobeRate: ev.rate, strobeOnly: undefined } : {}),
+      };
+      base = { ...base, effects, effectTargets: { ...base.effectTargets, [e]: rig ? eventEffectLights(ev, rig, s) : ev.lights } };
+      continue;
+    }
     if (ev.style === "chaser") {
       // From the event's start: a negative delay picks it up partway, after an earlier change.
       if (ev.chaser) sequences.push({ id: ev.chaser, delay: (ev.at * beatMs - ph.startMs) / 1000 });
@@ -454,6 +489,7 @@ export function stopLabel(st: SectionStop, song: Section[] = []): string {
   // Every light off is a blackout.
   if (st.style === "blackout" && isWhole(st)) return "Blackout";
   if (st.style === "color") return st.color ? `${colorById(st.color).label}${st.level !== undefined && st.level < 1 ? ` at ${Math.round(st.level * 100)}%` : ""}` : "A color";
+  if (st.style === "effect") return EFFECTS.find((x) => x.id === effectOf(st))!.label;
   if (st.style === "level") return `Brightness ${Math.round((st.level ?? 0.5) * 100)}%`;
   if (st.style !== "look") return STOP_STYLES.find((x) => x.id === st.style)!.label;
   const ref = st.look;

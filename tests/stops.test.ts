@@ -409,3 +409,42 @@ test("a pattern event runs another pattern on the backdrop for its length, then 
   const algs = [...xml.matchAll(/Type="RGBMatrix" Name="([^"]*)"[\s\S]*?<Algorithm Type="Script">([^<]*)</g)].map((m) => m[2]);
   assert.ok(algs.includes("Stripes") && algs.includes("Noise"), algs.join());
 });
+
+test("an effect event runs strobe hits or a blinder hit for its length on its lights, leaving the heads alone", () => {
+  const ws = parseWorkspace(WORKSPACE_QXW);
+  const defs = new Map<string, FixtureDef>();
+  for (const x of [PAR_QXF, BAR_QXF, MOVER_QXF]) {
+    const d = parseFixtureDef(x);
+    defs.set(fixtureKey(d.manufacturer, d.model), d);
+  }
+  const { profiles } = matchProfiles(ws.fixtures, defs);
+  const rig = guessRig(ws.fixtures, profiles);
+  const movers = rig.fixtures.filter((f) => f.role === "mover").map((f) => f.fixtureId);
+  assert.ok(movers.length > 0, "the test rig has heads");
+  const s: Section = {
+    ...newSection("verse", 120),
+    bars: 4,
+    beatsPerBar: 4,
+    stops: [
+      { ...newStop(4, 4), id: "s", style: "effect", effect: "strobe", color: "red", rate: 4 },
+      { ...newStop(10, 2), id: "b", style: "effect", effect: "blinder" },
+    ],
+  };
+  assert.equal(isWhole(s.stops![0]!), false);
+  assert.equal(stopLabel(s.stops![1]!), "Blinder hit");
+  // A blinder by default uses every light but the heads; the strobe, the backdrop.
+  const touched = touchedLights(s, rig);
+  assert.ok(touched !== "all" && movers.every((id) => !touched.has(id)), "the heads run straight through");
+  const phases = sectionPhases(s);
+  const strobe = phaseLook(s, phases[1]!, 1, [s], rig)!;
+  assert.ok(strobe.effects.strobe && strobe.effects.strobeColor === "red" && strobe.effects.strobeRate === 4);
+  const blind = phaseLook(s, phases[3]!, 3, [s], rig)!;
+  assert.ok(blind.effects.blinder && blind.effects.blinderMs === 1000 && !blind.effects.strobe);
+  assert.ok(!phaseLook(s, phases[2]!, 2, [s], rig)!.effects.strobe, "nothing between them");
+  generateSong({ ws, profiles, rig, song: { id: "x", title: "X", bpm: 120, sections: [s] } });
+  const xml = serializeWorkspace(ws);
+  assert.ok(xml.includes('Name="Strobe hits"') && xml.includes('Name="Blinder hit"'));
+  // The blinder: a 2-beat event at 120 BPM is a beat full on (500 ms), then a 500 ms fade.
+  const chaser = xml.match(/Type="Chaser" Name="Blinder hit"[\s\S]*?<\/Function>/)![0];
+  assert.match(chaser, /FadeOut="500"/);
+});
