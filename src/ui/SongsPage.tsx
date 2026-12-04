@@ -1086,7 +1086,9 @@ function Timeline({
     posRef.current = t;
     setPos(t);
     preroll.current = false;
-    if (ticker && !ticker.paused) ticker.currentTime = (t + pre) / 1000;
+    // Stopped too: a metronome left at its end (the song played through) would otherwise
+    // read as already past the count-in, and the next play would jump to the end.
+    if (ticker) ticker.currentTime = (t + pre) / 1000;
     if (el && audio && !el.paused) {
       const r = recordingMs(t, audio);
       // Before the recording comes in or after it ends: silence, and the music waits (or stops).
@@ -1218,7 +1220,8 @@ function Timeline({
       let start = 0;
       const s = song.sections.find((x) => (start += sectionMs(x)) > from) ?? song.sections[0];
       if (s && from < 1 && ticker && pre > 0) {
-        // From the top with the click track on: the announcement and count-in first.
+        // From the top with the click track on: the announcement and count-in first, from its start.
+        ticker.currentTime = 0;
         preroll.current = true;
         onPlaying(s.id);
       } else if (s) {
