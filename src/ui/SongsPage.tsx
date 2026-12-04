@@ -3948,12 +3948,14 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
     const what = st.style === "chaser" ? (sequences.find((q) => q.id === st.chaser)?.name ?? "A chaser") : stopLabel(st, song);
     return !st.lights ? what : st.lights.length ? `${what} on ${describeLights(new Set(st.lights), lights, false)}` : `${what}, on no lights yet`;
   };
-  // A copy with every setting, starting where the original ends (or, with no room after it,
-  // as late as it fits), opened to set its start. Events are listed in the order they play,
-  // so it lands right after the original.
+  // A copy with every setting, starting on the first beat at or after the original's end (a
+  // sixteenth-long flash's copy lands on the next beat, not a sixteenth later), or, with no room
+  // after it, as late as it fits; opened to set its start. Events are listed in the order they
+  // play, so it lands right after the original.
   const duplicate = (st: SectionStop) => {
     const room = total - st.length;
-    const at = st.at + st.length <= room + 1e-9 ? st.at + st.length : Math.max(0, room);
+    const next = Math.ceil(st.at + st.length - 1e-6);
+    const at = next <= room + 1e-9 ? next : Math.max(0, room);
     const copy: SectionStop = { ...structuredClone(st), id: newId("stop"), at };
     save([...stops, copy]);
     show(copy.id);
