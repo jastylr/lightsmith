@@ -1524,9 +1524,11 @@ function Timeline({
                   );
                 });
               })()}
-              {song.sections.map((s) => {
+              {song.sections.map((s, i) => {
                 const pal = paletteOf(s);
                 const ms = sectionMs(s);
+                // Where it starts in the song: the bar the transport shows, and the time.
+                const from = `from bar ${sectionStartBar(song.sections, i)} (${fmt(song.sections.slice(0, i).reduce((t, x) => t + sectionMs(x), 0))})`;
                 const w = (ms / 1000) * scale;
                 const h = handle(s.id);
                 return (
@@ -1538,8 +1540,8 @@ function Timeline({
                     className={`block${isBlackout(s) ? " blackout" : ""}${flashing.has(s.id) ? " flash" : ""}${selected === s.id ? " on" : ""}${dragging === s.id ? " dragging" : ""}${resizing?.id === s.id ? " resizing" : ""}`}
                     style={{ width: w, ...cssVars({ "--h": `${38 + s.energy * 12}%`, "--g": `linear-gradient(90deg, ${pal.join(", ")})` }) }}
                     tabIndex={0}
-                    title={`${s.name}: ${isBlackout(s) ? "blackout" : moodById(s.mood).label}, ${lengthLabel(s)}, ${fmt(ms)}`}
-                    aria-label={`${s.name}, ${lengthLabel(s)}, ${fmt(ms)}. Enter to edit, Alt and arrows to move, Shift and arrows to change the length, Delete to remove.`}
+                    title={`${s.name}: ${isBlackout(s) ? "blackout" : moodById(s.mood).label}, ${lengthLabel(s)}, ${fmt(ms)}, ${from}`}
+                    aria-label={`${s.name}, ${lengthLabel(s)}, ${fmt(ms)}, ${from}. Enter to edit, Alt and arrows to move, Shift and arrows to change the length, Delete to remove.`}
                     onPointerDown={h.onPointerDown}
                     onKeyDown={(e) => {
                       if (e.key === "Delete" || e.key === "Backspace") {
@@ -2522,7 +2524,7 @@ function LookEditor({
               <span className="swatch-row">{blackout ? <i className="hatch" /> : paletteOf(s).map((c, k) => <i key={k} style={{ background: c }} />)}</span>
               <span>{blackout ? "All lights off" : `${mood.label}, ${lower(energyOf(s.energy).label)} energy`}</span>
               <span className="editor-meta-time">
-                {lengthLabel(s)} ({fmt(sectionMs(s))}) at {s.bpm} BPM
+                Bar {sectionStartBar(songSections, index)} ({fmt(songSections.slice(0, index).reduce((t, x) => t + sectionMs(x), 0))}) · {lengthLabel(s)} ({fmt(sectionMs(s))}) at {s.bpm} BPM
               </span>
             </p>
           </div>
