@@ -103,6 +103,8 @@ export class SongPlayer {
   readonly src: string;
   paused = true;
   muted = false;
+  /** How loud it plays, 0–1, on top of the computer's own volume. */
+  volume = 1;
   private buffer: AudioBuffer | null = null;
   private decoding: Promise<void>;
   private node: AudioBufferSourceNode | null = null;
@@ -197,7 +199,12 @@ export class SongPlayer {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.gain) this.gain.gain.value = m ? 0 : 1;
+    if (this.gain) this.gain.gain.value = m ? 0 : this.volume;
+  }
+
+  setVolume(v: number) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.gain) this.gain.gain.value = this.muted ? 0 : this.volume;
   }
 
   dispose() {
@@ -223,7 +230,7 @@ export class SongPlayer {
       return;
     }
     const gain = ctx.createGain();
-    gain.gain.value = this.muted ? 0 : 1;
+    gain.gain.value = this.muted ? 0 : this.volume;
     gain.connect(ctx.destination);
     const node = ctx.createBufferSource();
     node.buffer = b;
@@ -255,7 +262,27 @@ export class SongPlayer {
 
 /** A player for a recording the page already has a URL for (a file just picked, or the song's own). */
 export function playerFor(url: string): SongPlayer {
-  return new SongPlayer(fetch(url).then((r) => r.blob()), url);
+  const p = new SongPlayer(fetch(url).then((r) => r.blob()), url);
+  p.setVolume(savedRecordingVolume());
+  return p;
+}
+
+const VOLUME_KEY = "lightsmith.recordingVolume.v1";
+/** The recording volume set on the Songs page, remembered in this browser: 0–1, full when unset. */
+export function savedRecordingVolume(): number {
+  try {
+    const v = Number(localStorage.getItem(VOLUME_KEY) ?? "1");
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+  } catch {
+    return 1;
+  }
+}
+export function saveRecordingVolume(v: number) {
+  try {
+    localStorage.setItem(VOLUME_KEY, String(v));
+  } catch {
+    /* not remembered; fine */
+  }
 }
 
 let shared: AudioContext | null = null;
@@ -289,7 +316,7 @@ export type AudioTrack =
  * `version` reloads the same recording: loading the file a project names on a new
  * computer keeps the same key (it's the same file), so the key alone wouldn't notice.
  */
-export function useSongAudio(audio: SongAudio | undefined, muted: boolean, version = 0): AudioTrack {
+export function useSongAudio(audio: SongAudio | undefined, muted: boolean, version = 0, volume = 1): AudioTrack {
   const key = audio?.key;
   const [track, setTrack] = useState<AudioTrack>({ status: key ? "loading" : "none" });
   useEffect(() => {
@@ -319,5 +346,8 @@ export function useSongAudio(audio: SongAudio | undefined, muted: boolean, versi
   useEffect(() => {
     if (track.status === "ready") track.el.setMuted(muted);
   }, [track, muted]);
+  useEffect(() => {
+    if (track.status === "ready") track.el.setVolume(volume);
+  }, [track, volume]);
   return track;
 }

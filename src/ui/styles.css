@@ -10938,3 +10938,32 @@ body.resizing-timeline {
   display: flex;
   gap: 0.7rem;
 }
+/* The recording's volume, beside its mute button. */
+input[type="range"].recording-volume {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 5.5rem;
+  height: 4px;
+  margin: 0 0.2rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--tungsten) var(--pct), #3a3540 var(--pct));
+  cursor: pointer;
+}
+input[type="range"].recording-volume:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+input[type="range"].recording-volume::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--text);
+}
+input[type="range"].recording-volume::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+}

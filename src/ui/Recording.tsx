@@ -3,7 +3,7 @@
  * blocks, with bar lines to line them up against, and the controls to add,
  * slide, mute or remove it.
  */
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { clampOffset, formatDuration, recordingStartMs, sectionMs, type Section, type SongAudio } from "../core";
 import { ActionMenu, DurationInput } from "./controls";
 import { Icon } from "./icons";
@@ -156,6 +156,8 @@ export function RecordingControls({
   track,
   muted,
   onMute,
+  volume,
+  onVolume,
   onPick,
   onOffset,
   onRemove,
@@ -176,6 +178,9 @@ export function RecordingControls({
   track: AudioTrack;
   muted: boolean;
   onMute: (m: boolean) => void;
+  /** The recording's volume in the app, 0–1. */
+  volume: number;
+  onVolume: (v: number) => void;
   onPick: () => void;
   onOffset: (ms: number) => void;
   onRemove: () => void;
@@ -235,6 +240,22 @@ export function RecordingControls({
       <button type="button" className={muted ? "ghost small icon-only mute-on" : "ghost small icon-only"} onClick={() => onMute(!muted)} disabled={track.status !== "ready"} aria-pressed={muted} aria-label={muted ? "Unmute the recording" : "Mute the recording"} title={muted ? "Unmute the recording" : "Mute the recording"}>
         <Icon name={muted ? "volumeOff" : "volume"} size={15} />
       </button>
+      <input
+        type="range"
+        className="recording-volume"
+        min={0}
+        max={100}
+        step={1}
+        value={Math.round(volume * 100)}
+        disabled={track.status !== "ready"}
+        onChange={(e) => {
+          onVolume(+e.target.value / 100);
+          if (muted && +e.target.value > 0) onMute(false);
+        }}
+        style={{ "--pct": `${Math.round(volume * 100)}%` } as CSSProperties}
+        aria-label="Recording volume"
+        title={`Recording volume: ${Math.round(volume * 100)}% (your computer's volume on top)`}
+      />
       <button type="button" className="ghost small icon-only danger recording-remove" onClick={onRemove} aria-label="Remove the recording from this song" title="Remove the recording from this song (the file on your computer stays)">
         <Icon name="trash" size={15} />
       </button>

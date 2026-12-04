@@ -133,7 +133,7 @@ import { LookLibraryDialog } from "./LookLibrary";
 import { PreviewWindow } from "./PreviewWindow";
 import { RecordingControls, WaveLane, type WaveSize } from "./Recording";
 import { MiniTransport, songSignature, TransportBar } from "./Transport";
-import { loadAudioFile, SongPlayer, useSongAudio, type AudioTrack } from "./songAudio";
+import { savedRecordingVolume, saveRecordingVolume, loadAudioFile, SongPlayer, useSongAudio, type AudioTrack } from "./songAudio";
 import { metronomeSamples, useVoiceClips, VOICE_RATE } from "./voice";
 import { PlayheadContext, SongSectionsContext, StagePreview } from "./StagePreview";
 import type { Store } from "./store";
@@ -239,8 +239,14 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
   const [replay, setReplay] = useState<Replay>({ n: 0, skip: false });
   // The song's recording: kept in the browser, played with the lights.
   const [muted, setMuted] = useState(false);
+  // The recording's volume in the app, remembered in this browser (the computer's own volume on top).
+  const [volume, setVolumeNow] = useState(savedRecordingVolume);
+  const setVolume = (v: number) => {
+    setVolumeNow(v);
+    saveRecordingVolume(v);
+  };
   const [audioVersion, setAudioVersion] = useState(0);
-  const track = useSongAudio(song?.audio, muted, audioVersion);
+  const track = useSongAudio(song?.audio, muted, audioVersion, volume);
   const [audioBusy, setAudioBusy] = useState(false);
   const [audioError, setAudioError] = useState<string | null>(null);
   const filePick = useRef<HTMLInputElement>(null);
@@ -587,7 +593,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
             onOffset={setOffset}
             onPickAudio={() => filePick.current?.click()}
             onDropAudio={(f) => void attachAudio(f)}
-            recording={(ctx) => <RecordingControls {...ctx} audio={song.audio} track={track} muted={muted} onMute={setMuted} onPick={() => filePick.current?.click()} onOffset={setOffset} onRemove={() => set({ audio: undefined })} busy={audioBusy} error={audioError} />}
+            recording={(ctx) => <RecordingControls {...ctx} audio={song.audio} track={track} muted={muted} onMute={setMuted} volume={volume} onVolume={setVolume} onPick={() => filePick.current?.click()} onOffset={setOffset} onRemove={() => set({ audio: undefined })} busy={audioBusy} error={audioError} />}
             sequences={store.project.sequences ?? []}
             song={song} selected={playingId ?? stageId ?? selected} onSelect={choose} onPlaying={onPlaying} onPlayFrom={(section, at) => setReplay((r) => ({ n: r.n + 1, skip: false, at, section }))} onMove={move} onResize={(id, bars) => setSection(id, { bars })} onLink={(id, on) => setSection(id, { autoAdvance: on })} onDelete={remove} addButton={<AddSectionMenu onAdd={add} presets={store.project.presets ?? []} onAddPreset={addFromPreset} />} gesture={gesture} />
           <div className={showList ? "songs-body with-list" : "songs-body"}>
