@@ -675,13 +675,14 @@ export function EventChaser({
     <div className="event-chaser">
       {building && <ChaserBuilderDialog s={s} rig={rig} lights={lights} palette={palette} taken={sequences.map((x) => x.name)} onCreate={make} onClose={() => setBuilding(false)} />}
       <div className="event-chaser-row">
-        <Dropdown label="Which chaser the event runs" value={q ? q.id : ""} placeholder="Choose or make one…" options={options} onChange={pick} className="wide" />
+        <Dropdown label="Which chaser the event runs" value={q ? q.id : ""} placeholder="None: choose or make one…" options={options} onChange={pick} className="wide" />
         {q && (
           <button type="button" className="ghost small" onClick={() => setEditing(!editing)} aria-expanded={editing}>
             <Icon name="edit" size={14} /> {editing ? "Done" : "Edit it"}
           </button>
         )}
       </div>
+      {!q && <p className="hint small event-chaser-none">No chaser yet, so the event does nothing until you choose one of yours or make a new one.</p>}
       {q && editing && <SequenceEditor q={q} delay={0} bpm={s.bpm} budgetMs={(lengthBeats * 60000) / s.bpm} lights={lights} palette={palette} positions={rig.positions ?? []} still={s.movement === "static"} onChange={(n) => onSequences(sequences.map((x) => (x.id === n.id ? n : x)))} onPlay={onPlay} />}
     </div>
   );

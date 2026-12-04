@@ -4149,7 +4149,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit }:
   const others = song.filter((x) => x.id !== s.id && !isBlackout(x));
   // What an event does, and on which lights: "Flash on Backdrop · 2".
   const whatOf = (st: SectionStop) => {
-    const what = st.style === "chaser" ? (sequences.find((q) => q.id === st.chaser)?.name ?? "A chaser") : stopLabel(st, song);
+    const what = st.style === "chaser" ? (sequences.find((q) => q.id === st.chaser)?.name ?? "A chaser (none chosen)") : stopLabel(st, song);
     return !st.lights ? what : st.lights.length ? `${what} on ${describeLights(new Set(st.lights), lights, false)}` : `${what}, on no lights yet`;
   };
   // A copy with every setting, starting on the first beat at or after the original's end (a
@@ -4385,7 +4385,6 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit }:
                               ...(style === "level" && st.level === undefined ? { level: 0.3 } : {}),
                               // An effect starts as strobe hits in white (its own color, not a color event's).
                               ...(style === "effect" ? { effect: st.effect ?? "strobe", color: undefined, rate: undefined } : {}),
-                              ...(style === "chaser" && !st.chaser && sequences[0] ? { chaser: sequences[0].id } : {}),
                               // A chaser's own steps say which lights it lights.
                               ...(style === "chaser" ? { lights: undefined } : {}),
                             })
