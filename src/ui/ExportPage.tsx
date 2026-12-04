@@ -383,8 +383,8 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
               >
                 <Icon name="play" /> {sending ? "Sending…" : "Send to QLC+"}
               </button>
-              <button className={canSaveToFolder() ? "ghost" : "primary"} disabled={errors.length > 0} onClick={() => download(fileName, result.xml)}>
-                <Icon name="download" /> Download
+              <button className={canSaveToFolder() ? "ghost" : "primary"} disabled={errors.length > 0} onClick={() => download(fileName, result.xml)} title={`Download “${fileName}”, the QLC+ show file, to open in QLC+ (just the show file: the click tracks and other files the show uses come with “Save to your show folder”). Your Lightsmith project is saved separately, with Save project in the sidebar.`}>
+                <Icon name="download" /> Download QLC+ show file (.qxw)
               </button>
             </div>
           </div>
