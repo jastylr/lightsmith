@@ -338,16 +338,26 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
   // Events are kept in the order they happen, so their numbers read left to right on the timeline.
   const setSection = (id: string, patch: Partial<Section>) => set({ sections: song.sections.map((s) => (s.id === id ? { ...s, ...patch, ...(patch.stops ? { stops: stopsInTimeOrder(patch.stops) } : {}) } : s)) });
   const move = (from: number, to: number) => set({ sections: moveItem(song.sections, from, to) });
-  const add = (type: string) => {
-    const s = newSection(type, song.bpm);
-    set({ sections: [...song.sections, s] });
+  /**
+   * A new section where it was asked for: before or after the selected section, or at the
+   * end (before a closing blackout, which stays last). It takes its neighbor's tempo and
+   * time signature, so it fits a song that changes tempo.
+   */
+  const insert = (make: (bpm: number) => Section, where: AddPlace = "end") => {
+    const all = song.sections;
+    const sel = all.findIndex((x) => x.id === selected);
+    const lastDark = all.length > 1 && isBlackout(all.at(-1)!) ? all.length - 1 : all.length;
+    let at = where === "before" && sel >= 0 ? sel : where === "after" && sel >= 0 ? sel + 1 : lastDark;
+    const fresh = make(song.bpm);
+    // Nothing but another blackout goes after the song's closing blackout.
+    if (at > lastDark && !isBlackout(fresh)) at = lastDark;
+    const near = all[Math.max(0, at - 1)] ?? all[at];
+    const s: Section = near && !isBlackout(near) ? { ...fresh, bpm: near.bpm, beatsPerBar: near.beatsPerBar } : fresh;
+    set({ sections: [...all.slice(0, at), s, ...all.slice(at)] });
     setSelected(s.id);
   };
-  const addFromPreset = (p: LookPreset) => {
-    const s = applyLook(newSection(p.type, song.bpm), p);
-    set({ sections: [...song.sections, s] });
-    setSelected(s.id);
-  };
+  const add = (type: string, where?: AddPlace) => insert((bpm) => newSection(type, bpm), where);
+  const addFromPreset = (p: LookPreset, where?: AddPlace) => insert((bpm) => applyLook(newSection(p.type, bpm), p), where);
   const duplicate = (s: Section) => {
     const i = song.sections.findIndex((x) => x.id === s.id);
     // A copy doesn't take the section's own MIDI trigger: two sections can't answer one pad.
@@ -598,7 +608,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
             onDropAudio={(f) => void attachAudio(f)}
             recording={(ctx) => <RecordingControls {...ctx} audio={song.audio} track={track} muted={muted} onMute={setMuted} volume={volume} onVolume={setVolume} onPick={() => filePick.current?.click()} onOffset={setOffset} onRemove={() => set({ audio: undefined })} busy={audioBusy} error={audioError} />}
             sequences={store.project.sequences ?? []}
-            song={song} selected={playingId ?? stageId ?? selected} onSelect={choose} onPlaying={onPlaying} onCountIn={setCountingIn} onPlayFrom={(section, at) => setReplay((r) => ({ n: r.n + 1, skip: false, at, section }))} onMove={move} onResize={(id, bars) => setSection(id, { bars })} onLink={(id, on) => setSection(id, { autoAdvance: on })} onDelete={remove} addButton={<AddSectionMenu onAdd={add} presets={store.project.presets ?? []} onAddPreset={addFromPreset} />} gesture={gesture} />
+            song={song} selected={playingId ?? stageId ?? selected} onSelect={choose} onPlaying={onPlaying} onCountIn={setCountingIn} onPlayFrom={(section, at) => setReplay((r) => ({ n: r.n + 1, skip: false, at, section }))} onMove={move} onResize={(id, bars) => setSection(id, { bars })} onLink={(id, on) => setSection(id, { autoAdvance: on })} onDelete={remove} addButton={<AddSectionMenu onAdd={add} presets={store.project.presets ?? []} onAddPreset={addFromPreset} selected={song.sections.find((x) => x.id === selected)} closing={song.sections.length > 1 && isBlackout(song.sections.at(-1)!) ? song.sections.at(-1) : undefined} />} gesture={gesture} />
           <div className={showList ? "songs-body with-list" : "songs-body"}>
             {showList && (
               <div className="cue-panel">
@@ -767,10 +777,33 @@ function SongStarter({ onAdd, onTemplate, onBuild }: { onAdd: (type: string) => 
   );
 }
 
-function AddSectionMenu({ onAdd, presets = [], onAddPreset }: { onAdd: (type: string) => void; presets?: LookPreset[]; onAddPreset?: (p: LookPreset) => void }) {
+/** Where a new section goes: before or after the selected one, or at the end (before a closing blackout). */
+type AddPlace = "before" | "after" | "end";
+const ADD_PLACE_KEY = "lightsmith.addPlace.v1";
+
+function AddSectionMenu({ onAdd, presets = [], onAddPreset, selected, closing }: { onAdd: (type: string, where?: AddPlace) => void; presets?: LookPreset[]; onAddPreset?: (p: LookPreset, where?: AddPlace) => void; selected?: Section; closing?: Section }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
+  const [place, setPlace] = useState<AddPlace>(() => {
+    try {
+      const v = localStorage.getItem(ADD_PLACE_KEY);
+      return v === "before" || v === "after" || v === "end" ? v : "after";
+    } catch {
+      return "after";
+    }
+  });
+  const choose = (p: AddPlace) => {
+    setPlace(p);
+    try {
+      localStorage.setItem(ADD_PLACE_KEY, p);
+    } catch {
+      /* not remembered */
+    }
+  };
+  // Nothing goes after the closing blackout, so with it selected "after" means before it.
+  const afterOk = !!selected && selected !== closing;
+  const where: AddPlace = !selected ? "end" : place === "after" && !afterOk ? "before" : place;
   return (
     <div className="popover-anchor" ref={ref}>
       <button className="timeline-add" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Add a section">
@@ -779,13 +812,27 @@ function AddSectionMenu({ onAdd, presets = [], onAddPreset }: { onAdd: (type: st
       </button>
       {open && (
         <div className="popover add-menu" role="menu">
+          <div className="add-place">
+            <span>Put it</span>
+            <Segmented
+              label="Where the new section goes"
+              value={where}
+              onChange={(v: AddPlace) => choose(v)}
+              options={[
+                { value: "before", label: "Before", disabled: !selected, title: selected ? `Before ${selected.name}` : "Select a section first" },
+                { value: "after", label: "After", disabled: !afterOk, title: !selected ? "Select a section first" : afterOk ? `After ${selected.name}` : "Nothing goes after the song's closing blackout" },
+                { value: "end", label: "At the end", title: closing ? `At the end, before ${closing.name}` : "At the end of the song" },
+              ]}
+            />
+            <small>{where === "end" ? (closing ? `At the end, before the closing ${closing.name}` : "At the end of the song") : `${where === "before" ? "Before" : "After"} ${selected!.name}`}</small>
+          </div>
           {[...SECTION_TYPES.filter((t) => t.id === "blackout"), ...SECTION_TYPES.filter((t) => t.id !== "blackout")].map((t) => (
             <button
               key={t.id}
               role="menuitem"
               className={t.id === "blackout" ? "menu-blackout" : undefined}
               onClick={() => {
-                onAdd(t.id);
+                onAdd(t.id, where);
                 setOpen(false);
               }}
             >
@@ -808,7 +855,7 @@ function AddSectionMenu({ onAdd, presets = [], onAddPreset }: { onAdd: (type: st
                   key={p.id}
                   role="menuitem"
                   onClick={() => {
-                    onAddPreset(p);
+                    onAddPreset(p, where);
                     setOpen(false);
                   }}
                 >

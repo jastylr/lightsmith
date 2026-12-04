@@ -11107,3 +11107,39 @@ input[type="range"].recording-volume::-moz-range-thumb {
   font-size: 0.78rem;
   color: var(--muted);
 }
+/* Add a section: where it goes. */
+.add-menu .add-place {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.4rem 0.5rem 0.6rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+.add-menu .add-place > span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.add-menu .add-place small {
+  margin-left: 0;
+  font-size: 0.76rem;
+}
+.add-menu .add-place .segmented button {
+  justify-content: center;
+}
+.add-menu .add-place .segmented button:disabled {
+  opacity: 0.4;
+}
+.add-menu {
+  min-width: 300px;
+}
+.add-menu [role="menuitem"] {
+  white-space: nowrap;
+}
+.add-menu .add-place .segmented {
+  flex-wrap: nowrap;
+  width: 100%;
+}
+.add-menu .add-place .segmented button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
