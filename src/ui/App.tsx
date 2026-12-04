@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { REPO_URL } from "../config";
 import { ConfirmHost } from "./ConfirmDialog";
-import { useLevel } from "./level";
+import { useLevel, ViewModeSwitch } from "./level";
 import { Logo } from "./Logo";
 import { Icon, type IconName } from "./icons";
 import { download, useLightsmith } from "./store";
@@ -250,6 +250,11 @@ export function App() {
             ))}
           </ol>
         </nav>
+        {!collapsed && (
+          <div className="rail-level">
+            <ViewModeSwitch />
+          </div>
+        )}
         <button type="button" className="rail-collapse" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} title={`${collapsed ? "Expand the sidebar" : "Collapse the sidebar to icons, for more room"} (${mod}\\)`}>
           <Icon name={collapsed ? "chevronsRight" : "chevronsLeft"} size={16} />
           <span className="rail-hide">Collapse sidebar</span>

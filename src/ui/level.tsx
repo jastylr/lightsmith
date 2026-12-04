@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { Icon } from "./icons";
 
 /**
  * How much of the app shows. Levels only hide controls; they never change
@@ -6,8 +7,8 @@ import { createContext, useContext, useState, type ReactNode } from "react";
  */
 export type Level = "simple" | "full";
 export const LEVELS: { value: Level; label: string; title: string }[] = [
-  { value: "simple", label: "Simple", title: "The essentials: mood, colors, pattern, where the heads point, effects. Cards with more settings say \"More in Full\"." },
-  { value: "full", label: "Full", title: "Every setting in the section editor" },
+  { value: "simple", label: "Simple", title: "The essentials for a good show: looks, patterns, movement, effects, a few kinds of event, and stepping through songs. Panels with more settings have a More options link; anything you've set stays in view." },
+  { value: "full", label: "Full", title: "Every setting, on every page" },
 ];
 const RANK: Record<Level, number> = { simple: 0, full: 1 };
 export const atLeast = (level: Level, min: Level) => RANK[level] >= RANK[min];
@@ -45,9 +46,30 @@ export function LevelProvider({ children }: { children: ReactNode }) {
 export const useLevel = () => useContext(LevelContext);
 
 /**
- * View mode: Simple or Full. Only changes how many settings the section
- * editor shows; the show is the same either way. Sits at the top right of
- * the Songs page, the only page it changes.
+ * A panel's Full settings in Simple mode: hidden until "More options" opens them for this panel.
+ * `on`: show them. A setting that's in use shows anyway; the caller checks that.
+ */
+export function useReveal(): { on: boolean; show: () => void } {
+  const { level } = useLevel();
+  const [peek, setPeek] = useState(false);
+  return { on: atLeast(level, "full") || peek, show: () => setPeek(true) };
+}
+
+/** The link that opens a panel's hidden settings (nothing when there are none). */
+export function MoreInFull({ hidden, onShow, what = "settings" }: { hidden: number; onShow: () => void; what?: string }) {
+  if (hidden <= 0) return null;
+  return (
+    <div className="prow more-row">
+      <button type="button" className="more-options" onClick={onShow} title="These are in Full view mode; show them here">
+        <Icon name="chevronDown" size={14} /> More options ({hidden} more {hidden === 1 ? what.replace(/s$/, "") : what})
+      </button>
+    </div>
+  );
+}
+
+/**
+ * View mode: Simple or Full. Only changes how many settings show; the show is the same either
+ * way. In the sidebar, on every page.
  */
 export function ViewModeSwitch() {
   const { level, setLevel } = useLevel();

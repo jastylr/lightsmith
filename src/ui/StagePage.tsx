@@ -5,6 +5,7 @@ import { Icon, type IconName } from "./icons";
 import { LightsList, ShowFileBar } from "./ShowFile";
 import { PositionsCard } from "./PositionsCard";
 import { LiveAimBar } from "./LiveAim";
+import { atLeast, MoreInFull, useLevel, useReveal } from "./level";
 import { liveAimHead, useLive } from "./qlcLive";
 import type { Store } from "./store";
 
@@ -45,6 +46,8 @@ function shortName(name: string): string {
 export function StagePage({ store, onNext }: { store: Store; onNext: () => void }) {
   const rig = store.project.rig;
   const byId = new Map(store.fixtures.map((f) => [f.id, f]));
+  // Saved positions are edited here in Full (or when there are some); in Simple, a section's Motion tab adds them.
+  const full = atLeast(useLevel().level, "full");
   const [selected, setSelected] = useState<number | null>(null);
   const [view, setViewState] = useState<View>(() => {
     try {
@@ -396,7 +399,7 @@ export function StagePage({ store, onNext }: { store: Store; onNext: () => void 
               onCopyToLike={() => copyToLike(sel)}
             />
             {/* A moving head's saved positions (one place per section, shared by all the heads) sit with it. */}
-            {sel.role === "mover" && <PositionsCard rig={rig} fixtures={byId} onChange={commit} />}
+            {sel.role === "mover" && (full || (rig.positions ?? []).length > 0) && <PositionsCard rig={rig} fixtures={byId} onChange={commit} />}
             </>
           ) : (
             <LightsList store={store} rig={rig} roleInfo={ROLE_INFO} selected={selected} onSelect={setSelected} />
@@ -558,6 +561,8 @@ function Inspector({
   onChange: (p: Partial<RigFixture>) => void;
 }) {
   const roles: Role[] = ["backdrop", "mover", "side", "front", "ignore"];
+  // A moving head's speed and facing are Full settings (Lightsmith's guesses work to start with).
+  const headMore = useReveal();
   const sideLabel = rf.side === "SL" ? "Stage left" : rf.side === "SR" ? "Stage right" : "Center";
   const mount = mountOf(rf);
   const fmt = (share: number, metres: number) => {
@@ -703,6 +708,9 @@ function Inspector({
             <SwitchRow checked={!!rf.reverse} onChange={(reverse) => onChange({ reverse })} label="Reverse movement" hint="Runs each movement's shape the other way round: clockwise instead of counterclockwise, say." />
           </Panel>
 
+          {!headMore.on && <MoreInFull hidden={2} what="groups of settings" onShow={headMore.show} />}
+          {headMore.on && (
+          <>
           <Panel title="How fast it moves" description={`Lightsmith slows any movement these heads can't keep up with, so they trace the shape instead of twitching on the spot. Leave it at ${DEFAULT_PAN_SECONDS} s if you're not sure.`}>
             <Row label="Time to pan all the way" hint={`At full speed, from one end of its range to the other. To time it, set pan to 0 in QLC+'s Simple Desk, then jump to 255 and count.${likeThis ? ` Shared with the ${likeThis} other ${likeThis === 1 ? "head" : "heads"} of this model.` : ""}`}>
               <DurationInput label="Time to pan all the way" valueMs={(rf.panSeconds ?? DEFAULT_PAN_SECONDS) * 1000} minMs={500} maxMs={10000} stepMs={100} onChange={(ms) => onChange({ panSeconds: ms / 1000 })} />
@@ -741,6 +749,8 @@ function Inspector({
               <NumberInput label="Tilt range in degrees" value={rf.tiltRange ?? DEFAULT_TILT_RANGE} min={90} max={360} step={10} suffix="°" onChange={(v) => onChange({ tiltRange: Math.round(v) })} />
             </Row>
           </Panel>
+          </>
+          )}
         </>
       )}
     </div>

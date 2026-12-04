@@ -107,7 +107,7 @@ import { AddColor, cssColor, MAX_COLORS, PaletteEditor } from "./ColorPicker";
 import { makePosition, PositionEditor, unusedSuggestions } from "./PositionsCard";
 import { SequencesCard } from "./Sequences";
 import { MotionTrace } from "./MotionTrace";
-import { atLeast, useLevel, ViewModeSwitch, type Level } from "./level";
+import { atLeast, MoreInFull, useLevel, useReveal, type Level } from "./level";
 import { CopyLook, PresetBar } from "./PresetBar";
 import { TriggerField, triggerText } from "./TriggerField";
 
@@ -545,7 +545,6 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
               <Icon name="trash" size={16} />
             </button>
           </div>
-          <ViewModeSwitch />
           {/* The transport sits here, drawn by the timeline (or, before a song has sections, by the page). */}
           <div className="transport-slot" ref={setTransportSlot}>
             {song.sections.length === 0 && <TransportBar sections={[]} songBpm={song.bpm} posMs={0} totalMs={0} playing={false} onPlay={() => undefined} onSeek={() => undefined} onTempo={setTempo} onSignature={setSignature} />}
@@ -2355,6 +2354,12 @@ function LookEditor({
   // ---- Simple / Full: what shows. Hidden settings keep working;
   // a card says when it has some in use, and "More options" shows them here.
   const { level } = useLevel();
+  // Timing's Full panels (a section's own cue, its click-track words) in Simple: shown when set.
+  const timingMore = useReveal();
+  const clickCtx = useContext(ClickContext);
+  const clickOn = !!clickCtx?.on && clickCtx.voice !== false;
+  const showOnStage = timingMore.on || !!s.trigger;
+  const showSpoken = timingMore.on || !!s.cue || (s.callouts ?? []).length > 0;
   const [peek, setPeek] = useState<Set<string>>(new Set());
   const sees = (id: string, min: Level) => atLeast(level, min) || peek.has(id);
   // One button per card, even when it reveals several groups of settings: [id, items] pairs.
@@ -3229,6 +3234,7 @@ function LookEditor({
 
               </Row>
             </Panel>
+            {showOnStage && (
             <Panel title="On stage" description="What starts this section during the show.">
               <Row stack>
             {prevSection?.autoAdvance && (
@@ -3280,7 +3286,9 @@ function LookEditor({
 
               </Row>
             </Panel>
-            <SpokenCues s={s} index={index} onChange={onChange} />
+            )}
+            {showSpoken && <SpokenCues s={s} index={index} onChange={onChange} />}
+            <MoreInFull hidden={(showOnStage ? 0 : 1) + (showSpoken || !clickOn ? 0 : 1)} onShow={timingMore.show} />
             <SectionGear s={s} gear={control?.gear ?? []} onChange={onChange} />
           </Group>
         </div>
@@ -3893,6 +3901,10 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
   const song = useContext(SongSectionsContext);
   const click = useContext(ClickContext);
   const playhead = useContext(PlayheadContext);
+  // Simple shows the everyday kinds of event; the rest (and an event's own fades and words) are
+  // in Full, or here after "More options", and always for an event that already uses them.
+  const evMore = useReveal();
+  const SIMPLE_STYLES = new Set(["blackout", "flash", "hit", "color", "level", "focus", "fadeout", "fadein"]);
   // The events as you set them, in the order they happen (kept so on every change, so the numbers
   // read left to right); `played` is how they play, where one overlapping the next is cut short.
   const stops = s.stops ?? [];
@@ -4136,7 +4148,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                           )}
                         </span>
                       </Row>
-                      {click?.on && click.voice !== false && (
+                      {click?.on && click.voice !== false && (evMore.on || !!st.say) && (
                         <Row label="Say on the click" hint={st.say?.trim() ? `Counted in on the click track: “${cuePreview(st.say.trim(), clickSettings(click).countStyle, s.beatsPerBar)}”.` : "Words the click track says before this event, then a count into it. Empty: nothing."}>
                           <input className="say-input" value={st.say ?? ""} placeholder="Stop" maxLength={40} onChange={(e) => edit(st.id, { say: e.target.value || undefined })} aria-label="Words said before this event on the click track" />
                         </Row>
@@ -4166,7 +4178,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                         <Dropdown
                           label="What the lights do during the event"
                           value={st.style}
-                          options={STOP_STYLES.filter((x) => (!st.lights || st.style === "chaser" ? true : x.on !== "all")).map((x) => ({ value: x.id, label: x.id === "blackout" && !st.lights ? "Blackout" : x.label, description: x.description }))}
+                          options={STOP_STYLES.filter((x) => (!st.lights || st.style === "chaser" ? true : x.on !== "all")).filter((x) => evMore.on || SIMPLE_STYLES.has(x.id) || x.id === st.style).map((x) => ({ value: x.id, label: x.id === "blackout" && !st.lights ? "Blackout" : x.label, description: x.description }))}
                           onChange={(style: StopStyle) =>
                             edit(st.id, {
                               style,
@@ -4307,7 +4319,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                           />
                         </Row>
                       )}
-                      {canFade(st) && (
+                      {canFade(st) && (evMore.on || !!st.fadeIn || !!st.fadeOut) && (
                         <Row label="Fades" hint={`In ${unit === "seconds" ? "seconds" : unit}: how long the lights take to reach the event's look, and to go back to what follows (0 changes at once). A fade can't be longer than the event.`}>
                           <span className="event-fades">
                             <NumberInput label="Fade in" value={Math.round(((st.fadeIn ?? 0) / (toBeats(1) || 1)) * 100) / 100} min={0} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} suffix="in" onChange={(v) => edit(st.id, { fadeIn: v > 0 ? toBeats(v) : undefined })} />
@@ -4315,6 +4327,11 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                           </span>
                         </Row>
                       )}
+                      <MoreInFull
+                        hidden={evMore.on ? 0 : 1 + (canFade(st) && !st.fadeIn && !st.fadeOut ? 1 : 0) + (click?.on && click.voice !== false && !st.say ? 1 : 0)}
+                        what="settings"
+                        onShow={evMore.show}
+                      />
                     </div>
                   )}
                 </li>

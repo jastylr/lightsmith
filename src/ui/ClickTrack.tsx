@@ -6,6 +6,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { CLICK_SOUNDS, COUNT_STYLES, clickFileName, offGrid, sayKey, clickSample, clickSettings, macVoiceCommand, phrasesFor, type ClickSettings, type ClickSound, type CountStyle, type Song } from "../core";
 import { Dropdown, PageSection, Panel, Row, Segmented, Switch, SwitchRow } from "./controls";
+import { MoreInFull, useReveal } from "./level";
 import { Icon } from "./icons";
 import { download, type Store } from "./store";
 import { addVoiceFiles, clipMs, deleteClip, playSamples, saveClip, songClickFile, startTake, useVoiceClips } from "./voice";
@@ -23,6 +24,13 @@ const MAC_VOICES = [
 
 export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs: Song[]; onChange: () => void }) {
   const set = clickSettings(store.project.click);
+  // Simple keeps the click's basics; the finer timing (click before the count-in, how a change is
+  // counted, beats after the count, the count's pace) is Full, or shown once changed.
+  const more = useReveal();
+  const showLeadIn = more.on || set.leadIn !== 0;
+  const showGoGap = more.on || set.countInGap !== 1;
+  const showStyle = more.on || set.countStyle !== "bar";
+  const showPace = more.on || set.countPace !== "auto";
   const save = (c: Partial<ClickSettings>) => {
     store.setClick(c);
     onChange();
@@ -68,7 +76,7 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
 
           <Panel title="Start of each song" description="What the band hears before the first downbeat.">
             <SwitchRow checked={set.announceSong} onChange={(announceSong) => save({ announceSong })} label="Announce the song" hint={set.countInVoice && set.countIn > 0 && set.countInWords === "song" ? "The count-in says the name (“Song in 3, 2, 1, go”), so it isn't said again." : "Its name over the click, before the count-in."} />
-            <Row label="Click before the count-in" hint={set.voice && set.announceSong ? "“Just enough” gives the song's name the bars it needs." : "Bars of click to set the tempo before counting."}>
+            {showLeadIn && <Row label="Click before the count-in" hint={set.voice && set.announceSong ? "“Just enough” gives the song's name the bars it needs." : "Bars of click to set the tempo before counting."}>
               <Segmented
                 label="Bars of click before the count-in"
                 value={String(set.leadIn)}
@@ -80,7 +88,7 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
                   { value: "4", label: "4 bars" },
                 ]}
               />
-            </Row>
+            </Row>}
             <Row label="Count-in">
               <Segmented
                 label="Bars of count-in"
@@ -109,7 +117,7 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
                 />
               </Row>
             )}
-            {set.voice && set.countInVoice && set.countIn > 0 && set.countInWords === "song" && (
+            {set.voice && set.countInVoice && set.countIn > 0 && set.countInWords === "song" && showGoGap && (
               <Row label="Beats after “go”" hint="Plain clicks between “go” and the song's first beat, to feel the downbeat coming.">
                 <Segmented
                   label="Beats of click between go and the song"
@@ -124,11 +132,12 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
                 />
               </Row>
             )}
+            <MoreInFull hidden={(showLeadIn ? 0 : 1) + (set.voice && set.countInVoice && set.countIn > 0 && set.countInWords === "song" && !showGoGap ? 1 : 0)} onShow={more.show} />
           </Panel>
 
           <Panel title="Spoken cues" description="Change the words or add cues of your own on a section's Timing tab. To hear them as you work, switch on the metronome on the Songs page.">
             <SwitchRow checked={set.voice} onChange={(voice) => save({ voice })} label="Say each section's name" hint="Before each section, its name, then a count into it." />
-            {set.voice && (
+            {set.voice && showStyle && (
               <Row label="Counting into a change" hint={countHint}>
                 <Dropdown label="How the voice counts into a change" value={set.countStyle} onChange={(countStyle: CountStyle) => save({ countStyle })} options={COUNT_STYLES.map((c) => ({ value: c.id, label: c.label }))} />
               </Row>
@@ -148,7 +157,7 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
                 />
               </Row>
             )}
-            {set.voice && (set.countStyle === "numbers" || set.countStyle === "in" || (set.countInVoice && set.countInWords === "song")) && (
+            {set.voice && showPace && (set.countStyle === "numbers" || set.countStyle === "in" || (set.countInVoice && set.countInWords === "song")) && (
               <Row label="Count pace" hint="Every other beat gives each number time to be said in full at a fast tempo. Auto counts every other beat only when a number takes longer to say than a beat lasts.">
                 <Segmented
                   label="How fast the numbers of a countdown come"
@@ -162,6 +171,7 @@ export function ClickTrackCard({ store, songs, onChange }: { store: Store; songs
                 />
               </Row>
             )}
+            <MoreInFull hidden={set.voice ? (showStyle ? 0 : 1) + (!showPace && (set.countStyle === "numbers" || set.countStyle === "in" || (set.countInVoice && set.countInWords === "song")) ? 1 : 0) : 0} onShow={more.show} />
           </Panel>
           <OffGridNotice store={store} songs={songs} />
           <ClickListen songs={songs} settings={set} />

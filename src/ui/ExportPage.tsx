@@ -8,6 +8,7 @@ import { songClickFile } from "./voice";
 import { cssColor } from "./ColorPicker";
 import { Dropdown, PageSection, Panel, Row, Segmented, SwitchRow } from "./controls";
 import { startNewProject } from "./newProject";
+import { MoreInFull, useReveal } from "./level";
 import { Icon } from "./icons";
 import { download, type Store } from "./store";
 
@@ -150,6 +151,8 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
   // Sending the show straight to the QLC+ running on this computer (its web access on): saved in
   // the show folder first, so QLC+ finds the click files and recordings beside it.
   const remote = store.project.qlcRemote !== false;
+  // "Let Lightsmith control QLC+" is a Full setting (on to start with); shown in Simple once it's off.
+  const remoteMore = useReveal();
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<SendResult | null>(null);
   useEffect(() => setSent(null), [result]);
@@ -242,6 +245,7 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
             </>
           )}
         </Row>
+        {(remoteMore.on || store.project.qlcRemote === false) ? (
         <SwitchRow
           checked={store.project.qlcRemote !== false}
           onChange={(v) => store.setQlcRemote(v)}
@@ -252,6 +256,9 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
               : "For a gig: the launcher starts QLC+ with its web access off, so nobody on the network can reach it. Send to QLC+ and Aim on the rig need it on."
           }
         />
+        ) : (
+          <MoreInFull hidden={1} what="settings" onShow={remoteMore.show} />
+        )}
         {recorded > 0 && (
           <SwitchRow
             checked={withRecording}

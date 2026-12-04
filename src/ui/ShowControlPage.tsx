@@ -4,6 +4,7 @@ import { GearCard } from "./Gear";
 import { StagePreview } from "./StagePreview";
 import { ChoiceCards, Dropdown, NumberInput, PageSection, Panel, Row, Segmented } from "./controls";
 import { Icon } from "./icons";
+import { MoreInFull, useReveal } from "./level";
 import { useLastHeard, useMidi } from "./midi";
 import type { Store } from "./store";
 import { TriggerField, triggerText } from "./TriggerField";
@@ -17,6 +18,15 @@ import { TriggerField, triggerText } from "./TriggerField";
  */
 export function ShowControlPage({ store, onNext }: { store: Store; onNext: () => void }) {
   const control = store.project.control ?? emptyShowControl();
+  // Simple shows what a band needs to step through its songs; jumps, whole-song playback, gear,
+  // the safe look's style and QLC+'s channel filter are Full (or shown once set). One "More
+  // options" on the page opens them all.
+  const more = useReveal();
+  const showListen = more.on || control.listen === "own";
+  const showPlay = more.on || !!control.playWithClick || !!control.playWithRecording;
+  const showJump = more.on || store.project.songs.some((x) => !!x.trigger);
+  const showSafeStyle = more.on || !!control.safeLookStyle;
+  const showGear = more.on || (control.gear ?? []).length > 0;
   const inputs = store.showFile?.inputs ?? [];
   const midi = useMidi();
   const heard = useLastHeard();
@@ -141,6 +151,7 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
             ))
           )}
         </Panel>
+        {showListen ? (
         <Panel title="In QLC+">
           <Row label="QLC+ listens to" hint={control.listen === "own" ? "Each input only hears its device's channel. Use this if you've mapped QLC+ buttons yourself that would stop working otherwise." : "Every MIDI channel, so devices sharing one input (through a MIDI hub) still tell apart. Lightsmith sets this on each input it uses."}>
             <Segmented
@@ -154,6 +165,9 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
             />
           </Row>
         </Panel>
+        ) : (
+          <MoreInFull hidden={1} what="settings" onShow={more.show} />
+        )}
       </PageSection>
 
       <PageSection className="no-print" title="Sections" description="How a song moves from one section to the next. A section can also have a trigger of its own, on its Timing tab on the Songs page.">
@@ -227,6 +241,7 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
             <TriggerField label="Next song" value={control.nextSong} control={control} inputs={inputs} onChange={setTrigger("nextSong")} />
           </Row>
         </Panel>
+        {showPlay && (
         <Panel
           title="Play a whole song"
           description="For a song played start to finish against its click track or recording: every section and event runs in time by itself, so nobody cues anything. The message starts the song that's showing from the top; the same message again stops it. Each song gets these when its click track or recording goes into the show."
@@ -238,6 +253,8 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
             <TriggerField label="Play the song with its recording" value={control.playWithRecording} control={control} inputs={inputs} onChange={setTrigger("playWithRecording")} />
           </Row>
         </Panel>
+        )}
+        {showJump && (
         <Panel title="Jump to a song" description="Optional: a trigger that goes straight to a song, such as a different preset on your amp modeler for each one.">
           {order.map(({ song }, i) => (
             <Row key={song.id} label={`${i + 1}. ${song.title || "Untitled song"}`}>
@@ -254,6 +271,8 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
             </Row>
           ))}
         </Panel>
+        )}
+        <MoreInFull hidden={(showPlay ? 0 : 1) + (showJump ? 0 : 1)} what="groups of settings" onShow={more.show} />
       </PageSection>
 
       <PageSection className="no-print" title="Safe look and blackout" description="One of each for the whole set, beside the song pages in QLC+.">
@@ -265,10 +284,11 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
             <TriggerField label="Blackout" value={control.blackout} control={control} inputs={inputs} onChange={setTrigger("blackout")} />
           </Row>
         </Panel>
-        <SafeLookEditor style={control.safeLookStyle ?? {}} rig={store.project.rig} onChange={(safeLookStyle) => set({ safeLookStyle: Object.keys(safeLookStyle).length ? safeLookStyle : undefined })} />
+        {!showSafeStyle && <MoreInFull hidden={1} what="settings" onShow={more.show} />}
+        {showSafeStyle && <SafeLookEditor style={control.safeLookStyle ?? {}} rig={store.project.rig} onChange={(safeLookStyle) => set({ safeLookStyle: Object.keys(safeLookStyle).length ? safeLookStyle : undefined })} />}
       </PageSection>
 
-      <GearCard control={control} onChange={store.setControl} fixtures={store.fixtures} inputUniverses={inputs.map((i) => i.universe)} />
+      {showGear && <GearCard control={control} onChange={store.setControl} fixtures={store.fixtures} inputUniverses={inputs.map((i) => i.universe)} />}
 
       <PageSection
         className="cheat-sheet"
