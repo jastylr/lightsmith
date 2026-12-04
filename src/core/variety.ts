@@ -63,7 +63,8 @@ const NAMED = COLORS.filter((c) => !NEUTRAL.has(c.id));
  * The song recolored around `color`: every color is turned round the color wheel by the
  * same amount, so the song's main color becomes `color` and the others keep their places
  * relative to it (a red and orange metal song in blue becomes blue and violet; its whites
- * stay white). Each turned color is the nearest named color the look doesn't already have.
+ * stay white). Each turned color is the nearest named color the look doesn't already have,
+ * or its own mix when no named color is close.
  */
 export function recolorSong(sections: Section[], color: string): Section[] {
   const main = mainColorOf(sections);
@@ -84,9 +85,11 @@ export function recolorSong(sections: Section[], color: string): Section[] {
       const from = hsv(colorById(c).rgb);
       const want = rgb({ ...from, h: (from.h + turn + 720) % 360 });
       // The nearest named color the look doesn't have yet, so its colors stay distinct.
+      // Its own mix when no named color is close: dark and greyish colors have few named
+      // neighbors, and snapping them to the nearest would leave them unturned (a plum stays plum).
       const free = NAMED.filter((n) => !out.includes(n.id) && n.id !== color);
       const near = free.length ? free.reduce((a, b) => (dist(b.rgb, want) < dist(a.rgb, want) ? b : a)) : undefined;
-      out.push(near ? near.id : rgbToHex(want));
+      out.push(near && dist(near.rgb, want) <= 50 ? near.id : rgbToHex(want));
     }
     return { ...s, colors: [...new Set(out)], colorLayout: undefined };
   });
@@ -171,4 +174,33 @@ export function standOutColor(build: (color?: string) => Section[], others: Sect
     if (sc < best.score - 1e-9) best = { color: c, score: sc };
   }
   return best.color;
+}
+
+/** The song's main colors (not whites), most used first, by length: its palette as it stands. */
+export function songPalette(sections: Section[], most = 3): string[] {
+  const use = new Map<string, number>();
+  for (const s of sections) {
+    if (isBlackout(s)) continue;
+    paletteOf(s)
+      .filter((c) => !isNeutral(c))
+      .forEach((c, i) => use.set(c, (use.get(c) ?? 0) + s.bars * (i === 0 ? 1.5 : 1)));
+  }
+  const ranked = [...use.entries()].sort((a, b) => b[1] - a[1]);
+  // Colors that only a short part uses (an outro's own contrast) aren't the song's palette.
+  const top = ranked[0]?.[1] ?? 0;
+  return ranked.filter(([, w]) => w >= top * 0.35).slice(0, most).map(([c]) => c);
+}
+
+/** Colors moved into a palette: each (not whites) becomes the palette color nearest its hue. */
+export function intoPalette(colors: string[], palette: string[]): string[] {
+  if (!palette.length) return colors;
+  const hues = palette.map((c) => ({ c, h: hsv(colorById(c).rgb).h }));
+  const gap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+  const out = colors.map((c) => {
+    if (isNeutral(c)) return c;
+    const h = hsv(colorById(c).rgb).h;
+    return hues.reduce((a, b) => (gap(b.h, h) < gap(a.h, h) ? b : a)).c;
+  });
+  // Two colors that landed on the same one: the second takes the palette's next.
+  return out.map((c, i) => (out.indexOf(c) < i && !isNeutral(c) ? (palette.find((p) => !out.includes(p)) ?? c) : c)).filter((c, i, a) => a.indexOf(c) === i);
 }

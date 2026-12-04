@@ -102,7 +102,9 @@ test("a new section matches the song: its kind's look in the song, else the song
   assert.deepEqual(chorus.look.colors, nearest.colors);
   // An interlude (none in the song): the style's look for it, in the song's blue.
   const inter = matchingLook(song, "interlude", 3, { hasMovers: true })!;
-  assert.equal(inter.from, "the song's style");
+  assert.equal(inter.from, "the song's style, in its colors");
+  const pal = new Set(sections.flatMap((s) => s.colors));
+  assert.ok(inter.look.colors!.every((c) => pal.has(c)), "only colors the song already has");
   const withIt = [...sections.slice(0, 3), { ...newSection("interlude", 140), ...inter.look }, ...sections.slice(3)];
   assert.ok(inter.look.colors!.length > 0);
   assert.equal(main(withIt), main(sections), "the song keeps its main color");
@@ -112,4 +114,17 @@ test("a new section matches the song: its kind's look in the song, else the song
   assert.deepEqual(solo.look.colors, ["teal", "white"]);
   assert.equal(solo.look.energy, newSection("solo", 120).energy);
   assert.equal(matchingLook(hand, "blackout", 1, { hasMovers: false }), null);
+});
+
+test("an interlude added to a yellow and lime song takes those colors, not the outro's or the style's contrast", async () => {
+  const { matchingLook, newSection, recolorSong } = await import("../src/core");
+  // "Understand": Metal recolored around yellow, mostly yellow and lime, a cool outro.
+  const mk = (type: string, name: string, bars: number, colors: string[]) => ({ ...newSection(type, 127), name, bars, colors });
+  const sections = [mk("verse", "Verse 1", 16, ["white", "yellow"]), mk("chorus", "Chorus 1", 16, ["yellow", "lime"]), mk("verse", "Verse 2", 16, ["white", "yellow"]), mk("chorus", "Chorus 2", 16, ["yellow", "lime"]), mk("solo", "Solo", 16, ["yellow", "lime", "white"]), mk("chorus", "Chorus 3", 16, ["yellow", "lime"]), mk("outro", "Outro", 8, ["steelBlue", "plum"]), { ...newSection("blackout", 127), bars: 1 }];
+  const song = { bpm: 127, sections, build: { route: "genre" as const, genre: "metal", vibe: "rock", arc: "steady", moments: [], songColor: "yellow", intensity: -1 } };
+  const m = matchingLook(song, "interlude", 4, { hasMovers: true })!;
+  assert.ok(m.look.colors!.every((c) => ["white", "yellow", "lime"].includes(c)), String(m.look.colors));
+  // Recoloring turns dark colors too: a plum in a red song turned to yellow isn't left plum.
+  const turned = recolorSong([mk("verse", "A", 16, ["red", "white"]), mk("outro", "B", 8, ["plum", "white"])], "yellow");
+  assert.notEqual(turned[1]!.colors[0], "plum");
 });

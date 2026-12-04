@@ -6,7 +6,7 @@
 import { isBlackout, lookOf, newSection, patternSpeedOf, type BuildStyle, type Section, type SectionLook } from "./model";
 import { colorById, kindOf, moodById, PATTERNS, SONG_TEMPLATES, sectionTypeById, templateSections, type RGB } from "./presets";
 import { genreLooksFor } from "./library";
-import { mainColorOf, recolorSong, withIntensity } from "./variety";
+import { intoPalette, mainColorOf, recolorSong, songPalette, withIntensity } from "./variety";
 
 /** One section of the plan: what kind it is, what it's called and how long it is. */
 export interface PlannedSection {
@@ -393,7 +393,13 @@ export function matchingLook(song: { bpm: number; sections: Section[]; build?: B
     const color = b.colorUsed ?? (b.songColor && b.songColor !== "auto" ? b.songColor : b.songColor === "auto" ? mainColorOf(lit.map((x) => x.s)) : undefined);
     const built = buildSong({ bpm: song.bpm, beatsPerBar: song.sections[0]?.beatsPerBar ?? 4, sections, vibe: b.vibe, genre: b.route === "genre" ? b.genre : undefined, arc: b.arc, moments: [], bandColors: b.bandColors, songColor: color, intensity: b.intensity }, opts);
     const made = built[k];
-    if (made) return { look: lookOf(made), from: "the song's style" };
+    // The style's look for the kind, in the song's colors as they stand (the style can give a
+    // kind contrasting colors of its own; a section added later should fit what's there).
+    if (made) {
+      const look = lookOf(made);
+      const palette = songPalette(lit.map((x) => x.s));
+      return { look: { ...look, colors: intoPalette(made.colors.length ? made.colors : moodById(made.mood).colors, palette), colorLayout: undefined }, from: "the song's style, in its colors" };
+    }
   }
   const near = lit.filter((x) => x.i < at).at(-1)?.s ?? lit[0]?.s;
   if (!near) return null;
