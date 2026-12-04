@@ -3948,6 +3948,16 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
     const what = st.style === "chaser" ? (sequences.find((q) => q.id === st.chaser)?.name ?? "A chaser") : stopLabel(st, song);
     return !st.lights ? what : st.lights.length ? `${what} on ${describeLights(new Set(st.lights), lights, false)}` : `${what}, on no lights yet`;
   };
+  // A copy with every setting, starting where the original ends (or, with no room after it,
+  // as late as it fits), opened to set its start. Events are listed in the order they play,
+  // so it lands right after the original.
+  const duplicate = (st: SectionStop) => {
+    const room = total - st.length;
+    const at = st.at + st.length <= room + 1e-9 ? st.at + st.length : Math.max(0, room);
+    const copy: SectionStop = { ...structuredClone(st), id: newId("stop"), at };
+    save([...stops, copy]);
+    show(copy.id);
+  };
   const add = () => {
     // The first free beat from the middle of the section on.
     let at = Math.floor(total / 2);
@@ -4074,6 +4084,9 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                       <Icon name={isOpen ? "chevronUp" : "chevronDown"} size={16} />
                     </button>
                     <OnOff label={`Event ${n + 1}`} on={!st.off} onChange={(on) => edit(st.id, { off: on ? undefined : true })} />
+                    <button type="button" className="icon-button" onClick={() => duplicate(st)} aria-label={`Duplicate event ${n + 1}`} title="Duplicate this event: the copy starts where this one ends, with all its settings">
+                      <Icon name="copy" size={14} />
+                    </button>
                     <button type="button" className="icon-button danger" onClick={() => save(stops.filter((x) => x.id !== st.id))} aria-label={`Remove event ${n + 1}`} title="Remove this event (Undo brings it back)">
                       <Icon name="x" size={14} />
                     </button>
