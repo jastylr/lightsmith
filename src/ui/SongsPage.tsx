@@ -64,6 +64,7 @@ import {
   type BeamSettings,
   type ColorChange,
   type FixtureProfile,
+  type Rig,
   type LookPreset,
   type MoverShape,
   EFX_MAX,
@@ -108,7 +109,7 @@ import {
 } from "../core";
 import { AddColor, cssColor, MAX_COLORS, PaletteEditor } from "./ColorPicker";
 import { makePosition, PositionEditor, unusedSuggestions } from "./PositionsCard";
-import { SequencesCard } from "./Sequences";
+import { EventChaser, SequencesCard } from "./Sequences";
 import { MotionTrace } from "./MotionTrace";
 import { atLeast, MoreInFull, useLevel, useReveal, type Level } from "./level";
 import { CopyLook, PresetBar } from "./PresetBar";
@@ -3290,7 +3291,7 @@ function LookEditor({
 
           {!blackout && (
             <Group card={card("events")} icon="clock" title="Events" description="Things that happen at a moment in this section: a blackout, a flash, a spotlight on someone. Each plays exactly in time from the section's own cue, with no cue of its own.">
-              <EventsEditor s={s} onChange={onChange} ask={askEvent} lights={lights} sequences={sequences} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />
+              <EventsEditor s={s} onChange={onChange} ask={askEvent} lights={lights} sequences={sequences} chaserKit={{ rig, profiles, palette, onSequences, onPlay: () => playInView(true) }} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />
             </Group>
           )}
 
@@ -4088,7 +4089,7 @@ function fadeMask(st: SectionStop, len: number): CSSProperties {
  * edit, so a section with many events stays readable. `spots`: the lights a focus lands
  * on at each place on stage, by name.
  */
-function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]>; ask: { id: string; n: number } | null; lights: Light[]; sequences: Sequence[] }) {
+function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit }: { s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]>; ask: { id: string; n: number } | null; lights: Light[]; sequences: Sequence[]; chaserKit: { rig: Rig; profiles: Map<number, FixtureProfile>; palette: string[]; onSequences: (next: Sequence[]) => void; onPlay: () => void } }) {
   const song = useContext(SongSectionsContext);
   const click = useContext(ClickContext);
   const playhead = useContext(PlayheadContext);
@@ -4410,12 +4411,8 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences }: { s: Secti
                         </Row>
                       )}
                       {st.style === "chaser" && (
-                        <Row label="Which chaser" hint={sequences.length ? "It runs from the event's start for its length; lights not in its steps carry on underneath" : "You have no chasers yet: build one in a section's Accents tab (under Chasers), then pick it here"}>
-                          {sequences.length ? (
-                            <Dropdown label="Which chaser the event runs" value={st.chaser ?? ""} placeholder="Choose…" options={sequences.map((q) => ({ value: q.id, label: q.name }))} onChange={(v: string) => edit(st.id, { chaser: v })} />
-                          ) : (
-                            <span className="muted">No chasers yet</span>
-                          )}
+                        <Row label="Which chaser" hint={sequences.length ? "It runs from the event's start for its length; lights not in its steps carry on underneath. Pick one of yours or make a new one here." : "Make one here: build it, start from a quick start, or start empty. It's yours to use in any section."}>
+                          <EventChaser value={st.chaser} s={s} sequences={sequences} rig={chaserKit.rig} profiles={chaserKit.profiles} lights={lights} palette={chaserKit.palette} lengthBeats={st.length} onSequences={chaserKit.onSequences} onPick={(v) => edit(st.id, { chaser: v })} onPlay={chaserKit.onPlay} />
                         </Row>
                       )}
                       {st.style === "pattern" && (

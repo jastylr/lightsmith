@@ -11168,3 +11168,20 @@ input[type="range"].recording-volume::-moz-range-thumb {
 .block.now-playing {
   box-shadow: 0 0 0 2px var(--tungsten);
 }
+/* A chaser event: pick or make its chaser, and edit it in place. */
+.event-chaser {
+  display: grid;
+  gap: 0.6rem;
+  width: 100%;
+}
+.event-chaser-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.event-chaser-row .ghost.small {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}

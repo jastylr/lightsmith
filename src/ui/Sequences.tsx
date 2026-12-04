@@ -618,3 +618,71 @@ function ChaserTiming({ q, delay, s, fit: fitMode, onFitMode, onFit, onSqueeze }
     </div>
   );
 }
+
+/**
+ * The chaser a chaser event runs: pick one of the project's, or make a new one right here
+ * (built, from a quick start, or empty), and edit it in place. A chaser made here belongs to
+ * the project like any other, so it's in every section's list, but it isn't added to this
+ * section's own chasers (it runs only when the event does).
+ */
+export function EventChaser({
+  value,
+  s,
+  sequences,
+  rig,
+  profiles,
+  lights,
+  palette,
+  lengthBeats,
+  onSequences,
+  onPick,
+  onPlay,
+}: {
+  value?: string;
+  s: Section;
+  sequences: Sequence[];
+  rig: Rig;
+  profiles: Map<number, FixtureProfile>;
+  lights: Light[];
+  palette: string[];
+  /** The event's length, so the editor can show whether the chaser fits in it. */
+  lengthBeats: number;
+  onSequences: (next: Sequence[]) => void;
+  onPick: (id: string) => void;
+  onPlay: () => void;
+}) {
+  const [building, setBuilding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const q = sequences.find((x) => x.id === value);
+  const make = (n: Sequence) => {
+    onSequences([...sequences, n]);
+    onPick(n.id);
+    setEditing(true);
+  };
+  const pick = (v: string) => {
+    if (v === "new:build") setBuilding(true);
+    else if (v === "new:blank") make({ id: newId("seq"), name: `Chaser ${sequences.length + 1}`, units: "beats", order: "loop", steps: [newStep([], 1)] });
+    else if (v.startsWith("new:quick:")) make(quickStart(v.slice(10) as QuickStartId, rig, profiles));
+    else onPick(v);
+  };
+  const options: Option<string>[] = [
+    ...sequences.map((x) => ({ value: x.id, label: x.name, description: `${x.steps.length} steps · ${secs(sequenceMs(x, s.bpm))}`, group: sequences.length ? "Your chasers" : undefined })),
+    { value: "new:build", label: "Build a new one…", description: "Answer a few questions (which lights, how it moves, colors, speed) and watch it on your stage as you go", group: "Make a new chaser" },
+    ...QUICK_STARTS.map((x) => ({ value: `new:quick:${x.id}`, label: x.label, description: x.description, group: "Make a new chaser" })),
+    { value: "new:blank", label: "Empty chaser", description: "Add steps yourself", group: "Make a new chaser" },
+  ];
+  return (
+    <div className="event-chaser">
+      {building && <ChaserBuilderDialog s={s} rig={rig} lights={lights} palette={palette} taken={sequences.map((x) => x.name)} onCreate={make} onClose={() => setBuilding(false)} />}
+      <div className="event-chaser-row">
+        <Dropdown label="Which chaser the event runs" value={q ? q.id : ""} placeholder="Choose or make one…" options={options} onChange={pick} className="wide" />
+        {q && (
+          <button type="button" className="ghost small" onClick={() => setEditing(!editing)} aria-expanded={editing}>
+            <Icon name="edit" size={14} /> {editing ? "Done" : "Edit it"}
+          </button>
+        )}
+      </div>
+      {q && editing && <SequenceEditor q={q} delay={0} bpm={s.bpm} budgetMs={(lengthBeats * 60000) / s.bpm} lights={lights} palette={palette} positions={rig.positions ?? []} still={s.movement === "static"} onChange={(n) => onSequences(sequences.map((x) => (x.id === n.id ? n : x)))} onPlay={onPlay} />}
+    </div>
+  );
+}
