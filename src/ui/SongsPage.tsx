@@ -195,6 +195,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
   // every section change rebuilds hundreds of elements and stalls the
   // playback for a moment. When playback stops, that section is selected.
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const [countingIn, setCountingIn] = useState(false);
   const playingRef = useRef<string | null>(null);
   // While the preview fills the screen, the section being edited can't change: the
   // settings panel would be rebuilt, preview and all, and that ends full screen. So the
@@ -478,6 +479,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
   return (
     <ClickContext.Provider value={store.project.click}>
     <SongSectionsContext.Provider value={song.sections}>
+    <CountInContext.Provider value={countingIn}>
     <PlayheadContext.Provider value={playheadAt}>
     <section className="page songs">
       <header className="song-head">
@@ -595,7 +597,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
             onDropAudio={(f) => void attachAudio(f)}
             recording={(ctx) => <RecordingControls {...ctx} audio={song.audio} track={track} muted={muted} onMute={setMuted} volume={volume} onVolume={setVolume} onPick={() => filePick.current?.click()} onOffset={setOffset} onRemove={() => set({ audio: undefined })} busy={audioBusy} error={audioError} />}
             sequences={store.project.sequences ?? []}
-            song={song} selected={playingId ?? stageId ?? selected} onSelect={choose} onPlaying={onPlaying} onPlayFrom={(section, at) => setReplay((r) => ({ n: r.n + 1, skip: false, at, section }))} onMove={move} onResize={(id, bars) => setSection(id, { bars })} onLink={(id, on) => setSection(id, { autoAdvance: on })} onDelete={remove} addButton={<AddSectionMenu onAdd={add} presets={store.project.presets ?? []} onAddPreset={addFromPreset} />} gesture={gesture} />
+            song={song} selected={playingId ?? stageId ?? selected} onSelect={choose} onPlaying={onPlaying} onCountIn={setCountingIn} onPlayFrom={(section, at) => setReplay((r) => ({ n: r.n + 1, skip: false, at, section }))} onMove={move} onResize={(id, bars) => setSection(id, { bars })} onLink={(id, on) => setSection(id, { autoAdvance: on })} onDelete={remove} addButton={<AddSectionMenu onAdd={add} presets={store.project.presets ?? []} onAddPreset={addFromPreset} />} gesture={gesture} />
           <div className={showList ? "songs-body with-list" : "songs-body"}>
             {showList && (
               <div className="cue-panel">
@@ -709,6 +711,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
       </div>
     </section>
     </PlayheadContext.Provider>
+    </CountInContext.Provider>
     </SongSectionsContext.Provider>
     </ClickContext.Provider>
   );
@@ -834,6 +837,7 @@ const tickStep = (scale: number) => [1, 2, 5, 10, 15, 30, 60, 120, 300].find((t)
  * drag its right edge to change its length (whole bars, or beats with Alt).
  */
 function Timeline({
+  onCountIn,
   song,
   selected,
   onSelect,
@@ -887,6 +891,8 @@ function Timeline({
   onSelect: (id: string) => void;
   /** During playback, the section under the playhead; null when playback stops. */
   onPlaying: (id: string | null) => void;
+  /** Whether the song's count-in is playing (the playhead holding at the top until the downbeat). */
+  onCountIn?: (on: boolean) => void;
   onMove: (a: number, b: number) => void;
   onResize: (id: string, bars: number) => void;
   /** A section's stops changed by dragging them on the timeline. */
@@ -997,6 +1003,8 @@ function Timeline({
   // Pressed play at the top with a pre-roll: the playhead waits at 0 while the announcement and
   // count-in play, then the song (and the recording) starts on the downbeat.
   const preroll = useRef(false);
+  const onCountInRef = useRef(onCountIn);
+  onCountInRef.current = onCountIn;
   const tickSig = JSON.stringify([song.bpm, song.sections.map((x) => [x.bpm, x.bars, x.beatsPerBar, x.name, x.cue, x.callouts, x.stops?.map((st) => [st.at, st.say, st.off])]), clickSettingsNow]);
   useEffect(() => {
     if (!metronome || !song.sections.length) {
@@ -1085,6 +1093,7 @@ function Timeline({
     const t = Math.max(0, Math.min(totalMs, ms));
     posRef.current = t;
     setPos(t);
+    if (preroll.current) onCountIn?.(false);
     preroll.current = false;
     // Stopped too: a metronome left at its end (the song played through) would otherwise
     // read as already past the count-in, and the next play would jump to the end.
@@ -1119,7 +1128,10 @@ function Timeline({
   const onPlayingRef = useRef(onPlaying);
   onPlayingRef.current = onPlaying;
   useEffect(() => {
-    if (!playing) onPlayingRef.current(null);
+    if (!playing) {
+      onPlayingRef.current(null);
+      onCountInRef.current?.(false);
+    }
   }, [playing]);
   useEffect(() => {
     if (!playing) return;
@@ -1133,7 +1145,10 @@ function Timeline({
       last = now;
       if (preroll.current) {
         // The announcement and count-in: the playhead holds at the top until the downbeat.
-        if (!tk) preroll.current = false;
+        if (!tk) {
+          preroll.current = false;
+          onCountInRef.current?.(false);
+        }
         else {
           if (tk.paused && !tk.ended) {
             tk.currentTime = 0;
@@ -1144,6 +1159,7 @@ function Timeline({
             return;
           }
           preroll.current = false;
+          onCountInRef.current?.(false);
           joining = true;
           t = tk.currentTime * 1000 - lead;
           const first = sg.sections[0];
@@ -1223,6 +1239,7 @@ function Timeline({
         // From the top with the click track on: the announcement and count-in first, from its start.
         ticker.currentTime = 0;
         preroll.current = true;
+        onCountIn?.(true);
         onPlaying(s.id);
       } else if (s) {
         onPlayFrom(s.id, Math.max(0, (from - (start - sectionMs(s))) / 1000));
@@ -2072,9 +2089,17 @@ function ColorLayoutEditor({
 }
 
 /** The stage preview for a section, or the "All lights off" panel for a blackout. */
+/**
+ * True while a song's announcement and count-in play, before its downbeat. On stage the
+ * lights wait for the downbeat, showing whatever came before (the song before's ending,
+ * usually dark), so the preview shows the stage dark rather than the first section's look.
+ */
+const CountInContext = createContext(false);
+
 function SectionPreview(props: { s: Section; rig: Store["project"]["rig"]; sequences?: Sequence[]; replay?: Replay; compact?: boolean; view?: PreviewView; names?: Map<number, string>; loop?: boolean; follow?: boolean }) {
   const { s, follow, replay } = props;
   const song = useContext(SongSectionsContext);
+  const countingIn = useContext(CountInContext) && !!follow;
   // A section that fades in comes up over what was showing, as it will in QLC+. Two slots
   // take turns: the outgoing picture stays where it is (so it carries on moving rather
   // than starting over) and the new one comes up over it. From the song's first section,
@@ -2123,6 +2148,7 @@ function SectionPreview(props: { s: Section; rig: Store["project"]["rig"]; seque
         {isBlackout(fade.back) ? <StagePreview section={fade.back} rig={props.rig} compact={props.compact} view={props.view} names={props.names} loop={false} /> : <SectionPicture {...props} s={fade.back} />}
       </div>
     ) : null;
+  if (countingIn) return <StagePreview section={dark(s)} rig={props.rig} compact={props.compact} view={props.view} names={props.names} loop={false} />;
   return (
     <div className="preview-crossfade">
       {slot("a")}
@@ -2237,6 +2263,7 @@ function LookEditor({
   onPopIn: () => void;
   onCopyLights: (scope: "type" | "song") => void;
 }) {
+  const countingIn = useContext(CountInContext);
   const mood = moodById(s.mood);
   const moodPattern = patternById(mood.pattern);
   const moodMove = MOVEMENTS.find((m) => m.id === mood.movement)!;
@@ -2618,7 +2645,7 @@ function LookEditor({
                 {/* What the preview shows, always: the section you're editing, or what's playing. */}
                 {!hoverLook && (
                   <span className={previewPlaying ? "preview-playing on" : "preview-playing"}>
-                    {previewPlaying ? `▶ Playing: ${previewSection?.name ?? s.name}` : previewSection && previewSection.id !== s.id ? `Showing: ${previewSection.name}` : `${s.name} · editing`}
+                    {previewPlaying && countingIn ? "Counting in: the stage waits, dark" : previewPlaying ? `▶ Playing: ${previewSection?.name ?? s.name}` : previewSection && previewSection.id !== s.id ? `Showing: ${previewSection.name}` : `${s.name} · editing`}
                   </span>
                 )}
                 <div className="preview-views" role="radiogroup" aria-label="View the stage from">
