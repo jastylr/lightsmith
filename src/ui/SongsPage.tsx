@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { createContext, forwardRef, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { createContext, forwardRef, startTransition, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import {
   COLORS,
   LIBRARY,
@@ -192,10 +192,10 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
   useEffect(() => {
     if (selected) remember(SECTION_KEY, selected);
   }, [selected]);
-  // While the song plays, the section under the playhead. Only the timeline's
-  // highlight and the preview follow it: switching the whole settings panel at
-  // every section change rebuilds hundreds of elements and stalls the
-  // playback for a moment. When playback stops, that section is selected.
+  // While the song plays, the section under the playhead. The settings follow it
+  // ("Follow the music"), switched as a low-priority update that React can
+  // interrupt, so rebuilding the panel doesn't stall the playback; clicking another
+  // block while it plays pins the settings to that block until you follow again or stop.
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [countingIn, setCountingIn] = useState(false);
   const playingRef = useRef<string | null>(null);
@@ -209,6 +209,8 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
   const choose = (id: string) => {
     if (document.fullscreenElement) setStageId(id);
     else setSelected(id);
+    // Picking a block while the song plays: the settings stay on it (another block), or follow again (the playing one).
+    if (playingRef.current) setPinned(id !== playingRef.current);
   };
   useEffect(() => {
     const onChange = () => {
@@ -220,9 +222,54 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
+  const [followPlay, setFollowPlayState] = useState(() => remembered(FOLLOW_KEY, "1") !== "0");
+  const setFollowPlay = (on: boolean) => {
+    setFollowPlayState(on);
+    remember(FOLLOW_KEY, on ? "1" : "0");
+    if (on) {
+      setPinned(false);
+      if (playingRef.current) startTransition(() => setSelected(playingRef.current));
+    }
+  };
+  const [pinned, setPinned] = useState(false);
+  const following = followPlay && !pinned;
+  const followingRef = useRef(following);
+  followingRef.current = following;
+  // Hands on a control (dragging a slider, typing a value): the settings wait to switch until
+  // you let go, so a change never lands on the section that just started.
+  const busy = useRef(false);
+  const owed = useRef<string | null>(null);
+  const follow = (id: string) => {
+    if (busy.current || (document.activeElement instanceof HTMLElement && document.activeElement.matches("input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, [contenteditable]"))) {
+      owed.current = id;
+      return;
+    }
+    owed.current = null;
+    startTransition(() => setSelected(id));
+  };
+  useEffect(() => {
+    const down = () => (busy.current = true);
+    const up = () => {
+      busy.current = false;
+      const id = owed.current;
+      if (id && followingRef.current && playingRef.current === id) setTimeout(() => follow(id), 0);
+    };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", up, true);
+    document.addEventListener("focusout", up, true);
+    return () => {
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", up, true);
+      document.removeEventListener("focusout", up, true);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onPlaying = (id: string | null) => {
-    // Stopping selects the section you stopped in.
-    if (id === null && playingRef.current) choose(playingRef.current);
+    // Stopping selects the section you stopped in, unless you'd pinned the settings to another.
+    if (id === null && playingRef.current && followingRef.current) choose(playingRef.current);
+    if (id === null) setPinned(false);
+    else if (followingRef.current && !document.fullscreenElement) follow(id);
     playingRef.current = id;
     setPlayingId(id);
   };
@@ -626,7 +673,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
             onDropAudio={(f) => void attachAudio(f)}
             recording={(ctx) => <RecordingControls {...ctx} audio={song.audio} track={track} muted={muted} onMute={setMuted} volume={volume} onVolume={setVolume} onPick={() => filePick.current?.click()} onOffset={setOffset} onRemove={() => set({ audio: undefined })} busy={audioBusy} error={audioError} />}
             sequences={store.project.sequences ?? []}
-            song={song} selected={playingId ?? stageId ?? selected} onSelect={choose} onPlaying={onPlaying} onCountIn={setCountingIn} onPlayFrom={(section, at) => setReplay((r) => ({ n: r.n + 1, skip: false, at, section }))} onMove={move} onResize={(id, bars) => setSection(id, { bars })} onLink={(id, on) => setSection(id, { autoAdvance: on })} onDelete={remove} addButton={<AddSectionMenu onAdd={add} presets={store.project.presets ?? []} onAddPreset={addFromPreset} selected={song.sections.find((x) => x.id === selected)} closing={song.sections.length > 1 && isBlackout(song.sections.at(-1)!) ? song.sections.at(-1) : undefined} />} gesture={gesture} />
+            song={song} selected={stageId ?? (playingId && following ? playingId : selected)} playingSection={playingId} onSelect={choose} onPlaying={onPlaying} onCountIn={setCountingIn} onPlayFrom={(section, at) => setReplay((r) => ({ n: r.n + 1, skip: false, at, section }))} onMove={move} onResize={(id, bars) => setSection(id, { bars })} onLink={(id, on) => setSection(id, { autoAdvance: on })} onDelete={remove} addButton={<AddSectionMenu onAdd={add} presets={store.project.presets ?? []} onAddPreset={addFromPreset} selected={song.sections.find((x) => x.id === selected)} closing={song.sections.length > 1 && isBlackout(song.sections.at(-1)!) ? song.sections.at(-1) : undefined} />} gesture={gesture} />
           <div className={showList ? "songs-body with-list" : "songs-body"}>
             {showList && (
               <div className="cue-panel">
@@ -637,6 +684,28 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
                   </button>
                 </div>
                 <CueList song={song} selected={selected} onSelect={setSelected} onMove={move} onDuplicate={duplicate} onSplit={split} onDelete={remove} gesture={gesture} />
+              </div>
+            )}
+            {current && playingId && (
+              <div className={following ? "follow-bar" : "follow-bar pinned"} role="status">
+                {following ? (
+                  <span>
+                    <Icon name="play" size={12} /> The settings follow the music: you're editing <strong>{current.name}</strong> as it plays.
+                  </span>
+                ) : (
+                  <span>
+                    <Icon name="edit" size={12} /> Editing <strong>{current.name}</strong> while <strong>{song.sections.find((x) => x.id === playingId)?.name}</strong> plays.
+                  </span>
+                )}
+                {following ? (
+                  <button type="button" className="link" onClick={() => setFollowPlay(false)} title="Keep the settings on the section you're editing; the timeline still shows what's playing">
+                    Stay on {current.name}
+                  </button>
+                ) : (
+                  <button type="button" className="link" onClick={() => setFollowPlay(true)} title="Show the settings of whichever section is playing">
+                    Follow the music
+                  </button>
+                )}
               </div>
             )}
             {current && (
@@ -925,6 +994,7 @@ function Timeline({
   onCountIn,
   song,
   selected,
+  playingSection,
   onSelect,
   onPlaying,
   onMove,
@@ -973,6 +1043,10 @@ function Timeline({
   onPlayFrom: (section: string, at: number) => void;
   song: Song;
   selected: string | null;
+  /** The section under the playhead while the song plays (marked when it isn't the selected one). */
+  playing?: string | null;
+  /** The section under the playhead while the song plays, when it isn't the selected one too. */
+  playingSection?: string | null;
   onSelect: (id: string) => void;
   /** During playback, the section under the playhead; null when playback stops. */
   onPlaying: (id: string | null) => void;
@@ -1648,7 +1722,7 @@ function Timeline({
                     role="listitem"
                     data-id={s.id}
                     ref={itemRef(s.id)}
-                    className={`block${isBlackout(s) ? " blackout" : ""}${flashing.has(s.id) ? " flash" : ""}${selected === s.id ? " on" : ""}${dragging === s.id ? " dragging" : ""}${resizing?.id === s.id ? " resizing" : ""}`}
+                    className={`block${isBlackout(s) ? " blackout" : ""}${flashing.has(s.id) ? " flash" : ""}${selected === s.id ? " on" : ""}${playingSection === s.id && selected !== s.id ? " now-playing" : ""}${dragging === s.id ? " dragging" : ""}${resizing?.id === s.id ? " resizing" : ""}`}
                     style={{ width: w, ...cssVars({ "--h": `${38 + s.energy * 12}%`, "--g": `linear-gradient(90deg, ${pal.join(", ")})` }) }}
                     tabIndex={0}
                     title={`${s.name}: ${isBlackout(s) ? "blackout" : moodById(s.mood).label}, ${lengthLabel(s)}, ${fmt(ms)}, ${from}`}
@@ -3957,6 +4031,7 @@ function fadeHint(s: Section): string {
 }
 
 const LIST_KEY = "lightsmith.sectionList.v1";
+const FOLLOW_KEY = "lightsmith.followPlay.v1";
 const SECTION_KEY = "lightsmith.section.v1";
 function remembered(key: string, fallback: string): string {
   try {

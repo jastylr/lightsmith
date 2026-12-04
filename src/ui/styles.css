@@ -11143,3 +11143,28 @@ input[type="range"].recording-volume::-moz-range-thumb {
   flex: 1 1 auto;
   white-space: nowrap;
 }
+/* While the song plays: whether the settings follow the music or stay on a section. */
+.follow-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  margin: 0 0 0.6rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  background: color-mix(in srgb, var(--tungsten) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tungsten) 35%, transparent);
+}
+.follow-bar.pinned {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-color: var(--line);
+}
+.follow-bar svg {
+  vertical-align: -1px;
+}
+/* The block under the playhead, when the settings stay on another. */
+.block.now-playing {
+  box-shadow: 0 0 0 2px var(--tungsten);
+}
