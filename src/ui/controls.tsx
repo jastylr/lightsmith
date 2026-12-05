@@ -611,3 +611,40 @@ export function ActionMenu({ label, title, menuLabel, items, icon, small }: { la
     </div>
   );
 }
+
+/**
+ * Jump links to a long page's sections (its PageSections, by their titles), for pages too
+ * long to scroll through looking for one. Sticks to the top as the page scrolls.
+ */
+export function PageJump() {
+  const ref = useRef<HTMLElement>(null);
+  const [items, setItems] = useState<string[]>([]);
+  useEffect(() => {
+    const page = ref.current?.closest(".page");
+    if (!page) return;
+    const read = () => {
+      const next = [...page.querySelectorAll<HTMLElement>("section.psection[aria-label]")].map((x) => x.getAttribute("aria-label")!);
+      setItems((was) => (was.join("|") === next.join("|") ? was : next));
+    };
+    read();
+    // Sections come and go (gear shows once there's some); keep the links in step.
+    const watch = new MutationObserver(read);
+    watch.observe(page, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, []);
+  const go = (label: string) => {
+    const page = ref.current?.closest(".page");
+    const el = [...(page?.querySelectorAll<HTMLElement>("section.psection[aria-label]") ?? [])].find((x) => x.getAttribute("aria-label") === label);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  return (
+    <nav className="page-jump no-print" aria-label="On this page" ref={ref}>
+      <span>On this page</span>
+      {items.map((x) => (
+        <button key={x} type="button" className="chip" onClick={() => go(x)}>
+          {x}
+        </button>
+      ))}
+    </nav>
+  );
+}

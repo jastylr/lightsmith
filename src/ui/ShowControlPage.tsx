@@ -2,7 +2,7 @@ import { COLORS, SAFE_LOOK_DEFAULT_LEVEL, emptyShowControl, safeLookSong, setlis
 import { cssColor } from "./ColorPicker";
 import { GearCard } from "./Gear";
 import { StagePreview } from "./StagePreview";
-import { ChoiceCards, Dropdown, NumberInput, PageSection, Panel, Row, Segmented } from "./controls";
+import { ChoiceCards, Dropdown, NumberInput, PageJump, PageSection, Panel, Row, Segmented } from "./controls";
 import { Icon } from "./icons";
 import { MoreInFull, useReveal } from "./level";
 import { useLastHeard, useMidi } from "./midi";
@@ -90,6 +90,7 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
         <h1>Show control</h1>
         <p className="lead">Run the lights from the stage, with nobody at the laptop: a drum pad, a footswitch or an amp preset moves the show along. Lightsmith writes all of this into the show file it makes for QLC+, so export again after you change anything here.</p>
       </header>
+      <PageJump />
 
       {midi.status === "unsupported" ? (
         <div className="notice no-print">

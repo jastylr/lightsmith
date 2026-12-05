@@ -4321,75 +4321,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, p
                   </div>
                   {isOpen && (
                     <div className="stop-row event-edit panel-box" id={editorId}>
-                      <Row label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
-                        <span className="stop-at">
-                          <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat, sixteenth) })} />
-                          <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, Math.round(v), sixteenth) })} />
-                          <NumberInput label="Sixteenth" value={sixteenth} min={1} max={4} suffix="16th" onChange={(v) => edit(st.id, { at: at(shownBar, beat, Math.round(v)) })} />
-                          <button type="button" className="ghost small" onClick={placeAtPlayhead} title="Start the event where the timeline's playhead is: the bar, beat and sixteenth the transport shows">
-                            <Icon name="focus" size={14} /> At the playhead
-                          </button>
-                        </span>
-                      </Row>
-                      <Row
-                        label={isFade(st) ? "Fade takes" : "Lasts"}
-                        hint={
-                          isFade(st)
-                            ? st.style === "fadeout"
-                              ? "From the event's start; the lights then stay dark until the section ends (or a later event lights them)."
-                              : "Ending this long after the event's start; the lights are dark from the section's start until the event."
-                            : st.off
-                            ? undefined
-                            : played.get(st.id)?.cut
-                              ? `Plays for ${beatsText(played.get(st.id)!.length)}: the next event starts then`
-                              : !played.has(st.id)
-                                ? "Doesn't play: another event starts at the same moment"
-                                : unit === "seconds"
-                                  ? undefined
-                                  : `${Math.round(st.length * beatMs) / 1000} s`
-                        }
-                      >
-                        <span className="stop-len">
-                          <NumberInput label="Length" value={Math.round(lenIn * 100) / 100} min={unit === "seconds" ? 0.05 : 0.25} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} onChange={(v) => edit(st.id, { length: Math.max(0.1, toBeats(v)) })} />
-                          <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
-                          <button type="button" className="ghost small" onClick={() => endAtPlayhead(st)} title="End the event exactly where the timeline's playhead is: put the playhead where it should end, then click this">
-                            <Icon name="focus" size={14} /> Ends at the playhead
-                          </button>
-                          {st.style !== "fadein" && Math.abs(st.at + st.length - total) > 1e-6 && (
-                            <button type="button" className="link small" onClick={() => edit(st.id, { length: Math.max(0.25, total - st.at) })} title={st.style === "fadeout" ? "Fade over the rest of the section" : "Last until the section ends"}>
-                              To the end of the section
-                            </button>
-                          )}
-                        </span>
-                      </Row>
-                      {click?.on && click.voice !== false && (evMore.on || !!st.say) && (
-                        <Row label="Say on the click" hint={st.say?.trim() ? `Counted in on the click track: “${cuePreview(st.say.trim(), clickSettings(click).countStyle, s.beatsPerBar)}”.` : "Words the click track says before this event, then a count into it. Empty: nothing."}>
-                          <input className="say-input" value={st.say ?? ""} placeholder="Stop" maxLength={40} onChange={(e) => edit(st.id, { say: e.target.value || undefined })} aria-label="Words said before this event on the click track" />
-                        </Row>
-                      )}
-                      {st.style !== "chaser" && (
-                        <Row label="Lights" hint={!st.lights ? undefined : st.lights.length ? (isWhole(st) ? undefined : "Every other light carries on with the section's look, without a break") : "Pick the lights this event changes"}>
-                          <span className="event-lights">
-                            <Segmented
-                              label="Which lights"
-                              value={st.lights ? "some" : "all"}
-                              onChange={(v: "all" | "some") => {
-                                if (v === "all") return edit(st.id, { lights: undefined });
-                                // Freeze, Focus and another look take the whole stage: start chosen lights with a flash.
-                                const fits = STOP_STYLES.find((x) => x.id === st.style)!.on !== "all";
-                                edit(st.id, { lights: lights.filter((l) => l.role === "backdrop").map((l) => l.id), ...(fits ? {} : { style: "flash", length: Math.min(st.length, 1) }) });
-                              }}
-                              options={[
-                                st.style === "effect"
-                                  ? { value: "all", label: "The effect's lights", title: "The lights this section's own effect of the kind would use (set on the Accents tab), leaving out moving heads" }
-                                  : { value: "all", label: st.style === "pattern" ? "The pattern's lights" : "Every light", ...(st.style === "pattern" ? { title: "The lights the section's pattern runs on (the backdrop, unless you changed them on the Look tab)" } : {}) },
-                                { value: "some", label: "Chosen lights" },
-                              ]}
-                            />
-                            {st.lights && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom={false} lights={lights} needsRgb={st.style === "effect" && MATRIX_EFFECTS.includes(effectOf(st))} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
-                          </span>
-                        </Row>
-                      )}
+                      {/* What it does, on which lights, when, how it fades, and last what the click says. */}
                       <Row label="What happens">
                         <Dropdown
                           label="What the lights do during the event"
@@ -4549,12 +4481,81 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, p
                           />
                         </Row>
                       )}
+                      {st.style !== "chaser" && (
+                        <Row label="Lights" hint={!st.lights ? undefined : st.lights.length ? (isWhole(st) ? undefined : "Every other light carries on with the section's look, without a break") : "Pick the lights this event changes"}>
+                          <span className="event-lights">
+                            <Segmented
+                              label="Which lights"
+                              value={st.lights ? "some" : "all"}
+                              onChange={(v: "all" | "some") => {
+                                if (v === "all") return edit(st.id, { lights: undefined });
+                                // Freeze, Focus and another look take the whole stage: start chosen lights with a flash.
+                                const fits = STOP_STYLES.find((x) => x.id === st.style)!.on !== "all";
+                                edit(st.id, { lights: lights.filter((l) => l.role === "backdrop").map((l) => l.id), ...(fits ? {} : { style: "flash", length: Math.min(st.length, 1) }) });
+                              }}
+                              options={[
+                                st.style === "effect"
+                                  ? { value: "all", label: "The effect's lights", title: "The lights this section's own effect of the kind would use (set on the Accents tab), leaving out moving heads" }
+                                  : { value: "all", label: st.style === "pattern" ? "The pattern's lights" : "Every light", ...(st.style === "pattern" ? { title: "The lights the section's pattern runs on (the backdrop, unless you changed them on the Look tab)" } : {}) },
+                                { value: "some", label: "Chosen lights" },
+                              ]}
+                            />
+                            {st.lights && <LightPicker title={`Event ${n + 1} changes`} chosen={st.lights ?? []} custom={false} lights={lights} needsRgb={st.style === "effect" && MATRIX_EFFECTS.includes(effectOf(st))} onChange={(ids) => edit(st.id, { lights: ids ?? [] })} />}
+                          </span>
+                        </Row>
+                      )}
+                      <Row label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
+                        <span className="stop-at">
+                          <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat, sixteenth) })} />
+                          <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, Math.round(v), sixteenth) })} />
+                          <NumberInput label="Sixteenth" value={sixteenth} min={1} max={4} suffix="16th" onChange={(v) => edit(st.id, { at: at(shownBar, beat, Math.round(v)) })} />
+                          <button type="button" className="ghost small" onClick={placeAtPlayhead} title="Start the event where the timeline's playhead is: the bar, beat and sixteenth the transport shows">
+                            <Icon name="focus" size={14} /> At the playhead
+                          </button>
+                        </span>
+                      </Row>
+                      <Row
+                        label={isFade(st) ? "Fade takes" : "Lasts"}
+                        hint={
+                          isFade(st)
+                            ? st.style === "fadeout"
+                              ? "From the event's start; the lights then stay dark until the section ends (or a later event lights them)."
+                              : "Ending this long after the event's start; the lights are dark from the section's start until the event."
+                            : st.off
+                            ? undefined
+                            : played.get(st.id)?.cut
+                              ? `Plays for ${beatsText(played.get(st.id)!.length)}: the next event starts then`
+                              : !played.has(st.id)
+                                ? "Doesn't play: another event starts at the same moment"
+                                : unit === "seconds"
+                                  ? undefined
+                                  : `${Math.round(st.length * beatMs) / 1000} s`
+                        }
+                      >
+                        <span className="stop-len">
+                          <NumberInput label="Length" value={Math.round(lenIn * 100) / 100} min={unit === "seconds" ? 0.05 : 0.25} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} onChange={(v) => edit(st.id, { length: Math.max(0.1, toBeats(v)) })} />
+                          <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
+                          <button type="button" className="ghost small" onClick={() => endAtPlayhead(st)} title="End the event exactly where the timeline's playhead is: put the playhead where it should end, then click this">
+                            <Icon name="focus" size={14} /> Ends at the playhead
+                          </button>
+                          {st.style !== "fadein" && Math.abs(st.at + st.length - total) > 1e-6 && (
+                            <button type="button" className="link small" onClick={() => edit(st.id, { length: Math.max(0.25, total - st.at) })} title={st.style === "fadeout" ? "Fade over the rest of the section" : "Last until the section ends"}>
+                              To the end of the section
+                            </button>
+                          )}
+                        </span>
+                      </Row>
                       {canFade(st) && (evMore.on || !!st.fadeIn || !!st.fadeOut) && (
                         <Row label="Fades" hint={`In ${unit === "seconds" ? "seconds" : unit}: how long the lights take to reach the event's look, and to go back to what follows (0 changes at once). A fade can't be longer than the event.`}>
                           <span className="event-fades">
                             <NumberInput label="Fade in" value={Math.round(((st.fadeIn ?? 0) / (toBeats(1) || 1)) * 100) / 100} min={0} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} suffix="in" onChange={(v) => edit(st.id, { fadeIn: v > 0 ? toBeats(v) : undefined })} />
                             <NumberInput label="Fade out" value={Math.round(((st.fadeOut ?? 0) / (toBeats(1) || 1)) * 100) / 100} min={0} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} suffix="out" onChange={(v) => edit(st.id, { fadeOut: v > 0 ? toBeats(v) : undefined })} />
                           </span>
+                        </Row>
+                      )}
+                      {click?.on && click.voice !== false && (evMore.on || !!st.say) && (
+                        <Row label="Say on the click" hint={st.say?.trim() ? `Counted in on the click track: “${cuePreview(st.say.trim(), clickSettings(click).countStyle, s.beatsPerBar)}”.` : "Words the click track says before this event, then a count into it. Empty: nothing."}>
+                          <input className="say-input" value={st.say ?? ""} placeholder="Stop" maxLength={40} onChange={(e) => edit(st.id, { say: e.target.value || undefined })} aria-label="Words said before this event on the click track" />
                         </Row>
                       )}
                       <MoreInFull

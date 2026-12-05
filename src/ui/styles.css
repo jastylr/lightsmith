@@ -11185,3 +11185,24 @@ input[type="range"].recording-volume::-moz-range-thumb {
   align-items: center;
   gap: 0.3rem;
 }
+/* Jump links to a long page's sections. */
+.page-jump {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+  padding: 0.5rem 0;
+  background: var(--house);
+}
+.page-jump > span {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-right: 0.2rem;
+}
+.psection {
+  scroll-margin-top: 3.5rem;
+}
