@@ -11542,3 +11542,35 @@ input[type="range"].recording-volume::-moz-range-thumb {
     display: none;
   }
 }
+/* The events card's one column is the card's width, never the width of its widest content: in a
+   narrow settings column (the section list open, the stage beside it) an open event's controls
+   wrap inside it instead of pushing the whole list out under the stage. */
+.events,
+.event-chaser {
+  grid-template-columns: minmax(0, 1fr);
+}
+.group-body > *,
+.event-item,
+.event-row,
+.stop-row {
+  min-width: 0;
+}
+/* A narrow settings column: each extra channel stacks as on a phone (its name; the slider, value and
+   unset button; then what the value does), instead of running out of its frame. */
+.extra-rows {
+  container: extrarows / inline-size;
+}
+@container extrarows (max-width: 520px) {
+  .extra-row {
+    grid-template-columns: minmax(0, 1fr) 4rem 1.8rem;
+    grid-template-areas: "name name name" "slider number unset" "caps caps caps";
+    row-gap: 0.35rem;
+  }
+  .extra-row .extra-name { grid-area: name; }
+  .extra-row input.extra-slider { grid-area: slider; }
+  .extra-row .extra-number { grid-area: number; }
+  .extra-row .extra-unset { grid-area: unset; }
+  .extra-row .extra-caps,
+  .extra-row .extra-caps-none { grid-area: caps; min-width: 0; }
+  .extra-row .extra-caps-none:empty { display: none; }
+}
