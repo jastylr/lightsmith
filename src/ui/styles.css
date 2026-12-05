@@ -11508,3 +11508,37 @@ input[type="range"].recording-volume::-moz-range-thumb {
 .songs-body.with-list > :not(.cue-panel) {
   grid-column: 2;
 }
+/* In a narrower editor (the section list open, or a smaller window) an event's start and length
+   controls wrap as whole pieces onto a second line, rather than squeezing: the unit choice stays on
+   one line and the buttons keep their words together. */
+.stop-at,
+.stop-len {
+  flex-wrap: wrap;
+}
+.stop-at > *,
+.stop-len > * {
+  flex: none;
+}
+.stop-len > .segmented {
+  flex-wrap: nowrap;
+}
+.stop-at > button,
+.stop-len > button {
+  white-space: nowrap;
+}
+/* Narrower (the section list open, a laptop): the seven tabs stay on one row by dropping their
+   icons, which the tab colors stand in for, rather than squeezing words or wrapping into two rows. */
+@container cardnav (min-width: 400px) and (max-width: 640px) {
+  .card-nav-links {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .card-nav-links .card-link {
+    padding: 0 0.25rem;
+    font-size: 0.85rem;
+  }
+  .card-nav-links .card-link > .icon {
+    display: none;
+  }
+}

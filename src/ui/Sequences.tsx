@@ -675,22 +675,35 @@ export function EventChaser({
   /** The event's length, so the editor can show whether the chaser fits in it. */
   lengthBeats: number;
   onSequences: (next: Sequence[]) => void;
-  onPick: (id: string) => void;
+  /** Choose the event's chaser; with a length (beats) when the event should grow to fit it. */
+  onPick: (id: string, lengthBeats?: number) => void;
   onPlay: () => void;
 }) {
   const [building, setBuilding] = useState(false);
+  // A chaser chosen for a shorter event stretches the event to play it through once (as far as
+  // the section has room for; the notice below says when it can't). A longer event is left alone.
+  const choose = (n: Sequence) => {
+    const need = chaserBeats(n, s.bpm);
+    const room = s.bars * s.beatsPerBar - atBeats;
+    const fit = Math.min(need, room);
+    onPick(n.id, fit > lengthBeats + 1e-6 ? fit : undefined);
+  };
   const [editing, setEditing] = useState(false);
   const q = sequences.find((x) => x.id === value);
   const make = (n: Sequence) => {
     onSequences([...sequences, n]);
-    onPick(n.id);
+    choose(n);
     setEditing(true);
   };
   const pick = (v: string) => {
     if (v === "new:build") setBuilding(true);
     else if (v === "new:blank") make({ id: newId("seq"), name: `Chaser ${sequences.length + 1}`, units: "beats", order: "loop", steps: [newStep([], 1)] });
     else if (v.startsWith("new:quick:")) make(quickStart(v.slice(10) as QuickStartId, rig, profiles));
-    else onPick(v);
+    else {
+      const n = sequences.find((x) => x.id === v);
+      if (n) choose(n);
+      else onPick(v);
+    }
   };
   // Making a new one first, so it isn't buried under a long list of chasers; then yours; then the quick starts.
   const options: Option<string>[] = [
@@ -720,6 +733,11 @@ export function EventChaser({
   );
 }
 
+/** How long one time through a chaser takes, in beats, rounded up to a 16th. */
+function chaserBeats(q: Sequence, bpm: number): number {
+  return Math.ceil(((sequenceMs(q, bpm) * bpm) / 60000) * 4 - 1e-6) / 4;
+}
+
 /** The chaser a list choice would give, for previewing it: one of yours, or a quick start as it would be made. */
 function peekable(v: string, sequences: Sequence[], rig: Rig, profiles: Map<number, FixtureProfile>): Sequence | null {
   if (v.startsWith("new:quick:")) {
@@ -735,7 +753,7 @@ function peekable(v: string, sequences: Sequence[], rig: Rig, profiles: Map<numb
  * the event as long as the chaser, or the section longer.
  */
 function ChaserFit({ q, s, atBeats, lengthBeats, onLength, onSectionBars }: { q: Sequence; s: Section; atBeats: number; lengthBeats: number; onLength: (beats: number) => void; onSectionBars: (bars: number, beats: number) => void }) {
-  const need = Math.ceil(((sequenceMs(q, s.bpm) * s.bpm) / 60000) * 4 - 1e-6) / 4; // beats, to a 16th
+  const need = chaserBeats(q, s.bpm);
   const room = s.bars * s.beatsPerBar - atBeats;
   const loops = q.order !== "once";
   if (need <= lengthBeats + 1e-6) return null;

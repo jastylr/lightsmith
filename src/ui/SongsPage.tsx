@@ -4405,7 +4405,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, m
                       )}
                       {st.style === "chaser" && (
                         <Row label="Which chaser" hint={sequences.length ? "It runs from the event's start for its length; lights not in its steps carry on underneath. Pick one of yours or make a new one here." : "Make one here: build it, start from a quick start, or start empty. It's yours to use in any section."}>
-                          <EventChaser value={st.chaser} s={s} sequences={sequences} rig={chaserKit.rig} profiles={chaserKit.profiles} lights={lights} palette={chaserKit.palette} lengthBeats={st.length} onSequences={chaserKit.onSequences} onPick={(v) => edit(st.id, { chaser: v })} onPlay={chaserKit.onPlay} peekOf={(q) => mini(q.name, chaserAlone(s, q), [q], chaserNote(q, s.bpm))} atBeats={st.at} onLength={(length) => edit(st.id, { length })} onSectionBars={(bars, length) => onChange({ bars, stops: stops.map((x) => (x.id === st.id ? { ...x, length } : x)) })} />
+                          <EventChaser value={st.chaser} s={s} sequences={sequences} rig={chaserKit.rig} profiles={chaserKit.profiles} lights={lights} palette={chaserKit.palette} lengthBeats={st.length} onSequences={chaserKit.onSequences} onPick={(v, length) => edit(st.id, length ? { chaser: v, length } : { chaser: v })} onPlay={chaserKit.onPlay} peekOf={(q) => mini(q.name, chaserAlone(s, q), [q], chaserNote(q, s.bpm))} atBeats={st.at} onLength={(length) => edit(st.id, { length })} onSectionBars={(bars, length) => onChange({ bars, stops: stops.map((x) => (x.id === st.id ? { ...x, length } : x)) })} />
                         </Row>
                       )}
                       {st.style === "pattern" && (
