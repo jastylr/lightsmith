@@ -11493,3 +11493,8 @@ input[type="range"].recording-volume::-moz-range-thumb {
 .lcd-cell.lcd-small {
   padding-top: 0.7rem;
 }
+/* Play is the button used most, so it's the biggest in the transport. */
+.transport-bar .transport-btn.play {
+  width: 4.2rem;
+  height: 3.2rem;
+}

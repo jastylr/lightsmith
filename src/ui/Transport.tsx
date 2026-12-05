@@ -127,7 +127,7 @@ export function TransportBar({
           <Icon name="chevronLeft" size={18} />
         </button>
         <button type="button" className={playing ? "transport-btn play on" : "transport-btn play"} onClick={onPlay} disabled={!sections.length} aria-label={playing ? "Pause" : "Play the song"} title={playing ? "Pause (Space)" : "Play the song (Space)"}>
-          <Icon name={playing ? "pause" : "play"} size={18} />
+          <Icon name={playing ? "pause" : "play"} size={22} />
         </button>
         <button type="button" className="transport-btn" onClick={() => toMarker(1)} disabled={sectionJump(sections, posMs, 1) === null} aria-label="Next section" title="Next section (Right arrow)">
           <Icon name="chevronRight" size={18} />
