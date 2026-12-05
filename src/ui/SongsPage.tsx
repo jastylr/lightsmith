@@ -2488,8 +2488,14 @@ function LookEditor({
   const blackout = isBlackout(s);
   const hasMoversAll = rig.fixtures.some((f) => f.role === "mover");
   // Hovering a mood, pattern, movement, color change or effect shows it on the stage before you pick it.
-  const [hoverLook, setHoverLook] = useState<{ label: string; patch: Partial<Section> } | null>(null);
-  const peekAt = (label: string | null, patch?: Partial<Section>) => setHoverLook(label && patch ? { label, patch } : null);
+  // An event or chaser previews from where it starts (`at`, seconds into the section), with any chaser
+  // not saved yet (`extra`, a quick start) added for the preview.
+  const [hoverLook, setHoverLook] = useState<{ label: string; patch: Partial<Section>; at?: number; extra?: Sequence[]; n: number } | null>(null);
+  const hoverN = useRef(0);
+  const peekAt = (label: string | null, patch?: Partial<Section>, at?: number, extra?: Sequence[]) => setHoverLook(label && patch ? { label, patch, at, extra, n: ++hoverN.current } : null);
+  // Kept the same between renders, so the preview doesn't start over each time the page redraws.
+  const peekSequences = useMemo(() => (hoverLook?.extra && !previewSection ? [...sequences, ...hoverLook.extra] : sequences), [hoverLook, previewSection, sequences]);
+  const peekReplay = useMemo(() => (hoverLook?.at !== undefined && !previewSection ? { n: 1e6 + hoverLook.n, skip: true, at: hoverLook.at, section: s.id } : replay), [hoverLook, previewSection, replay, s.id]);
   // A mood only shows where the section follows it: its own colors, color changes,
   // movement or brightness hide it. Previewing a mood shows all of it, and picking
   // one asks whether to take all of it (as previewed) or only the mood.
@@ -2788,7 +2794,7 @@ function LookEditor({
               <div className="preview-frame">
                 {/* While the song plays it moves from section to section itself: looping a
                     section would start it over at its end, a moment before the next one takes over. */}
-                <SectionPreview s={previewSection ?? (hoverLook ? { ...s, ...hoverLook.patch } : s)} rig={rig} sequences={sequences} replay={replay} view={view} names={names} loop={loop && !previewPlaying} follow={!!previewPlaying} />
+                <SectionPreview s={previewSection ?? (hoverLook ? { ...s, ...hoverLook.patch } : s)} rig={rig} sequences={peekSequences} replay={peekReplay} view={view} names={names} loop={loop && !previewPlaying} follow={!!previewPlaying} />
                 {/* Replay, where the eye already is: over the stage, on hover. Not while the
                     song plays (it moves on by itself) or while a look is being previewed. */}
                 {!previewPlaying && !hoverLook && (
@@ -3031,6 +3037,7 @@ function LookEditor({
                       { value: "home", label: "Home position", description: "Where each head rests, set on the Stage page", group: "Your positions" },
                       ...positions.map((p) => ({ value: p.id, label: p.name, group: "Your positions" })),
                     ]}
+                    onHighlight={(v) => (v && !v.startsWith("new:") && v !== (aimed ? aimed.id : "home") ? peekAt(v === "home" ? "Home position" : (positions.find((p) => p.id === v)?.name ?? "Position"), { aim: v === "home" ? undefined : v }) : peekAt(null))}
                     onChange={(v) => {
                       if (v.startsWith("new:")) {
                         const p = makePosition(rig, v.slice(4) || `Position ${positions.length + 1}`);
@@ -3229,7 +3236,7 @@ function LookEditor({
           </Group>
           {showChasers && (
             <Group card={card("chasers")} icon="list" title="Chasers" description="Step-by-step chasers you build or import from your show file. They run on top of this section's look, and become QLC+ chasers when you export.">
-              <SequencesCard usedIn={chaserUses} s={s} sequences={sequences} rig={rig} profiles={profiles} lights={lights} showFile={showFile} palette={palette} onSection={onChange} onSequences={onSequences} onPlay={playInView} />
+              <SequencesCard onPeek={peekAt} usedIn={chaserUses} s={s} sequences={sequences} rig={rig} profiles={profiles} lights={lights} showFile={showFile} palette={palette} onSection={onChange} onSequences={onSequences} onPlay={playInView} />
             </Group>
           )}
           <Group card={card("lights")} icon="stage" title="Lights" description="Put one player in the spotlight, or give particular lights settings of their own. Everything else keeps following the mood and the settings above. In Full, you can also enter values for channels Lightsmith doesn't set itself.">
@@ -3292,7 +3299,7 @@ function LookEditor({
 
           {!blackout && (
             <Group card={card("events")} icon="clock" title="Events" description="Things that happen at a moment in this section: a blackout, a flash, a spotlight on someone. Each plays exactly in time from the section's own cue, with no cue of its own.">
-              <EventsEditor s={s} onChange={onChange} ask={askEvent} lights={lights} sequences={sequences} chaserKit={{ rig, profiles, palette, onSequences, onPlay: () => playInView(true) }} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />
+              <EventsEditor s={s} onChange={onChange} ask={askEvent} lights={lights} sequences={sequences} chaserKit={{ rig, profiles, palette, onSequences, onPlay: () => playInView(true) }} peek={peekAt} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />
             </Group>
           )}
 
@@ -4090,7 +4097,7 @@ function fadeMask(st: SectionStop, len: number): CSSProperties {
  * edit, so a section with many events stays readable. `spots`: the lights a focus lands
  * on at each place on stage, by name.
  */
-function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit }: { s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]>; ask: { id: string; n: number } | null; lights: Light[]; sequences: Sequence[]; chaserKit: { rig: Rig; profiles: Map<number, FixtureProfile>; palette: string[]; onSequences: (next: Sequence[]) => void; onPlay: () => void } }) {
+function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, peek }: { peek: (label: string | null, patch?: Partial<Section>, at?: number, extra?: Sequence[]) => void; s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]>; ask: { id: string; n: number } | null; lights: Light[]; sequences: Sequence[]; chaserKit: { rig: Rig; profiles: Map<number, FixtureProfile>; palette: string[]; onSequences: (next: Sequence[]) => void; onPlay: () => void } }) {
   const song = useContext(SongSectionsContext);
   const click = useContext(ClickContext);
   const playhead = useContext(PlayheadContext);
@@ -4147,6 +4154,20 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit }:
   const save = (next: SectionStop[]) => onChange({ stops: next.length ? next : undefined });
   const edit = (id: string, patch: Partial<SectionStop>) => save(stops.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const beatMs = 60000 / s.bpm;
+  /** Hovering a choice for an event: the section with the event changed, previewed from just before the event. */
+  const peekEvent = (st: SectionStop, label: string, patch: Partial<SectionStop>, extra?: Sequence[]) =>
+    peek(label, { stops: stops.map((x) => (x.id === st.id ? { ...x, ...patch, off: undefined } : x)) }, Math.max(0, st.at * beatMs - 250) / 1000, extra);
+  /** What an event becomes as another kind (the defaults picking it in the list gives). */
+  const styled = (st: SectionStop, style: StopStyle): Partial<SectionStop> => ({
+    style,
+    ...(style === "look" && !st.look && others[0] ? { look: { section: others[0].id } } : {}),
+    ...(style === "flash" && st.length > 1 ? { length: 0.25 } : {}),
+    ...(style === "color" && !st.color ? { color: "white", level: 1 } : {}),
+    ...(style === "pattern" && !st.pattern ? { pattern: (s.pattern === "mood" ? moodById(s.mood).pattern : s.pattern) === "stripes" ? "waves" : "stripes", color: undefined } : {}),
+    ...(style === "level" && st.level === undefined ? { level: 0.3 } : {}),
+    ...(style === "effect" ? { effect: st.effect ?? "strobe", color: undefined, rate: undefined } : {}),
+    ...(style === "chaser" ? { lights: undefined } : {}),
+  });
   const others = song.filter((x) => x.id !== s.id && !isBlackout(x));
   // What an event does, and on which lights: "Flash on Backdrop · 2".
   const whatOf = (st: SectionStop) => {
@@ -4374,22 +4395,8 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit }:
                           label="What the lights do during the event"
                           value={st.style}
                           options={STOP_STYLES.filter((x) => (!st.lights || st.style === "chaser" ? true : x.on !== "all")).filter((x) => evMore.on || SIMPLE_STYLES.has(x.id) || x.id === st.style).map((x) => ({ value: x.id, label: x.id === "blackout" && !st.lights ? "Blackout" : x.label, description: x.description }))}
-                          onChange={(style: StopStyle) =>
-                            edit(st.id, {
-                              style,
-                              ...(style === "look" && !st.look && others[0] ? { look: { section: others[0].id } } : {}),
-                              // A flash is short: start it at a sixteenth (lengthen it if you like).
-                              ...(style === "flash" && st.length > 1 ? { length: 0.25 } : {}),
-                              ...(style === "color" && !st.color ? { color: "white", level: 1 } : {}),
-                              // A pattern event starts as one that contrasts with the section's own.
-                              ...(style === "pattern" && !st.pattern ? { pattern: (s.pattern === "mood" ? moodById(s.mood).pattern : s.pattern) === "stripes" ? "waves" : "stripes", color: undefined } : {}),
-                              ...(style === "level" && st.level === undefined ? { level: 0.3 } : {}),
-                              // An effect starts as strobe hits in white (its own color, not a color event's).
-                              ...(style === "effect" ? { effect: st.effect ?? "strobe", color: undefined, rate: undefined } : {}),
-                              // A chaser's own steps say which lights it lights.
-                              ...(style === "chaser" ? { lights: undefined } : {}),
-                            })
-                          }
+                          onHighlight={(style) => (style && style !== st.style ? peekEvent(st, `${STOP_STYLES.find((x) => x.id === style)!.label} at event ${n + 1}`, styled(st, style)) : peek(null))}
+                          onChange={(style: StopStyle) => edit(st.id, styled(st, style))}
                         />
                       </Row>
                       {(st.style === "color" || st.style === "focus") && (() => {
@@ -4412,13 +4419,13 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit }:
                       )}
                       {st.style === "chaser" && (
                         <Row label="Which chaser" hint={sequences.length ? "It runs from the event's start for its length; lights not in its steps carry on underneath. Pick one of yours or make a new one here." : "Make one here: build it, start from a quick start, or start empty. It's yours to use in any section."}>
-                          <EventChaser value={st.chaser} s={s} sequences={sequences} rig={chaserKit.rig} profiles={chaserKit.profiles} lights={lights} palette={chaserKit.palette} lengthBeats={st.length} onSequences={chaserKit.onSequences} onPick={(v) => edit(st.id, { chaser: v })} onPlay={chaserKit.onPlay} />
+                          <EventChaser value={st.chaser} s={s} sequences={sequences} rig={chaserKit.rig} profiles={chaserKit.profiles} lights={lights} palette={chaserKit.palette} lengthBeats={st.length} onSequences={chaserKit.onSequences} onPick={(v) => edit(st.id, { chaser: v })} onPlay={chaserKit.onPlay} onPeek={(q) => (q ? peekEvent(st, q.name, { chaser: q.id }, [q]) : peek(null))} />
                         </Row>
                       )}
                       {st.style === "pattern" && (
                         <>
                           <Row label="Pattern" hint={patternById(st.pattern ?? "stripes").description}>
-                            <Dropdown label="The pattern the event runs" value={st.pattern ?? "stripes"} options={PATTERNS.map((p) => ({ value: p.id, label: p.label, description: p.description }))} onChange={(pattern: string) => edit(st.id, { pattern })} className="wide" />
+                            <Dropdown label="The pattern the event runs" value={st.pattern ?? "stripes"} options={PATTERNS.map((p) => ({ value: p.id, label: p.label, description: p.description }))} onHighlight={(p) => (p && p !== (st.pattern ?? "stripes") ? peekEvent(st, patternById(p).label, { pattern: p }) : peek(null))} onChange={(pattern: string) => edit(st.id, { pattern })} className="wide" />
                           </Row>
                           <Row label="Speed" hint={st.patternSpeed ? undefined : "Auto follows the section's energy"}>
                             <Segmented
@@ -4443,7 +4450,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit }:
                       {st.style === "effect" && (
                         <>
                           <Row label="Effect" hint={EFFECTS.find((x) => x.id === effectOf(st))!.description.replace(" as the section starts", "") + (effectOf(st) === "blinder" ? ", fading over the event's length" : effectOf(st) === "lightning" ? ", as the event starts" : ", for the event's length")}>
-                            <Dropdown label="The effect the event runs" value={effectOf(st)} options={EFFECTS.map((x) => ({ value: x.id, label: x.label }))} onChange={(effect: EffectId) => edit(st.id, { effect, ...(effect !== "strobe" ? { color: undefined, rate: undefined } : {}) })} />
+                            <Dropdown label="The effect the event runs" value={effectOf(st)} options={EFFECTS.map((x) => ({ value: x.id, label: x.label }))} onHighlight={(e) => (e && e !== effectOf(st) ? peekEvent(st, EFFECTS.find((x) => x.id === e)!.label, { effect: e, ...(e !== "strobe" ? { color: undefined, rate: undefined } : {}) }) : peek(null))} onChange={(effect: EffectId) => edit(st.id, { effect, ...(effect !== "strobe" ? { color: undefined, rate: undefined } : {}) })} />
                           </Row>
                           {effectOf(st) === "strobe" && (
                             <>

@@ -54,7 +54,10 @@ export function SequencesCard({
   onSequences,
   onPlay,
   usedIn,
+  onPeek,
 }: {
+  /** Hovering a chaser in "Add a chaser": preview the section with it running from the start, or stop (null). */
+  onPeek?: (label: string | null, patch?: Partial<Section>, at?: number, extra?: Sequence[]) => void;
   /** Every section that uses each chaser, across all songs. */
   usedIn: Map<string, { song: string; section: string; sectionId: string }[]>;
   s: Section;
@@ -234,7 +237,19 @@ export function SequencesCard({
         </div>
       )}
       <Field label={uses.length ? "Add another chaser" : "Add a chaser"} hint={showFile ? undefined : "Load your show file on the Stage page to import its chasers."}>
-        <Dropdown label="Add a chaser" value="" placeholder="Choose…" options={addOptions} onChange={add} className="wide" />
+        <Dropdown
+          label="Add a chaser"
+          value=""
+          placeholder="Choose…"
+          options={addOptions}
+          onChange={add}
+          className="wide"
+          onHighlight={(v) => {
+            const q = v ? peekable(v.replace(/^(use|copy):/, "").replace(/^quick:/, "new:quick:"), sequences, rig, profiles) : null;
+            if (q) onPeek?.(q.name, { sequences: [...(s.sequences ?? []), { id: q.id, delay: 0 }] }, 0, [q]);
+            else onPeek?.(null);
+          }}
+        />
       </Field>
     </div>
   );
@@ -638,7 +653,10 @@ export function EventChaser({
   onSequences,
   onPick,
   onPlay,
+  onPeek,
 }: {
+  /** Hovering a chaser in the list: preview it (a quick start as it would be made), or stop (null). */
+  onPeek?: (q: Sequence | null) => void;
   value?: string;
   s: Section;
   sequences: Sequence[];
@@ -677,7 +695,7 @@ export function EventChaser({
     <div className="event-chaser">
       {building && <ChaserBuilderDialog s={s} rig={rig} lights={lights} palette={palette} taken={sequences.map((x) => x.name)} onCreate={make} onClose={() => setBuilding(false)} />}
       <div className="event-chaser-row">
-        <Dropdown label="Which chaser the event runs" value={q ? q.id : ""} placeholder="None: choose or make one…" options={options} onChange={pick} className="wide" />
+        <Dropdown label="Which chaser the event runs" value={q ? q.id : ""} placeholder="None: choose or make one…" options={options} onChange={pick} className="wide" onHighlight={(v) => onPeek?.(v ? peekable(v, sequences, rig, profiles) : null)} />
         {q && (
           <button type="button" className="ghost small" onClick={() => setEditing(!editing)} aria-expanded={editing}>
             <Icon name="edit" size={14} /> {editing ? "Done" : "Edit it"}
@@ -688,4 +706,13 @@ export function EventChaser({
       {q && editing && <SequenceEditor q={q} delay={0} bpm={s.bpm} budgetMs={(lengthBeats * 60000) / s.bpm} lights={lights} palette={palette} positions={rig.positions ?? []} still={s.movement === "static"} onChange={(n) => onSequences(sequences.map((x) => (x.id === n.id ? n : x)))} onPlay={onPlay} />}
     </div>
   );
+}
+
+/** The chaser a list choice would give, for previewing it: one of yours, or a quick start as it would be made. */
+function peekable(v: string, sequences: Sequence[], rig: Rig, profiles: Map<number, FixtureProfile>): Sequence | null {
+  if (v.startsWith("new:quick:")) {
+    const q = quickStart(v.slice(10) as QuickStartId, rig, profiles);
+    return { ...q, id: `peek-${q.id}` };
+  }
+  return sequences.find((x) => x.id === v) ?? null;
 }
