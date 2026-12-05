@@ -3025,10 +3025,11 @@ function LookEditor({
                     label="Where they point"
                     value={aimed ? aimed.id : "home"}
                     options={[
-                      { value: "home", label: "Home position", description: "Where each head rests, set on the Stage page" },
-                      ...positions.map((p) => ({ value: p.id, label: p.name, group: "Your positions" })),
+                      // Adding a new one first, so it isn't buried under a long list of positions.
+                      { value: "new:", label: "New position…", description: "A new position with its own name: set it up below", group: "Add a position" },
                       ...unusedSuggestions(rig).map((n) => ({ value: `new:${n}`, label: n, description: "New: set it up below", group: "Add a position" })),
-                      { value: "new:", label: "Other…", description: "A new position with its own name", group: "Add a position" },
+                      { value: "home", label: "Home position", description: "Where each head rests, set on the Stage page", group: "Your positions" },
+                      ...positions.map((p) => ({ value: p.id, label: p.name, group: "Your positions" })),
                     ]}
                     onChange={(v) => {
                       if (v.startsWith("new:")) {

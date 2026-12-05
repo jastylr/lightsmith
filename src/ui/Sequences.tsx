@@ -103,9 +103,10 @@ export function SequencesCard({
     setDelay(id, Math.round(ms) / 1000);
   };
   const addOptions: Option<string>[] = [
-    { value: "build", label: "Build one…", description: "Answer a few questions (which lights, how it moves, colors, speed) and watch it on your stage as you go", group: "Make one" },
-    ...QUICK_STARTS.map((q) => ({ value: `quick:${q.id}`, label: q.label, description: q.description, group: "Start from" })),
-    { value: "blank", label: "Empty chaser", description: "Add steps yourself", group: "Start from" },
+    // Making a new one first; then the quick starts, your show file's chasers and other sections' chasers.
+    { value: "build", label: "Build a new one…", description: "Answer a few questions (which lights, how it moves, colors, speed) and watch it on your stage as you go", group: "Make a new chaser" },
+    { value: "blank", label: "Empty chaser", description: "Add steps yourself", group: "Make a new chaser" },
+    ...QUICK_STARTS.map((q) => ({ value: `quick:${q.id}`, label: q.label, description: q.description, group: "Start a new one from" })),
     ...chasers.map((c) => ({ value: `import:${c.id}`, label: c.name, description: `${c.path ? `${c.path} · ` : ""}${c.steps} steps · a fresh copy`, group: "Import from your QLC+ show file" })),
     // One another section uses: the same chaser (edits change both), or a copy of it.
     ...sequences
@@ -665,11 +666,12 @@ export function EventChaser({
     else if (v.startsWith("new:quick:")) make(quickStart(v.slice(10) as QuickStartId, rig, profiles));
     else onPick(v);
   };
+  // Making a new one first, so it isn't buried under a long list of chasers; then yours; then the quick starts.
   const options: Option<string>[] = [
-    ...sequences.map((x) => ({ value: x.id, label: x.name, description: `${x.steps.length} steps · ${secs(sequenceMs(x, s.bpm))}`, group: sequences.length ? "Your chasers" : undefined })),
     { value: "new:build", label: "Build a new one…", description: "Answer a few questions (which lights, how it moves, colors, speed) and watch it on your stage as you go", group: "Make a new chaser" },
-    ...QUICK_STARTS.map((x) => ({ value: `new:quick:${x.id}`, label: x.label, description: x.description, group: "Make a new chaser" })),
     { value: "new:blank", label: "Empty chaser", description: "Add steps yourself", group: "Make a new chaser" },
+    ...sequences.map((x) => ({ value: x.id, label: x.name, description: `${x.steps.length} steps · ${secs(sequenceMs(x, s.bpm))}`, group: "Your chasers" })),
+    ...QUICK_STARTS.map((x) => ({ value: `new:quick:${x.id}`, label: x.label, description: x.description, group: "Start a new one from" })),
   ];
   return (
     <div className="event-chaser">
