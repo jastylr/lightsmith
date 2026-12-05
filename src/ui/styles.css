@@ -11498,3 +11498,13 @@ input[type="range"].recording-volume::-moz-range-thumb {
   width: 4.2rem;
   height: 3.2rem;
 }
+/* With the section list open, the "settings follow the music" bar sits above the editor in the right column; the list keeps the left column beside both. */
+.songs-body.with-list > .cue-panel {
+  grid-column: 1;
+}
+.songs-body.with-list:has(> .follow-bar) > .cue-panel {
+  grid-row: 1 / span 2;
+}
+.songs-body.with-list > :not(.cue-panel) {
+  grid-column: 2;
+}
