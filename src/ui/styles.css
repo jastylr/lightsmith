@@ -11398,3 +11398,41 @@ input[type="range"].recording-volume::-moz-range-thumb {
     display: none;
   }
 }
+/* The title takes the whole width up to the song's buttons (Song Builder last); a title longer than that ends in "…". */
+.song-line > .song-name {
+  flex: 1 1 0;
+  min-width: var(--cue-col);
+}
+.song-name > .song-title-wrap {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.song-name .song-title {
+  text-overflow: ellipsis;
+}
+.song-line > .song-actions {
+  border-right: 0;
+  padding-right: 0;
+  /* Ends where the display below ends (the page sets --head-inset from the display's right edge). */
+  margin-right: var(--head-inset, 0px);
+}
+@media (max-width: 640px) {
+  .song-line > .song-name {
+    flex: 1 1 100%;
+  }
+}
+/* The tempo stack and the length sit as high in the display as the big counters, not pushed down to their baseline. */
+.lcd-cell.lcd-small > strong {
+  align-self: start;
+}
+.lcd-cell.lcd-meter {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-self: stretch;
+  gap: 0.3rem;
+  padding-top: 0.45rem;
+}
+.lcd-cell.lcd-small {
+  padding-top: 0.45rem;
+}

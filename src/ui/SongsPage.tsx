@@ -305,6 +305,32 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
   const filePick = useRef<HTMLInputElement>(null);
   // Where the timeline puts its transport: above it, beside the song's tempo.
   const [transportSlot, setTransportSlot] = useState<HTMLDivElement | null>(null);
+  // The song's buttons end where the transport's display ends, however wide the window.
+  useEffect(() => {
+    const slot = transportSlot;
+    const line = slot?.parentElement;
+    if (!slot || !line) return;
+    let lcd: Element | null = null;
+    const measure = () => {
+      const now = slot.querySelector(".transport-bar > .lcd");
+      if (now !== lcd) {
+        if (lcd) sizes.unobserve(lcd);
+        lcd = now;
+        if (lcd) sizes.observe(lcd);
+      }
+      const inset = lcd ? Math.max(0, Math.round(slot.getBoundingClientRect().right - lcd.getBoundingClientRect().right)) : 0;
+      line.style.setProperty("--head-inset", `${inset}px`);
+    };
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(slot);
+    const swaps = new MutationObserver(measure);
+    swaps.observe(slot, { childList: true, subtree: true });
+    measure();
+    return () => {
+      sizes.disconnect();
+      swaps.disconnect();
+    };
+  }, [transportSlot]);
   // A second place for the transport: floating over the preview when it fills the screen.
   const [stageTransportSlot, setStageTransportSlot] = useState<HTMLDivElement | null>(null);
   const [pinTransportSlot, setPinTransportSlot] = useState<HTMLDivElement | null>(null);
@@ -580,9 +606,6 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
             )}
           </div>
           <div className="song-actions">
-            <button type="button" className="primary small guide-open" onClick={() => void openBuilder()} title="Answer a few questions and the Song Builder lays out the whole song">
-              <Icon name="sparkle" size={15} /> Song Builder
-            </button>
             <button type="button" className="icon-button" onClick={() => setSongId(store.addSong())} aria-label="Add a song" title="Add a song">
               <Icon name="plus" size={17} />
             </button>
@@ -624,6 +647,9 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
               }}
             >
               <Icon name="trash" size={16} />
+            </button>
+            <button type="button" className="primary small guide-open" onClick={() => void openBuilder()} title="Answer a few questions and the Song Builder lays out the whole song">
+              <Icon name="sparkle" size={15} /> Song Builder
             </button>
           </div>
           {/* The transport sits here, drawn by the timeline (or, before a song has sections, by the page). */}
