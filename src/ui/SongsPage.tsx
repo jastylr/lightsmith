@@ -1094,6 +1094,9 @@ function Timeline({
     const tr = track.current;
     // Never further out than the whole song: past that the timeline only gets harder to read.
     const v = Math.max(latest.current.fitScale, Math.min(MAX_SCALE, next));
+    // Already there (all the way in or out): nothing to do. Leaving an anchor behind would make a
+    // later, unrelated change of scale (the window resized) jump the strip to an old spot.
+    if (Math.abs(v - latest.current.scale) < 1e-6) return;
     if (box && tr) {
       const b = box.getBoundingClientRect();
       const t0 = tr.getBoundingClientRect().left;
@@ -1424,6 +1427,7 @@ function Timeline({
   };
   // Dragging the playhead, or along the ruler, moves through the song (and the music with it).
   const [scrubbing, setScrubbing] = useState(false);
+  const scrubbingRef = useRef(false);
   const seekRef = useRef(seek);
   seekRef.current = seek;
   const sectionsRef = useRef(song.sections);
@@ -1436,6 +1440,7 @@ function Timeline({
       const t = track.current;
       return t ? ((clientX - t.getBoundingClientRect().left) / latest.current.scale) * 1000 : 0;
     };
+    scrubbingRef.current = true;
     seek(at(e.clientX));
     setScrubbing(true);
     document.body.classList.add("is-scrubbing");
@@ -1445,6 +1450,7 @@ function Timeline({
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       document.body.classList.remove("is-scrubbing");
+      scrubbingRef.current = false;
       setScrubbing(false);
     };
     window.addEventListener("pointermove", move);
@@ -1497,10 +1503,18 @@ function Timeline({
   useEffect(() => {
     const box = scroller.current;
     const el = selected ? box?.querySelector<HTMLElement>(`[data-id="${selected}"]`) : null;
-    if (playing || !box || !el) return;
+    // Not while the playhead is being dragged: crossing into the next section selects it, and the
+    // strip must stay where you're working.
+    if (playing || scrubbingRef.current || !box || !el) return;
     const b = box.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    const by = r.left < b.left ? r.left - b.left - 16 : r.right > b.right ? r.right - b.right + 16 : 0;
+    const seen = r.right > b.left && r.left < b.right;
+    let by = 0;
+    if (r.width > b.width - 32) {
+      // Wider than the strip (zoomed in): any of it showing is enough. Scrolling to its start
+      // would lose the moment you're looking at. Off screen, bring in its nearer end.
+      if (!seen) by = r.left >= b.right ? r.left - b.left - 16 : r.right - b.right + 16;
+    } else by = r.left < b.left ? r.left - b.left - 16 : r.right > b.right ? r.right - b.right + 16 : 0;
     if (by) box.scrollBy({ left: by, behavior: reduceMotionPref() ? "auto" : "smooth" });
   }, [selected, song.sections.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
