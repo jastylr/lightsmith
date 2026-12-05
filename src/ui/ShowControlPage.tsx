@@ -1,4 +1,5 @@
 import { COLORS, SAFE_LOOK_DEFAULT_LEVEL, emptyShowControl, safeLookSong, setlistsOf, setOrder, stepCuesFor, triggerFor, newId, type ControlDevice, type Rig, type SafeLookStyle, type ShowControl, type Trigger } from "../core";
+import { useState } from "react";
 import { cssColor } from "./ColorPicker";
 import { GearCard } from "./Gear";
 import { StagePreview } from "./StagePreview";
@@ -22,6 +23,7 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
   // the safe look's style and QLC+'s channel filter are Full (or shown once set). One "More
   // options" on the page opens them all.
   const more = useReveal();
+  const [cheatOpen, setCheatOpen] = useState(false);
   const showListen = more.on || control.listen === "own";
   const showPlay = more.on || !!control.playWithClick || !!control.playWithRecording;
   const showJump = more.on || store.project.songs.some((x) => !!x.trigger);
@@ -296,12 +298,18 @@ export function ShowControlPage({ store, onNext }: { store: Store; onNext: () =>
         title={`Cheat sheet${sets.length > 1 ? `: ${currentSet.name}` : ""}`}
         description={<span className="no-print">What each pad, switch and preset does, song by song. Print it and tape it to the floor or the laptop.</span>}
         control={
-          <button type="button" className="ghost no-print" onClick={() => window.print()}>
-            <Icon name="printer" size={16} /> Print
-          </button>
+          <span className="cheat-controls no-print">
+            <button type="button" className="ghost" onClick={() => setCheatOpen(!cheatOpen)} aria-expanded={cheatOpen}>
+              <Icon name={cheatOpen ? "chevronUp" : "chevronDown"} size={16} /> {cheatOpen ? "Hide it" : "Show it"}
+            </button>
+            <button type="button" className="ghost" onClick={() => window.print()} title="Print the cheat sheet (it prints whether it's shown here or not)">
+              <Icon name="printer" size={16} /> Print
+            </button>
+          </span>
         }
       >
-        <div className="cheat-body">
+        {/* Folded on screen (it repeats every trigger, song by song); always printed. */}
+        <div className={cheatOpen ? "cheat-body" : "cheat-body folded"}>
         <Panel title="The whole set">
         <table className="cheat-table cheat-global">
           <tbody>

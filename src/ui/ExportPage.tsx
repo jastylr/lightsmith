@@ -214,51 +214,6 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
             )}
           </>
         )}
-        <Row
-          label="Show folder"
-          hint={
-            !canSaveToFolder()
-              ? "Your browser can't save into a folder, so exports download; move them next to your QLC+ show. Chrome and Edge can save there directly."
-              : folder
-                ? "Exports save here: the show file, click files, recordings and a file that opens it all in QLC+. Your own show file is never changed."
-                : "The folder your QLC+ show is in. Choose it once, and exports save straight into it instead of into Downloads."
-          }
-        >
-          {canSaveToFolder() && (
-            <>
-              {folder && (
-                <span className="folder-chip">
-                  <Icon name="folder" size={15} /> {folder.name}
-                </span>
-              )}
-              <button
-                type="button"
-                className="ghost"
-                onClick={() =>
-                  void chooseShowFolder().then((d) => {
-                    if (d) setFolder(d);
-                  })
-                }
-              >
-                {folder ? "Change…" : "Choose…"}
-              </button>
-            </>
-          )}
-        </Row>
-        {(remoteMore.on || store.project.qlcRemote === false) ? (
-        <SwitchRow
-          checked={store.project.qlcRemote !== false}
-          onChange={(v) => store.setQlcRemote(v)}
-          label="Let Lightsmith control QLC+"
-          hint={
-            store.project.qlcRemote !== false
-              ? "For rehearsal: the launcher starts QLC+ with its web access on, so Lightsmith can send it shows and aim the heads. Anyone on the same network could reach it too, so switch this off for a gig's launcher on a shared network."
-              : "For a gig: the launcher starts QLC+ with its web access off, so nobody on the network can reach it. Send to QLC+ and Aim on the rig need it on."
-          }
-        />
-        ) : (
-          <MoreInFull hidden={1} what="settings" onShow={remoteMore.show} />
-        )}
         {recorded > 0 && (
           <SwitchRow
             checked={withRecording}
@@ -313,6 +268,54 @@ export function ExportPage({ store, songId, setSongId }: { store: Store; songId:
           </ol>
         </Panel>
       )}
+      {/* Set once, not each time: where exports go, and whether Lightsmith can reach QLC+. */}
+      <Panel title="Setup" description="Set once: where your exports go, and whether Lightsmith can reach QLC+ for rehearsal.">
+        <Row
+          label="Show folder"
+          hint={
+            !canSaveToFolder()
+              ? "Your browser can't save into a folder, so exports download; move them next to your QLC+ show. Chrome and Edge can save there directly."
+              : folder
+                ? "Exports save here: the show file, click files, recordings and a file that opens it all in QLC+. Your own show file is never changed."
+                : "The folder your QLC+ show is in. Choose it once, and exports save straight into it instead of into Downloads."
+          }
+        >
+          {canSaveToFolder() && (
+            <>
+              {folder && (
+                <span className="folder-chip">
+                  <Icon name="folder" size={15} /> {folder.name}
+                </span>
+              )}
+              <button
+                type="button"
+                className="ghost"
+                onClick={() =>
+                  void chooseShowFolder().then((d) => {
+                    if (d) setFolder(d);
+                  })
+                }
+              >
+                {folder ? "Change…" : "Choose…"}
+              </button>
+            </>
+          )}
+        </Row>
+        {(remoteMore.on || store.project.qlcRemote === false) ? (
+        <SwitchRow
+          checked={store.project.qlcRemote !== false}
+          onChange={(v) => store.setQlcRemote(v)}
+          label="Let Lightsmith control QLC+"
+          hint={
+            store.project.qlcRemote !== false
+              ? "For rehearsal: the launcher starts QLC+ with its web access on, so Lightsmith can send it shows and aim the heads. Anyone on the same network could reach it too, so switch this off for a gig's launcher on a shared network."
+              : "For a gig: the launcher starts QLC+ with its web access off, so nobody on the network can reach it. Send to QLC+ and Aim on the rig need it on."
+          }
+        />
+        ) : (
+          <MoreInFull hidden={1} what="settings" onShow={remoteMore.show} />
+        )}
+      </Panel>
       </PageSection>
 
       <ClickTrackCard store={store} songs={exported} onChange={() => setResult(null)} />

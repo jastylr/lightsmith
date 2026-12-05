@@ -48,9 +48,12 @@ export function Dropdown<T extends string>({
   placeholder,
   arrowOnly,
   onHighlight,
+  peek,
 }: {
   /** The option the pointer or arrow keys are on while the list is open (null when it closes), to preview it. */
   onHighlight?: (v: T | null) => void;
+  /** A small preview of the option the pointer or arrow keys are on, shown beside the list (nothing for null). */
+  peek?: (v: T) => ReactNode | null;
   value: T;
   options: Option<T>[];
   onChange: (v: T) => void;
@@ -165,6 +168,31 @@ export function Dropdown<T extends string>({
           })}
         </ul>
       )}
+      {open && peek && lit !== null && <PeekPop at={list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`) ?? null} list={list.current}>{peek(lit)}</PeekPop>}
+    </div>
+  );
+}
+
+/**
+ * A preview floating beside an open list, level with the option it's about: to its right
+ * where there's room, else to its left. Fixed to the window, so a scrolling panel can't clip it.
+ */
+export function PeekPop({ at, list, children }: { at: HTMLElement | null; list: HTMLElement | null; children: ReactNode }) {
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useEffect(() => {
+    if (!at || !list) return setPos(null);
+    const o = at.getBoundingClientRect();
+    const l = list.getBoundingClientRect();
+    const w = 320;
+    const h = 230;
+    const left = l.right + 10 + w <= window.innerWidth ? l.right + 10 : Math.max(8, l.left - 10 - w);
+    const top = Math.max(8, Math.min(window.innerHeight - h - 8, o.top + o.height / 2 - h / 2));
+    setPos({ left, top });
+  }, [at, list]);
+  if (!children || !pos) return null;
+  return (
+    <div className="peek-pop" style={{ left: pos.left, top: pos.top }} aria-hidden="true">
+      {children}
     </div>
   );
 }

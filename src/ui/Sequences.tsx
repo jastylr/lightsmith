@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   colorName,
   stepLightColor,
@@ -54,10 +54,10 @@ export function SequencesCard({
   onSequences,
   onPlay,
   usedIn,
-  onPeek,
+  peekOf,
 }: {
-  /** Hovering a chaser in "Add a chaser": preview the section with it running from the start, or stop (null). */
-  onPeek?: (label: string | null, patch?: Partial<Section>, at?: number, extra?: Sequence[]) => void;
+  /** A small preview of a chaser in "Add a chaser", beside the list. */
+  peekOf?: (q: Sequence) => ReactNode;
   /** Every section that uses each chaser, across all songs. */
   usedIn: Map<string, { song: string; section: string; sectionId: string }[]>;
   s: Section;
@@ -244,10 +244,9 @@ export function SequencesCard({
           options={addOptions}
           onChange={add}
           className="wide"
-          onHighlight={(v) => {
-            const q = v ? peekable(v.replace(/^(use|copy):/, "").replace(/^quick:/, "new:quick:"), sequences, rig, profiles) : null;
-            if (q) onPeek?.(q.name, { sequences: [...(s.sequences ?? []), { id: q.id, delay: 0 }] }, 0, [q]);
-            else onPeek?.(null);
+          peek={(v) => {
+            const q = peekOf && peekable(v.replace(/^(use|copy):/, "").replace(/^quick:/, "new:quick:"), sequences, rig, profiles);
+            return q ? peekOf!(q) : null;
           }}
         />
       </Field>
@@ -653,10 +652,19 @@ export function EventChaser({
   onSequences,
   onPick,
   onPlay,
-  onPeek,
+  peekOf,
+  atBeats,
+  onLength,
+  onSectionBars,
 }: {
-  /** Hovering a chaser in the list: preview it (a quick start as it would be made), or stop (null). */
-  onPeek?: (q: Sequence | null) => void;
+  /** Where the event starts in the section, in beats, to say whether the chaser fits. */
+  atBeats: number;
+  /** Change the event's length (beats). */
+  onLength: (beats: number) => void;
+  /** Change the section's length (bars) and the event's (beats) together, when the chaser needs more room than the section has left. */
+  onSectionBars: (bars: number, beats: number) => void;
+  /** A small preview of a chaser in the list, beside it (a quick start as it would be made). */
+  peekOf?: (q: Sequence) => ReactNode;
   value?: string;
   s: Section;
   sequences: Sequence[];
@@ -695,13 +703,17 @@ export function EventChaser({
     <div className="event-chaser">
       {building && <ChaserBuilderDialog s={s} rig={rig} lights={lights} palette={palette} taken={sequences.map((x) => x.name)} onCreate={make} onClose={() => setBuilding(false)} />}
       <div className="event-chaser-row">
-        <Dropdown label="Which chaser the event runs" value={q ? q.id : ""} placeholder="None: choose or make one…" options={options} onChange={pick} className="wide" onHighlight={(v) => onPeek?.(v ? peekable(v, sequences, rig, profiles) : null)} />
+        <Dropdown label="Which chaser the event runs" value={q ? q.id : ""} placeholder="None: choose or make one…" options={options} onChange={pick} className="wide" peek={(v) => {
+            const p = peekOf && peekable(v, sequences, rig, profiles);
+            return p ? peekOf!(p) : null;
+          }} />
         {q && (
           <button type="button" className="ghost small" onClick={() => setEditing(!editing)} aria-expanded={editing}>
             <Icon name="edit" size={14} /> {editing ? "Done" : "Edit it"}
           </button>
         )}
       </div>
+      {q && <ChaserFit q={q} s={s} atBeats={atBeats} lengthBeats={lengthBeats} onLength={onLength} onSectionBars={onSectionBars} />}
       {!q && <p className="hint small event-chaser-none">No chaser yet, so the event does nothing until you choose one of yours or make a new one.</p>}
       {q && editing && <SequenceEditor q={q} delay={0} bpm={s.bpm} budgetMs={(lengthBeats * 60000) / s.bpm} lights={lights} palette={palette} positions={rig.positions ?? []} still={s.movement === "static"} onChange={(n) => onSequences(sequences.map((x) => (x.id === n.id ? n : x)))} onPlay={onPlay} />}
     </div>
@@ -715,4 +727,49 @@ function peekable(v: string, sequences: Sequence[], rig: Rig, profiles: Map<numb
     return { ...q, id: `peek-${q.id}` };
   }
   return sequences.find((x) => x.id === v) ?? null;
+}
+
+/**
+ * Whether a chaser fits its event: one that runs longer than the event is cut off where the
+ * event ends, and the event can only be as long as the section has room for. Offers the fix:
+ * the event as long as the chaser, or the section longer.
+ */
+function ChaserFit({ q, s, atBeats, lengthBeats, onLength, onSectionBars }: { q: Sequence; s: Section; atBeats: number; lengthBeats: number; onLength: (beats: number) => void; onSectionBars: (bars: number, beats: number) => void }) {
+  const need = Math.ceil(((sequenceMs(q, s.bpm) * s.bpm) / 60000) * 4 - 1e-6) / 4; // beats, to a 16th
+  const room = s.bars * s.beatsPerBar - atBeats;
+  const loops = q.order !== "once";
+  if (need <= lengthBeats + 1e-6) return null;
+  const beats = (b: number) => (b === 1 ? "1 beat" : `${Math.round(b * 100) / 100} beats`);
+  const what = loops ? `One time through ${q.name} takes ${beats(need)}` : `${q.name} runs ${beats(need)}`;
+  if (need <= room + 1e-6)
+    return (
+      <div className="notice warn small stacked">
+        <span>
+          {what}; this event lasts {beats(lengthBeats)}, so it's cut off where the event ends.
+        </span>
+        <button type="button" className="link" onClick={() => onLength(need)}>
+          Make the event {beats(need)} long
+        </button>
+      </div>
+    );
+  const moreBars = Math.ceil((need - room) / s.beatsPerBar);
+  return (
+    <div className="notice warn small stacked">
+      <span>
+        {what}, but only {beats(room)} are left in {s.name} from where the event starts, so it can't play to the end here.
+      </span>
+      <span className="notice-actions">
+        {room > lengthBeats + 1e-6 && (
+          <button type="button" className="link" onClick={() => onLength(room)}>
+            Run it to the end of the section
+          </button>
+        )}
+        <button type="button" className="link" onClick={() => {
+          onSectionBars(s.bars + moreBars, need);
+        }}>
+          Make {s.name} {moreBars} {moreBars === 1 ? "bar" : "bars"} longer
+        </button>
+      </span>
+    </div>
+  );
 }
