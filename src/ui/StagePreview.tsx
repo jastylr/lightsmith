@@ -75,6 +75,17 @@ export function StagePreview(props: PreviewProps) {
   return props.section.stops?.length && !props.compact ? <StopsPreview {...props} /> : <SectionLook {...props} />;
 }
 
+/** A stretch's look with its chasers and lightning timed from the section's start, not the stretch's (`ms` in). */
+function onSectionClock(look: Section, ms: number): Section {
+  if (ms <= 0) return look;
+  const sec = ms / 1000;
+  const effects = { ...look.effects };
+  if (effects.lightning && effects.lightningDelaySec !== undefined) effects.lightningDelaySec += sec;
+  // A blinder still in the look here is an event's, hitting as the stretch starts.
+  if (effects.blinder) effects.blinderDelaySec = (effects.blinderDelaySec ?? 0) + sec;
+  return { ...look, effects, ...(look.sequences ? { sequences: look.sequences.map((u) => ({ ...u, delay: u.delay + sec })) } : {}) };
+}
+
 function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...rest }: PreviewProps) {
   const fromContext = useContext(SongSectionsContext);
   const song = songProp ?? fromContext;
@@ -118,16 +129,20 @@ function StopsPreview({ section, startAt = 0, loop = true, song: songProp, ...re
   const into = now.ms - ph.startMs;
   const dark = { ...newSection("blackout", section.bpm), bars: section.bars, beatsPerBar: section.beatsPerBar };
   // The same look the show plays for this stretch (`phaseLook`).
-  const shown = phaseLook(section, ph, k, song, rest.rig) ?? dark;
   // Where no event takes over the whole look, the look carries on its own clock from the
   // section's start (a chaser picks up where it would be, a hit already past doesn't repeat).
+  // `phaseLook` times chasers and lightning from the stretch's start, as the show plays each
+  // stretch; on the section's clock they're that much later.
   const from = ph.stop ? Math.max(0, into) : ph.startMs + Math.max(0, into);
+  const looked = phaseLook(section, ph, k, song, rest.rig);
+  const shown = looked ? (ph.stop ? looked : onSectionClock(looked, ph.startMs)) : dark;
   const main = <SectionLook {...rest} key={`${now.cycle}-${k}-${shown === dark ? "dark" : "lit"}`} section={{ ...shown, stops: undefined }} startAt={from / 1000} loop={false} progressSpan={{ from: Math.max(ph.startMs, now.ms) / totalMs, to: ph.endMs / totalMs, ms: ph.endMs - Math.max(ph.startMs, now.ms) }} />;
   // A stretch that fades in (an event fading in, or out back to the look): the stretch
   // before it carries on underneath while this one comes up over it, as in the show.
   const fadeMs = ph.fadeInMs ?? 0;
   const prev = k > 0 && fadeMs > 0 && into < fadeMs ? phases[k - 1] : undefined;
-  const under = prev ? (phaseLook(section, prev, k - 1, song, rest.rig) ?? dark) : undefined;
+  const underLook = prev ? phaseLook(section, prev, k - 1, song, rest.rig) : undefined;
+  const under = prev ? (underLook ? (prev.stop ? underLook : onSectionClock(underLook, prev.startMs)) : dark) : undefined;
   return (
     <div className="preview-crossfade">
       {prev && under && (
@@ -1032,7 +1047,7 @@ function SectionLook({
             const all = section.effects.blinderMs ? section.effects.blinderMs / 1000 : undefined;
             const hold = all ? Math.min(beat, all / 2) : beat;
             const dur = all ?? beat + 1.5;
-            return <animate attributeName="opacity" begin="0s" dur={`${dur}s`} fill="remove" values="0.8;0.8;0" keyTimes={`0;${(hold / dur).toFixed(4)};1`} />;
+            return <animate attributeName="opacity" begin={`${section.effects.blinderDelaySec ?? 0}s`} dur={`${dur}s`} fill="remove" values="0.8;0.8;0" keyTimes={`0;${(hold / dur).toFixed(4)};1`} />;
           })()}
         </rect>
       )}

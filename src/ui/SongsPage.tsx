@@ -742,7 +742,7 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
                   set({ sections: song.sections.map((x) => (ids.includes(x.id) ? (withStops ? { ...copyLook(current, x), stops: copiedStops(current, x) } : copyLook(current, x)) : x)) });
                   sendCommand({ type: "flash", ids });
                   toast(`Copied the look${withStops ? " and events" : ""} of ${current.name} to ${ids.length} ${ids.length === 1 ? "section" : "sections"}`);
-                }} previewSection={playingId || stageId ? song.sections.find((x) => x.id === (playingId ?? stageId)) : undefined} previewPlaying={!!playingId} profiles={store.profiles} onRigChange={store.setRig} sequences={store.project.sequences ?? []} onSequences={store.setSequences} presets={store.project.presets ?? []} onPresets={store.setPresets} control={store.project.control} onControl={store.setControl} view={pview} onView={setPview} names={fixtureNames} chaserUses={chaserUses} showFile={store.showFile} replay={replay} onReplay={(skip) => setReplay((r) => ({ n: r.n + 1, skip }))} s={current} songBpm={song.bpm} gesture={gesture} popped={popped} onPopOut={() => setPopped(true)} onPopIn={() => setPopped(false)} onCopyLights={(scope) => copyLights(current, scope)} rig={store.project.rig} lights={lights} onChange={(p) => setSection(current.id, p)} onChangeSection={setSection} index={song.sections.indexOf(current)} prevSection={song.sections[song.sections.indexOf(current) - 1]} nextSection={song.sections[song.sections.indexOf(current) + 1]} />
+                }} previewSection={playingId || stageId ? song.sections.find((x) => x.id === (playingId ?? stageId)) : undefined} previewPlaying={!!playingId} profiles={store.profiles} onRigChange={store.setRig} sequences={store.project.sequences ?? []} onSequences={store.setSequences} presets={store.project.presets ?? []} onPresets={store.setPresets} control={store.project.control} onControl={store.setControl} view={pview} onView={setPview} names={fixtureNames} chaserUses={chaserUses} showFile={store.showFile} replay={replay} onReplay={(skip, at) => setReplay((r) => (at !== undefined ? { n: r.n + 1, skip, at, section: current.id } : { n: r.n + 1, skip }))} s={current} songBpm={song.bpm} gesture={gesture} popped={popped} onPopOut={() => setPopped(true)} onPopIn={() => setPopped(false)} onCopyLights={(scope) => copyLights(current, scope)} rig={store.project.rig} lights={lights} onChange={(p) => setSection(current.id, p)} onChangeSection={setSection} index={song.sections.indexOf(current)} prevSection={song.sections[song.sections.indexOf(current) - 1]} nextSection={song.sections[song.sections.indexOf(current) + 1]} />
             )}
             {libraryFor && song.sections.some((x) => x.id === libraryFor) && (
               <LookLibraryDialog
@@ -2439,7 +2439,8 @@ function LookEditor({
   onSequences: (next: Sequence[]) => void;
   showFile: Workspace | null;
   replay: Replay;
-  onReplay: (skipDelay: boolean) => void;
+  /** Play the section again; `at` (seconds in) starts it partway, as at an event. */
+  onReplay: (skipDelay: boolean, at?: number) => void;
   profiles: Map<number, FixtureProfile>;
   onRigChange: (rig: Store["project"]["rig"]) => void;
   s: Section;
@@ -2568,17 +2569,17 @@ function LookEditor({
   const usedSequences = (s.sequences ?? []).flatMap((u) => sequences.filter((q) => q.id === u.id));
   // Playing from further down the page: bring the preview into view first, then play.
   const previewRef = useRef<HTMLElement>(null);
-  const playInView = (skipDelay: boolean) => {
+  const playInView = (skipDelay: boolean, at?: number) => {
     const el = previewRef.current;
     if (!popped && el) {
       const r = el.getBoundingClientRect();
       if (r.top < 0 || r.bottom > window.innerHeight) {
         el.scrollIntoView({ behavior: reduceMotionPref() ? "auto" : "smooth", block: "start" });
-        window.setTimeout(() => onReplay(skipDelay), 450);
+        window.setTimeout(() => onReplay(skipDelay, at), 450);
         return;
       }
     }
-    onReplay(skipDelay);
+    onReplay(skipDelay, at);
   };
   const effectsOn = EFFECTS.filter((e) => s.effects[e.id]);
   const beamBits = [
@@ -3340,7 +3341,7 @@ function LookEditor({
 
           {!blackout && (
             <Group card={card("events")} icon="clock" title="Events" description="Things that happen at a moment in this section: a blackout, a flash, a spotlight on someone. Each plays exactly in time from the section's own cue, with no cue of its own.">
-              <EventsEditor s={s} onChange={onChange} ask={askEvent} lights={lights} sequences={sequences} chaserKit={{ rig, profiles, palette, onSequences, onPlay: () => playInView(true) }} mini={mini} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />
+              <EventsEditor s={s} onChange={onChange} ask={askEvent} lights={lights} sequences={sequences} chaserKit={{ rig, profiles, palette, onSequences, onPlay: (at) => playInView(false, at) }} mini={mini} spots={Object.fromEntries(focusOptions.map((f) => [f.side, f.ids.map((id) => nameOf.get(id) ?? `Light ${id}`)])) as Record<Side, string[]>} />
             </Group>
           )}
 
@@ -4139,7 +4140,7 @@ function fadeMask(st: SectionStop, len: number): CSSProperties {
  * edit, so a section with many events stays readable. `spots`: the lights a focus lands
  * on at each place on stage, by name.
  */
-function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, mini }: { mini: (title: string, section: Section, extra?: Sequence[], note?: string) => ReactNode; s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]>; ask: { id: string; n: number } | null; lights: Light[]; sequences: Sequence[]; chaserKit: { rig: Rig; profiles: Map<number, FixtureProfile>; palette: string[]; onSequences: (next: Sequence[]) => void; onPlay: () => void } }) {
+function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, mini }: { mini: (title: string, section: Section, extra?: Sequence[], note?: string) => ReactNode; s: Section; onChange: (p: Partial<Section>) => void; spots: Record<Side, string[]>; ask: { id: string; n: number } | null; lights: Light[]; sequences: Sequence[]; chaserKit: { rig: Rig; profiles: Map<number, FixtureProfile>; palette: string[]; onSequences: (next: Sequence[]) => void; onPlay: (atSec: number) => void } }) {
   const song = useContext(SongSectionsContext);
   const click = useContext(ClickContext);
   const playhead = useContext(PlayheadContext);
@@ -4375,7 +4376,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, m
                   </div>
                   {isOpen && (
                     <div className="stop-row event-edit panel-box" id={editorId}>
-                      {/* What it does, on which lights, when, how it fades, and last what the click says. */}
+                      {/* What it does, when and for how long, then its own settings, how it fades, and last what the click says. */}
                       <Row label="What happens">
                         <Dropdown
                           label="What the lights do during the event"
@@ -4384,6 +4385,48 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, m
                           peek={(style) => peekEvent(st, STOP_STYLES.find((x) => x.id === style)!.label, styled(st, style))}
                           onChange={(style: StopStyle) => edit(st.id, styled(st, style))}
                         />
+                      </Row>
+                      {/* When and how long first: the settings of what happens (a chaser's steps can run long) come after. */}
+                      <Row label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
+                        <span className="stop-at">
+                          <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat, sixteenth) })} />
+                          <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, Math.round(v), sixteenth) })} />
+                          <NumberInput label="Sixteenth" value={sixteenth} min={1} max={4} suffix="16th" onChange={(v) => edit(st.id, { at: at(shownBar, beat, Math.round(v)) })} />
+                          <button type="button" className="ghost small" onClick={placeAtPlayhead} title="Start the event where the timeline's playhead is: the bar, beat and sixteenth the transport shows">
+                            <Icon name="focus" size={14} /> At the playhead
+                          </button>
+                        </span>
+                      </Row>
+                      <Row
+                        label={isFade(st) ? "Fade takes" : "Lasts"}
+                        hint={
+                          isFade(st)
+                            ? st.style === "fadeout"
+                              ? "From the event's start; the lights then stay dark until the section ends (or a later event lights them)."
+                              : "Ending this long after the event's start; the lights are dark from the section's start until the event."
+                            : st.off
+                            ? undefined
+                            : played.get(st.id)?.cut
+                              ? `Plays for ${beatsText(played.get(st.id)!.length)}: the next event starts then`
+                              : !played.has(st.id)
+                                ? "Doesn't play: another event starts at the same moment"
+                                : unit === "seconds"
+                                  ? undefined
+                                  : `${Math.round(st.length * beatMs) / 1000} s`
+                        }
+                      >
+                        <span className="stop-len">
+                          <NumberInput label="Length" value={Math.round(lenIn * 100) / 100} min={unit === "seconds" ? 0.05 : 0.25} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} onChange={(v) => edit(st.id, { length: Math.max(0.1, toBeats(v)) })} />
+                          <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
+                          <button type="button" className="ghost small" onClick={() => endAtPlayhead(st)} title="End the event exactly where the timeline's playhead is: put the playhead where it should end, then click this">
+                            <Icon name="focus" size={14} /> Ends at the playhead
+                          </button>
+                          {st.style !== "fadein" && Math.abs(st.at + st.length - total) > 1e-6 && (
+                            <button type="button" className="link small" onClick={() => edit(st.id, { length: Math.max(0.25, total - st.at) })} title={st.style === "fadeout" ? "Fade over the rest of the section" : "Last until the section ends"}>
+                              To the end of the section
+                            </button>
+                          )}
+                        </span>
                       </Row>
                       {(st.style === "color" || st.style === "focus") && (() => {
                         const unset = st.style === "focus" ? "warmWhite" : "white";
@@ -4405,7 +4448,7 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, m
                       )}
                       {st.style === "chaser" && (
                         <Row label="Which chaser" hint={sequences.length ? "It runs from the event's start for its length; lights not in its steps carry on underneath. Pick one of yours or make a new one here." : "Make one here: build it, start from a quick start, or start empty. It's yours to use in any section."}>
-                          <EventChaser value={st.chaser} s={s} sequences={sequences} rig={chaserKit.rig} profiles={chaserKit.profiles} lights={lights} palette={chaserKit.palette} lengthBeats={st.length} onSequences={chaserKit.onSequences} onPick={(v, length) => edit(st.id, length ? { chaser: v, length } : { chaser: v })} onPlay={chaserKit.onPlay} peekOf={(q) => mini(q.name, chaserAlone(s, q), [q], chaserNote(q, s.bpm))} atBeats={st.at} onLength={(length) => edit(st.id, { length })} onSectionBars={(bars, length) => onChange({ bars, stops: stops.map((x) => (x.id === st.id ? { ...x, length } : x)) })} />
+                          <EventChaser value={st.chaser} s={s} sequences={sequences} rig={chaserKit.rig} profiles={chaserKit.profiles} lights={lights} palette={chaserKit.palette} lengthBeats={st.length} onSequences={chaserKit.onSequences} onPick={(v, length) => edit(st.id, length ? { chaser: v, length } : { chaser: v })} onPlay={() => chaserKit.onPlay((st.at * 60) / s.bpm)} peekOf={(q) => mini(q.name, chaserAlone(s, q), [q], chaserNote(q, s.bpm))} atBeats={st.at} onLength={(length) => edit(st.id, { length })} onSectionBars={(bars, length) => onChange({ bars, stops: stops.map((x) => (x.id === st.id ? { ...x, length } : x)) })} />
                         </Row>
                       )}
                       {st.style === "pattern" && (
@@ -4559,47 +4602,6 @@ function EventsEditor({ s, onChange, spots, ask, lights, sequences, chaserKit, m
                           </span>
                         </Row>
                       )}
-                      <Row label="Starts at" hint={`${clockTenths(startMs + st.at * beatMs)} into the song · ` + (count === "song" ? `bar ${bar} of this section` : `bar ${sectionBar - 1 + bar} of the song`)}>
-                        <span className="stop-at">
-                          <NumberInput label="Bar" value={shownBar} min={firstBar} max={firstBar - 1 + Math.max(1, Math.ceil(s.bars))} suffix="bar" onChange={(v) => edit(st.id, { at: at(v, beat, sixteenth) })} />
-                          <NumberInput label="Beat" value={beat} min={1} max={s.beatsPerBar} suffix="beat" onChange={(v) => edit(st.id, { at: at(shownBar, Math.round(v), sixteenth) })} />
-                          <NumberInput label="Sixteenth" value={sixteenth} min={1} max={4} suffix="16th" onChange={(v) => edit(st.id, { at: at(shownBar, beat, Math.round(v)) })} />
-                          <button type="button" className="ghost small" onClick={placeAtPlayhead} title="Start the event where the timeline's playhead is: the bar, beat and sixteenth the transport shows">
-                            <Icon name="focus" size={14} /> At the playhead
-                          </button>
-                        </span>
-                      </Row>
-                      <Row
-                        label={isFade(st) ? "Fade takes" : "Lasts"}
-                        hint={
-                          isFade(st)
-                            ? st.style === "fadeout"
-                              ? "From the event's start; the lights then stay dark until the section ends (or a later event lights them)."
-                              : "Ending this long after the event's start; the lights are dark from the section's start until the event."
-                            : st.off
-                            ? undefined
-                            : played.get(st.id)?.cut
-                              ? `Plays for ${beatsText(played.get(st.id)!.length)}: the next event starts then`
-                              : !played.has(st.id)
-                                ? "Doesn't play: another event starts at the same moment"
-                                : unit === "seconds"
-                                  ? undefined
-                                  : `${Math.round(st.length * beatMs) / 1000} s`
-                        }
-                      >
-                        <span className="stop-len">
-                          <NumberInput label="Length" value={Math.round(lenIn * 100) / 100} min={unit === "seconds" ? 0.05 : 0.25} max={unit === "seconds" ? 60 : 64} step={unit === "seconds" ? 0.1 : 0.5} onChange={(v) => edit(st.id, { length: Math.max(0.1, toBeats(v)) })} />
-                          <Segmented label="Length in" value={unit} onChange={(u: StopUnit) => setUnits({ ...units, [st.id]: u })} options={[{ value: "beats", label: "Beats" }, { value: "bars", label: "Bars" }, { value: "seconds", label: "Seconds" }]} />
-                          <button type="button" className="ghost small" onClick={() => endAtPlayhead(st)} title="End the event exactly where the timeline's playhead is: put the playhead where it should end, then click this">
-                            <Icon name="focus" size={14} /> Ends at the playhead
-                          </button>
-                          {st.style !== "fadein" && Math.abs(st.at + st.length - total) > 1e-6 && (
-                            <button type="button" className="link small" onClick={() => edit(st.id, { length: Math.max(0.25, total - st.at) })} title={st.style === "fadeout" ? "Fade over the rest of the section" : "Last until the section ends"}>
-                              To the end of the section
-                            </button>
-                          )}
-                        </span>
-                      </Row>
                       {canFade(st) && (evMore.on || !!st.fadeIn || !!st.fadeOut) && (
                         <Row label="Fades" hint={`In ${unit === "seconds" ? "seconds" : unit}: how long the lights take to reach the event's look, and to go back to what follows (0 changes at once). A fade can't be longer than the event.`}>
                           <span className="event-fades">

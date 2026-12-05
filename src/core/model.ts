@@ -345,6 +345,8 @@ export interface SectionEffects {
   blinder?: boolean;
   /** How long the blinder hit lasts, hit and fade (an event's length); unset, a beat then a 1.5 s fade. */
   blinderMs?: number;
+  /** The preview only: when the blinder hits, from where the preview's clock starts (an event partway through a section). */
+  blinderDelaySec?: number;
   beatPulse?: boolean;
   sparkle?: boolean;
 }
