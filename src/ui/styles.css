@@ -5507,7 +5507,7 @@ body.is-scrubbing * {
   padding: 0;
   border: 0;
   background: none;
-  font-size: 1.5rem;
+  font-size: 1.9rem;
   cursor: text;
   text-align: left;
 }
@@ -5548,7 +5548,7 @@ body.is-scrubbing * {
   padding: 0 0.4rem;
 }
 .lcd-time strong {
-  font-size: 1.5rem;
+  font-size: 1.9rem;
 }
 .lcd-section {
   flex: 1;
@@ -5559,7 +5559,7 @@ body.is-scrubbing * {
   line-height: 1.2;
   white-space: nowrap;
   font-family: var(--font);
-  font-size: 1.5rem;
+  font-size: 1.9rem;
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text);
@@ -11480,4 +11480,16 @@ input[type="range"].recording-volume::-moz-range-thumb {
 }
 .lcd-meter-line + .lcd-meter-line {
   align-items: baseline;
+}
+/* The Tap button's word sits in the middle of the button. */
+.tap-tempo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+/* The smaller tempo and length numbers start a little lower, so their tops line up with the big counters' digits. */
+.lcd-cell.lcd-meter,
+.lcd-cell.lcd-small {
+  padding-top: 0.7rem;
 }
