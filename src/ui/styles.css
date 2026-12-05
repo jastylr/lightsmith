@@ -11574,3 +11574,16 @@ input[type="range"].recording-volume::-moz-range-thumb {
   .extra-row .extra-caps-none { grid-area: caps; min-width: 0; }
   .extra-row .extra-caps-none:empty { display: none; }
 }
+/* View mode sits at the top of the sidebar, under the tagline, set apart from the buttons below. */
+.rail-level {
+  padding: 0 0.2rem 0.85rem;
+  margin-bottom: 0.85rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+@media (max-width: 640px) {
+  .rail-level {
+    padding: 0;
+    margin-bottom: 0;
+    border-bottom: 0;
+  }
+}

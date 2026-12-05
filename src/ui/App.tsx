@@ -165,6 +165,12 @@ export function App() {
           <Logo />
         </div>
         <p className="rail-tag">Light shows for QLC+, built from your songs</p>
+        {/* One of the first choices: how many settings the pages show. */}
+        {!collapsed && (
+          <div className="rail-level">
+            <ViewModeSwitch />
+          </div>
+        )}
         <div className="undo-bar" role="group" aria-label="Undo and redo">
           <button type="button" className="undo-button" onClick={undo} disabled={!store.canUndo} title={`Undo (${mod}Z)`} aria-label="Undo">
             <Icon name="undo" size={15} /> <span className="rail-hide">Undo</span>
@@ -250,11 +256,6 @@ export function App() {
             ))}
           </ol>
         </nav>
-        {!collapsed && (
-          <div className="rail-level">
-            <ViewModeSwitch />
-          </div>
-        )}
         <button type="button" className="rail-collapse" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} title={`${collapsed ? "Expand the sidebar" : "Collapse the sidebar to icons, for more room"} (${mod}\\)`}>
           <Icon name={collapsed ? "chevronsRight" : "chevronsLeft"} size={16} />
           <span className="rail-hide">Collapse sidebar</span>
