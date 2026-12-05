@@ -291,7 +291,12 @@ export function SongsPage({ store, songId, setSongId, onNext }: { store: Store; 
   // Replaying the preview restarts its animations; "skip" starts sequences at once.
   const [replay, setReplay] = useState<Replay>({ n: 0, skip: false });
   // The song's recording: kept in the browser, played with the lights.
-  const [muted, setMuted] = useState(false);
+  // Muted or not is remembered in this browser, for every song, like the volume.
+  const [muted, setMutedNow] = useState(() => remembered(MUTE_KEY, "0") === "1");
+  const setMuted = (v: boolean) => {
+    setMutedNow(v);
+    remember(MUTE_KEY, v ? "1" : "0");
+  };
   // The recording's volume in the app, remembered in this browser (the computer's own volume on top).
   const [volume, setVolumeNow] = useState(savedRecordingVolume);
   const setVolume = (v: number) => {
@@ -4076,6 +4081,7 @@ function fadeHint(s: Section): string {
 }
 
 const LIST_KEY = "lightsmith.sectionList.v1";
+const MUTE_KEY = "lightsmith.recordingMuted.v1";
 const FOLLOW_KEY = "lightsmith.followPlay.v1";
 const SECTION_KEY = "lightsmith.section.v1";
 function remembered(key: string, fallback: string): string {
