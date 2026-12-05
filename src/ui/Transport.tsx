@@ -197,19 +197,20 @@ export function TransportBar({
             {section ? `Playhead in section ${p.section + 1} of ${sections.length}` : "Section"}
           </span>
         </div>
-        <div className="lcd-cell lcd-small lcd-tempo">
-          <span className="lcd-row">
+        {/* Tempo over time signature, one cell (as a DAW's display stacks them). */}
+        <div className="lcd-cell lcd-meter">
+          <span className="lcd-row lcd-meter-line">
             <LcdNumber value={songBpm} min={30} max={300} label="Song tempo in BPM" onChange={onTempo} />
+            <span className="lcd-label" title={section && section.bpm !== songBpm ? `The song's tempo; ${section.name} has its own, ${section.bpm} BPM` : undefined}>
+              {section && section.bpm !== songBpm ? `BPM (here ${Math.round(section.bpm * 10) / 10})` : "BPM"}
+            </span>
             <TapTempo label="Song tempo" onTempo={onTempo} />
           </span>
-          <span className="lcd-label" title={section && section.bpm !== songBpm ? `The song's tempo; ${section.name} has its own, ${section.bpm} BPM` : undefined}>
-            {section && section.bpm !== songBpm ? `BPM (this section ${Math.round(section.bpm * 10) / 10})` : "BPM"}
-          </span>
-        </div>
-        <div className="lcd-cell lcd-small">
-          <LcdNumber value={songSignature(sections)} min={1} max={15} label="Beats per bar" format={(v) => `${v}/4`} onChange={onSignature} />
-          <span className="lcd-label" title={section && section.beatsPerBar !== songSignature(sections) ? `${section.name} has its own: ${section.beatsPerBar}/4` : undefined}>
-            {section && section.beatsPerBar !== songSignature(sections) ? `Time sig. (this ${section.beatsPerBar}/4)` : "Time sig."}
+          <span className="lcd-row lcd-meter-line">
+            <LcdNumber value={songSignature(sections)} min={1} max={15} label="Beats per bar" format={(v) => `${v}/4`} onChange={onSignature} />
+            <span className="lcd-label" title={section && section.beatsPerBar !== songSignature(sections) ? `${section.name} has its own: ${section.beatsPerBar}/4` : undefined}>
+              {section && section.beatsPerBar !== songSignature(sections) ? `Time sig. (here ${section.beatsPerBar}/4)` : "Time sig."}
+            </span>
           </span>
         </div>
         <div className="lcd-cell lcd-small">

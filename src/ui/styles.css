@@ -11334,3 +11334,67 @@ input[type="range"].recording-volume::-moz-range-thumb {
 .preview-unfaced svg {
   vertical-align: -2px;
 }
+/* The transport on its own row under the song's title, at every width: the buttons (and the metronome)
+   then the display, together as one group in the middle. The display keeps a sensible width rather than
+   stretching across a wide window: the section name's column grows only so far. */
+.song-line .transport-slot {
+  flex: 1 1 100%;
+  min-width: 100%;
+}
+.transport-bar {
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: center;
+}
+.transport-bar > .lcd {
+  flex: 0 1 auto;
+  min-width: 0;
+  grid-template-columns: max-content max-content minmax(8rem, 16rem) max-content max-content;
+}
+/* Bar, beat and sixteenth closer together. */
+.lcd-pos .lcd-digits {
+  column-gap: 0;
+}
+.lcd-pos .lcd-digits i {
+  margin: 0 -0.12em;
+}
+.lcd-pos .lcd-digits b:first-child {
+  min-width: 1.6ch;
+}
+/* Tempo over time signature, smaller, each with its label beside it (as a DAW's display stacks them). */
+.lcd-cell.lcd-meter {
+  align-content: center;
+  row-gap: 0.15rem;
+}
+.lcd-meter-line {
+  gap: 0.35rem;
+}
+.lcd-meter-line .lcd-value {
+  font-size: 0.98rem;
+}
+.lcd-meter-line .tap-tempo {
+  margin-left: auto;
+}
+.lcd-cell.lcd-section > .lcd-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Narrow: the buttons on a centred row of their own, the display under them at full width. */
+@media (max-width: 1180px) {
+  .transport-bar {
+    flex-wrap: wrap;
+  }
+  .transport-bar > .lcd {
+    flex: 1 1 100%;
+    grid-template-columns: max-content max-content minmax(0, 1fr) max-content max-content;
+  }
+}
+@media (max-width: 640px) {
+  .transport-bar > .lcd {
+    grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
+  }
+  .lcd-meter-line .lcd-label {
+    display: none;
+  }
+}
