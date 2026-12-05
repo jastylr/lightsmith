@@ -11434,3 +11434,50 @@ input[type="range"].recording-volume::-moz-range-thumb {
 .lcd-cell.lcd-small {
   padding-top: 0.45rem;
 }
+/* The Tap button doesn't make the tempo line taller, so the two lines sit evenly, level with the big counters. */
+.lcd-meter-line .tap-tempo {
+  margin-block: -0.3rem;
+}
+/* On a wide window, title, transport buttons and song buttons share the top row (the transport centred); the display sits centred under them.
+   Narrower, the transport and display drop to their own row under the title. */
+@media (min-width: 1181px) {
+  .song-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1.5rem;
+    row-gap: 0.75rem;
+  }
+  .song-line > .song-name {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .song-line > .song-actions {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .song-line .transport-slot,
+  .song-line .transport-bar {
+    display: contents;
+  }
+  .song-line .transport-buttons {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .song-line .transport-bar > .lcd {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: center;
+    max-width: 100%;
+  }
+}
+/* Tempo at the top, level with the big counters; time signature at the bottom, its label on the same line as the other labels. */
+.lcd-cell.lcd-meter {
+  justify-content: space-between;
+  gap: 0.2rem;
+}
+.lcd-meter-line + .lcd-meter-line {
+  align-items: baseline;
+}
