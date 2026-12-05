@@ -21,6 +21,10 @@ It follows the order an app is actually built in:
 
 **Deep dives for the hard parts.** Some ideas need more than a chapter's worth of attention: immutability and undo, React effects and stale closures, recursion over XML, bit packing for MIDI, the trigonometry of moving lights, and more. These are explained from scratch, with small examples you can run, in the companion [deep dives](deep-dives.md). Each one is marked ● to ●●● for difficulty. A chapter that relies on one says so at the top, under **Needs special attention**: read the deep dive first, then build the chapter.
 
+**Sidetracks: real bugs, taken apart.** The chapters show the app when things go to plan. The [sidetracks](sidetracks.md) follow real bugs from building it, from the user's report to the fix: what was really going on, how it was found (including the dead ends), why that fix and not another, and the lesson to carry away. A chapter with a sidetrack names it under **Needs special attention**; read it after building the chapter.
+
+**The domain, not just the code.** Lightsmith is a lighting, music and timing app as much as a web app. Deep dives 17 to 23 cover that side: DMX and how QLC+ decides which value wins, playing in time with audio, click tracks, chasers, slicing a section into stretches, the timeline's geometry, and color for light.
+
 **Each chapter contains:**
 - **Goals.** What you'll be able to do by the end.
 - **On screen.** The part of the app the chapter builds, so you always know what you're making.
@@ -270,7 +274,7 @@ flowchart LR
 
 ### Chapter 8. The app shell: layout, navigation, look and feel
 
-**Needs special attention.** Read these deep dives first: [15. the CSS cascade](deep-dives.md#dd-15) ●●; [16. accessible controls](deep-dives.md#dd-16) ●.
+**Needs special attention.** Read these deep dives first: [15. the CSS cascade](deep-dives.md#dd-15) ●●; [16. accessible controls](deep-dives.md#dd-16) ●. Sidetrack: [8. a class name that meant two things](sidetracks.md#st-8). Also [24. CSS layout for app screens](deep-dives.md#dd-24) ●●.
 
 **Goals.** Build the frame every page lives in: the left menu, the steps, the main area, and the design system.
 
@@ -486,7 +490,7 @@ The Songs page is the heart of the app, so it gets several chapters, one per are
 
 ### Chapter 16. Songs: the timeline
 
-**Needs special attention.** Read these deep dives first: [4. renders, effects and cleanup](deep-dives.md#dd-4) ●●●; [5. stale closures and refs](deep-dives.md#dd-5) ●●●; [6. measuring the page](deep-dives.md#dd-6) ●●; [11. time, tempo and decimals](deep-dives.md#dd-11) ●.
+**Needs special attention.** Read these deep dives first: [4. renders, effects and cleanup](deep-dives.md#dd-4) ●●●; [5. stale closures and refs](deep-dives.md#dd-5) ●●●; [6. measuring the page](deep-dives.md#dd-6) ●●; [11. time, tempo and decimals](deep-dives.md#dd-11) ●. Also [18. playing in time](deep-dives.md#dd-18) ●●; [19. making a click track](deep-dives.md#dd-19) ●●; [22. the timeline's geometry](deep-dives.md#dd-22) ●●. Sidetracks: [2. the timeline that jumped back](sidetracks.md#st-2); [5. an MP3 that lies about where it is](sidetracks.md#st-5).
 
 **On screen.**
 - **Blocks** sized by length, with heights showing energy.
@@ -516,6 +520,8 @@ The Songs page is the heart of the app, so it gets several chapters, one per are
 
 ### Chapter 17. Songs: the section list
 
+**Needs special attention.** Read these first: [24. CSS layout for app screens](deep-dives.md#dd-24) ●●. Sidetrack: [4. a status bar in the sidebar](sidetracks.md#st-4).
+
 **On screen.** The **Sections** list: numbered tiles, color markers, drag to reorder, and duplicate and delete icons on hover and on the selected tile.
 
 **Concepts.** Revealing actions on hover and selection; why actions sit on the item they affect; keeping the list and the timeline in sync with one selection; sticky panels.
@@ -526,7 +532,7 @@ The Songs page is the heart of the app, so it gets several chapters, one per are
 
 ### Chapter 18. Songs: the section editor frame and stage preview
 
-**Needs special attention.** Read these deep dives first: [4. renders, effects and cleanup](deep-dives.md#dd-4) ●●●; [5. stale closures and refs](deep-dives.md#dd-5) ●●●; [6. measuring the page](deep-dives.md#dd-6) ●●; [10. trigonometry for moving lights](deep-dives.md#dd-10) ●●●; [15. the CSS cascade](deep-dives.md#dd-15) ●●; [16. accessible controls](deep-dives.md#dd-16) ●.
+**Needs special attention.** Read these deep dives first: [4. renders, effects and cleanup](deep-dives.md#dd-4) ●●●; [5. stale closures and refs](deep-dives.md#dd-5) ●●●; [6. measuring the page](deep-dives.md#dd-6) ●●; [10. trigonometry for moving lights](deep-dives.md#dd-10) ●●●; [15. the CSS cascade](deep-dives.md#dd-15) ●●; [16. accessible controls](deep-dives.md#dd-16) ●. Also [18. playing in time](deep-dives.md#dd-18) ●●; [21. slicing a section into stretches](deep-dives.md#dd-21) ●●●; [24. CSS layout](deep-dives.md#dd-24) ●●. Sidetracks: [1. the chaser that only flashed](sidetracks.md#st-1); [3. settings sliding under the stage](sidetracks.md#st-3); [6. the preview hid what the show played](sidetracks.md#st-6); [7. full screen ran slower](sidetracks.md#st-7).
 
 **On screen.**
 - **The editor header.**
@@ -571,6 +577,8 @@ The Songs page is the heart of the app, so it gets several chapters, one per are
 ---
 
 ### Chapter 19. Songs: Mood and energy, Colors, and Individual lights
+
+**Needs special attention.** Read these first: [23. color for light](deep-dives.md#dd-23) ●. Sidetrack: [10. colors that refused to turn](sidetracks.md#st-10).
 
 **On screen.**
 - **Your presets** (above the cards): save a section's whole look under a name, start any section from one (or add a new section from one in the Add menu), and update or delete the preset a section came from.
@@ -622,7 +630,7 @@ The Songs page is the heart of the app, so it gets several chapters, one per are
 
 ### Chapter 21. Songs: Effects, Chasers, and Start and end
 
-**Needs special attention.** Read these deep dives first: [2. unions and narrowing](deep-dives.md#dd-2) ●; [11. time, tempo and decimals](deep-dives.md#dd-11) ●.
+**Needs special attention.** Read these deep dives first: [2. unions and narrowing](deep-dives.md#dd-2) ●; [11. time, tempo and decimals](deep-dives.md#dd-11) ●. Also [20. chasers](deep-dives.md#dd-20) ●●; [21. slicing a section into stretches](deep-dives.md#dd-21) ●●●. Sidetracks: [1. the chaser that only flashed](sidetracks.md#st-1); [9. a menu that opened behind a dialog](sidetracks.md#st-9); [11. a chaser that played for one beat](sidetracks.md#st-11).
 
 **On screen.**
 - **Effects:** uniform tiles, On/Off, each effect's lights chip, and lightning's delay.
@@ -644,7 +652,7 @@ The Songs page is the heart of the app, so it gets several chapters, one per are
 
 ### Chapter 22. The Export page and the generator
 
-**Needs special attention.** Read these deep dives first: [2. unions and narrowing](deep-dives.md#dd-2) ●; [7. trees and recursion](deep-dives.md#dd-7) ●●; [8. idempotence](deep-dives.md#dd-8) ●●; [13. pure functions and tests](deep-dives.md#dd-13) ●; [17. DMX, HTP and LTP](deep-dives.md#dd-17) ●●.
+**Needs special attention.** Read these deep dives first: [2. unions and narrowing](deep-dives.md#dd-2) ●; [7. trees and recursion](deep-dives.md#dd-7) ●●; [8. idempotence](deep-dives.md#dd-8) ●●; [13. pure functions and tests](deep-dives.md#dd-13) ●; [17. DMX, HTP and LTP](deep-dives.md#dd-17) ●●. Also [20. chasers](deep-dives.md#dd-20) ●●; [21. slicing a section into stretches](deep-dives.md#dd-21) ●●●.
 
 **Goals.** Build the page that turns a song into QLC+ content, and the engine behind it.
 
@@ -987,3 +995,4 @@ Each has a definition of done and a risk list. Plus: bringing existing browser-s
 - **Checking a layout at every width it really gets.** With the section list open, the editor is about 250px narrower, and rows built for the wide editor squeezed: an event's length row crushed its Beats/Bars/Seconds choice into two lines and wrapped its button's words. The fix is to let such rows wrap whole pieces onto a new line (`flex-wrap: wrap` on the row, `flex: none` and `white-space: nowrap` on its parts) instead of letting each part shrink. The tab strip got the same treatment: in a narrow editor the tabs drop their icons (the tab colours carry the meaning) and stay on one row. A script that opens every tab with the list open and flags wrapped buttons and squeezed choices finds these faster than looking. Lesson: a layout has to be checked in every arrangement the user can choose, not just the default one.
 - **`1fr` isn't "the space there is": a grid's implicit column is `auto`.** With the section list open and the stage pinned beside the settings, an open event pushed the whole events card about 180px out, under the stage. The events card and the chaser block inside an event were grids with no column set, so their single column was `auto`, sized to the widest thing inside (a wide dropdown, the chaser's step table), not to the card; `min-width: 0` on the parent can't help when the track itself is that wide. Giving them `grid-template-columns: minmax(0, 1fr)` ties the column to the card, so wide content wraps or scrolls inside it. A script that walks every element in the settings column and reports any whose right edge passes the column's found these, plus the extra-channels rows (a fixed five-column grid of about 470px), which now stack like the phone layout when their container is under 520px. It only showed at some widths, which is why it was hard to reproduce: the settings column's width depends on the window, the list, and where the stage's handle was dragged. Lesson: for a one-column grid that holds unknown content, always write the column as `minmax(0, 1fr)`.
 - **Two clocks that disagreed.** A lightning chaser set as an event partway through a section showed only a flicker when the song played. The preview splits a section into stretches between events; for each stretch, `phaseLook` (shared with the QLC+ export) times chasers and lightning from the stretch's start, because that's how the show plays each stretch. But where an event doesn't replace the whole look (a chaser is a layer on top), the preview keeps drawing on the section's own clock, so patterns and movement don't jump. The two didn't match: a chaser meant to start "0 s into the stretch" was drawn at 0 s into the section, 11 seconds in the past, and a once-through chaser had already finished. Lightning and blinder events had the same problem. The fix converts the stretch's timings to the section's clock (`onSectionClock`) before drawing. Separately, a chaser event's **Play now** replayed the section from its start, showing the section's look for the 11 seconds before the event; it now plays from the event's start (the replay request carries a start time). The event editor also now shows Starts at and Lasts right under What happens, before a long step editor. Lesson: when two parts of a program measure time, write down what each one's zero is; a mismatch can look like a timing glitch rather than a bug.
+- **Sidetracks, and the domain side of the course.** Jason asked for the course to break down the hard bugs ("how, what, why") and to cover the lighting, audio and timeline ideas that aren't general app code. New: `course/sidetracks.md`, eleven real bugs from report to fix, each with what the user saw, what was really going on, how it was found (including what didn't work), the fix and why that one, the lesson, and an exercise; and seven new deep dives: 18 playing in time (clocks, latency, the frame loop), 19 making a click track (samples, words, WAV), 20 chasers, 21 slicing a section into stretches, 22 the timeline's geometry, 23 color for light, 24 CSS layout for app screens. Chapters 8, 16 to 19, 21 and 22 point to them. Lesson: a bug fixed and forgotten teaches once; written up with how it was found, it teaches every time the same kind of bug comes back.

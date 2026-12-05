@@ -19,6 +19,10 @@ To run the small examples, make a scratch file such as `scratch.ts` and run it w
 
 **Difficulty.** ● needs care, ●● hard, ●●● the hardest parts of the course. Don't rush the ●●● ones.
 
+Deep dives 1 to 16 are about the tools (TypeScript, React, CSS, the browser). Deep dives 17 to 23 are about the job the app does: lighting, music, sound and time. You won't find those in a web development course, and the code makes no sense without them. Deep dive 24 is CSS again, for the layout bugs that kept coming back.
+
+For real bugs taken apart from report to fix, see the [sidetracks](sidetracks.md).
+
 | # | Deep dive | Difficulty | Chapters |
 |---|---|---|---|
 | 1 | [Types that vanish: trusting data at the edges](#dd-1) | ●● | 4, 5, 9, 12 |
@@ -38,6 +42,13 @@ To run the small examples, make a scratch file such as `scratch.ts` and run it w
 | 15 | [The CSS cascade: why a rule didn't apply](#dd-15) | ●● | 8, 14, 18 |
 | 16 | [Keyboard and screen readers: building accessible controls](#dd-16) | ● | 6, 8, 18 |
 | 17 | [The lighting domain: DMX, HTP and LTP](#dd-17) | ●● | 1, 9, 22 |
+| 18 | [Playing in time: clocks, latency and the frame loop](#dd-18) | ●● | 16, 18 |
+| 19 | [Making a click track: samples, words and WAV files](#dd-19) | ●● | 16, 21 |
+| 20 | [Chasers: steps, timing and layers](#dd-20) | ●● | 21, 22 |
+| 21 | [Slicing a section into stretches: events and overlaps](#dd-21) | ●●● | 21, 22 |
+| 22 | [The timeline's geometry: time to pixels, zoom and snapping](#dd-22) | ●● | 16 |
+| 23 | [Color for light: names, mixes and distance](#dd-23) | ● | 19 |
+| 24 | [CSS layout for app screens: why things overflow](#dd-24) | ●● | 8, 17, 18 |
 
 ---
 
@@ -784,6 +795,216 @@ Only the selected tab is in the Tab-key order (`tabIndex={0}`); the arrow keys m
 **In Lightsmith.** LTP is why the generator does something that looks redundant: if any section of a song sets zoom, strobe, gobo or prism, *every other* section sets them back to neutral. Otherwise the Chorus's strobe would carry on into the Verse. Moving-head position and speed are also LTP, which is why they sit in their own scene with no fade, so the heads don't crawl slowly into place.
 
 **Try it.** In QLC+, make two scenes that set the same lamp's color to red and to blue. Start both, stop the blue one, and see which color stays. Then explain it with the rules above.
+
+---
+
+<a id="dd-18"></a>
+
+## 18. Playing in time: clocks, latency and the frame loop ●●
+
+**Where it shows up.** Chapter 16 (the timeline's playback) and 18 (the preview following the music). `SongPlayer` in `src/ui/songAudio.ts`, the frame loop in `Timeline` (`SongsPage.tsx`), `PlayheadContext`.
+
+**Why it's hard.** A computer has several clocks, and they drift apart. In PHP a request is over in milliseconds, so "now" is one number. A light show runs for four minutes, and the lights, the music and the metronome all have to agree to within a few hundredths of a second the whole time. Being 50 ms off is visible on a drum hit; 150 ms looks plainly wrong.
+
+**The idea, from scratch.** There are three clocks in a browser that matter here:
+
+- **`performance.now()`**: milliseconds since the page loaded, smooth and precise, but it knows nothing about sound.
+- **The audio clock, `AudioContext.currentTime`**: seconds of sound the sound card has been asked to play. It's the clock the music actually follows, but it runs *ahead* of your ears: sound is queued in buffers, and Bluetooth headphones add 150 ms or more. `outputLatency`, `baseLatency` and `getOutputTimestamp()` say how far ahead.
+- **The screen's clock**: `requestAnimationFrame` calls you once per screen refresh (60 or 120 times a second). You can't make it run more often, and if a frame takes too long, frames are skipped.
+
+The rule that follows: **pick one clock as the truth and read it every frame; never add up small steps.** Adding 16.7 ms per frame drifts as soon as a frame is late. Reading the true clock each frame can't drift.
+
+```ts
+// Wrong: drifts whenever a frame is late or the tab is in the background.
+let t = 0;
+const frame = () => { t += 16.7; draw(t); requestAnimationFrame(frame); };
+
+// Right: ask the clock what time it is, every frame.
+const frame = () => { draw(player.currentTime * 1000); requestAnimationFrame(frame); };
+```
+
+**In Lightsmith.** With a recording, the recording *is* the clock: the frame loop reads `SongPlayer.currentTime`, which is worked out from the audio clock less the output delay, so the playhead matches what you hear, not what the sound card has queued. Without a recording, the metronome's player is the clock. The metronome is kept within 40 ms of the playhead and corrected if it drifts. The playhead's position goes into `PlayheadContext` (a ref, not state, so reading it doesn't re-render anything), and the preview reads it a few times a beat to show the right stretch of the section.
+
+Seeking is its own problem: see [sidetrack 5](sidetracks.md#st-5) for why the app decodes the whole recording instead of letting an `<audio>` element seek an MP3.
+
+**Mistakes to watch for.** Trusting a reported time without measuring it (sidetrack 5). Two parts of the app counting time from different zeros ([sidetrack 1](sidetracks.md#st-1)). Starting sound "now": sound scheduled for `ctx.currentTime` is already late, which is why `SongPlayer` starts 20 ms ahead.
+
+**Try it.** In a scratch page, play a click every 500 ms with `setInterval` and draw a dot with `requestAnimationFrame`. Switch to another tab for ten seconds and back. Then rewrite it to schedule the clicks on the audio clock (`osc.start(ctx.currentTime + n * 0.5)`) and compare.
+
+---
+
+<a id="dd-19"></a>
+
+## 19. Making a click track: samples, words and WAV files ●●
+
+**Where it shows up.** Chapter 16 (the metronome) and the click-track export. `src/core/click.ts`: `clickPlan`, `renderClick`, `wavBytes`; voice clips in `src/ui/voice.ts`.
+
+**Why it's hard.** It's audio as numbers. Nothing in a web course prepares you for writing a sound file byte by byte, and musicians have exact expectations about a count-in.
+
+**The idea, from scratch.** A drummer playing to a click needs three things: a click on every beat (louder on the first beat of a bar), a count-in before the song, and spoken cues ("Chorus, 3, 2, 1") so nobody gets lost. Lightsmith makes this as a WAV file to play alongside the show.
+
+Digital sound is a list of numbers between −1 and 1, **samples**, played at a fixed rate: 44,100 per second here. A click is a few milliseconds of a decaying tone, so a click at 1.5 s means adding the click's samples into the list starting at sample 1.5 × 44,100 = 66,150. A spoken word is a recorded clip, resampled to 44,100 and added the same way.
+
+So making the file is two jobs, kept apart on purpose:
+
+1. **Plan** (`clickPlan`): a pure function that lists, in milliseconds, every tick and every word. No sound involved, so it's easy to test: "the count-in for a 4/4 song at 120 BPM puts '3' at 500 ms".
+2. **Render** (`renderClick`): turn the plan into samples, then `wavBytes` writes the WAV: a 44-byte header (`RIFF`, `WAVE`, the sample rate, 16 bits, mono) followed by each sample as a 16-bit whole number.
+
+```ts
+const out = new Float32Array(Math.ceil(lengthSec * 44100));
+for (const t of plan.ticks) addAt(out, clickSound, (t.ms / 1000) * 44100);
+```
+
+**In Lightsmith.** Details that matter to musicians, each from a real request:
+
+- **Words land on the beat, not the breath before them.** `wordOnset` finds where the word's sound actually starts in its clip, and the clip is placed from there.
+- **Words never talk over each other.** If a word is still going when the next is due, it fades out over 25 ms just as the next starts.
+- **Nothing clips.** Where a word and a click add up past ±0.95, `tanh` softens the peak instead of letting it crack.
+- **The click track rounds to whole beats; the metronome doesn't.** A song recorded without a click can have sections of 14.82 bars. The click track (`clickBeats`) rounds each section to whole beats so the drummer hears a steady pulse; the metronome in the app (`exact: true`) follows the sections exactly, so it lines up with the timeline.
+- **The order before the song** is click, then the song's name, then more click, then the count-in. Jason asked for that order so the band hears the tempo before anything is said.
+
+**Try it.** Use `clickPlan` in a test to list the ticks of a two-bar 3/4 section at 90 BPM with a one-bar count-in. Check the accents fall every three beats.
+
+---
+
+<a id="dd-20"></a>
+
+## 20. Chasers: steps, timing and layers ●●
+
+**Where it shows up.** Chapters 21 and 22. `src/core/sequences.ts`, the step editor in `src/ui/Sequences.tsx`, the chaser drawing in `StagePreview.tsx`, and the generator.
+
+**Why it's hard.** A chaser looks simple (light A, then B, then C), but it has its own clock, its own units, three ways to repeat, and it sits on top of everything else.
+
+**The idea, from scratch.** A chaser is a list of **steps**. Each step lights some lights (none makes it a pause) in a color, and has three times:
+
+- **Fade in**: how long the step takes to come up.
+- **Hold**: how long it stays.
+- **Fade out**: how long it takes to go away, *while the next step is already starting*.
+
+So one step lasts *fade in + hold*. Its fade out overlaps the next step instead of adding to the length. One run of the chaser is the sum of every step's fade in and hold (`sequenceMs`).
+
+Times are in **milliseconds** or in **beats** (`units`). Beats follow the song: at 138 BPM a beat is 60,000 / 138 ≈ 435 ms, and the same chaser plays faster in a faster song. Milliseconds don't change with the tempo, which suits effects like lightning that shouldn't change speed.
+
+It runs **Once**, **On a loop**, or **Back and forth** (`bounce`: steps 1 to 5 then 4 to 2, so the end steps aren't doubled).
+
+A chaser is a **layer**: it lights its own lights on top of the section's look, and lights not in its steps carry on underneath. In QLC+, intensity is "highest takes precedence" ([deep dive 17](#dd-17)), so a chaser can brighten a light but never darken it.
+
+**In Lightsmith.**
+
+- A chaser in a section starts after a **delay** (seconds from the section's start). When the look picks up after an event, a chaser already running gets a *negative* delay, meaning "you're this far in" (`resumeAt`), so it carries on rather than starting over.
+- `chaserFit` compares a chaser with its section: does one run go past the end? Does a one-shot finish early?
+- Picking a chaser for an event stretches a shorter event to one run of it, rounded up to a sixteenth (`chaserBeats`; [sidetrack 11](sidetracks.md#st-11)).
+- The preview draws each light of a chaser as an SVG `<animate>` of its opacity: up over the fade in, held, then down, one keyframe list per light and color, with `begin` set to the delay. A snap is two keyframes at the same moment.
+
+**Mistakes to watch for.** Forgetting that fade out overlaps (lengths come out too long). Mixing up "beats" and "steps". Expecting a chaser to darken a light. Timing a chaser from the wrong zero ([sidetrack 1](sidetracks.md#st-1)).
+
+**Try it.** Write a three-step chaser in beats (fade in 0.5, hold 1, fade out 1) and work out by hand how long one run is at 120 BPM. Then check it with `sequenceMs`.
+
+---
+
+<a id="dd-21"></a>
+
+## 21. Slicing a section into stretches: events and overlaps ●●●
+
+**Where it shows up.** Chapters 21 and 22. `sectionPhases`, `phaseLook`, `touchedLights` and `resumeAt` in `src/core/stops.ts`; `StopsPreview` in `StagePreview.tsx`; the generator's section cues.
+
+**Why it's hard.** It's an algorithm over time with overlapping intervals, and the same result has to drive two very different outputs (an SVG preview and a QLC+ show) identically.
+
+**The idea, from scratch.** An event is "from beat 26.87, for 17.87 beats, do X". Several can overlap. To play them, cut the section at every moment anything starts or ends. Between two cuts nothing changes, so each piece, a **stretch**, has one fixed list of events playing through it:
+
+```
+beats:   0        8        16       24       32
+Focus    |========================|              (beats 4–24)
+Flash             |==|                           (beats 8–10)
+stretches: [0–4] [4–8] [8–10] [10–24] [24–32]
+active:    none   Focus  Focus+Flash  Focus  none
+```
+
+That's `sectionPhases`. Then `phaseLook` builds each stretch's look with one rule for overlaps: **the later event wins for the lights they share, and when it ends the earlier one carries on.** Some events replace the whole look (a Blackout, a Focus with the rest dark); others only touch chosen lights (a Flash on the backdrop), and a chaser is a layer over everything.
+
+**In Lightsmith.**
+
+- **QLC+ can't darken with a layer.** Intensity is HTP ([deep dive 17](#dd-17)): the brightest value wins. So "black out the bars for a beat" can't be a layer over a running look; each stretch must be a complete look of its own. The generator makes a section with events into a QLC+ chaser of stretches.
+- **But slicing restarts things.** A new step restarts patterns and movement. So when events touch only *some* lights, the untouched lights get their look once, straight through the section, and only the touched lights are sliced (`touchedLights`, `lookOf(..., { except })` and `{ only }`).
+- **Picking up the look.** After an event, the look cuts back in *where it would have been*: `resumeAt` shifts chaser delays and drops a lightning strike or blinder hit that has already happened.
+- **Two clocks.** `phaseLook` times things from each stretch's start, which is right for the show. The preview draws layered stretches on the section's clock, so it converts (`onSectionClock`). Getting this wrong made a chaser event play only its last flash ([sidetrack 1](sidetracks.md#st-1)).
+
+**Mistakes to watch for.** Cuts closer than half a millisecond (rounding makes empty stretches; `sectionPhases` skips them). A timer firing a hair early and skipping a stretch not yet reached (the preview only moves on once a moment has passed). Changing `phaseLook` to fix the preview and breaking the show.
+
+**Try it.** Draw the stretches by hand for a 16-beat section with a Focus from beat 2 to 14, a Flash on two lights from 6 to 7, and a chaser from 10 for 8 beats. Then write a test that checks `sectionPhases` agrees with your drawing.
+
+---
+
+<a id="dd-22"></a>
+
+## 22. The timeline's geometry: time to pixels, zoom and snapping ●●
+
+**Where it shows up.** Chapter 16. `Timeline` in `SongsPage.tsx`: `scale`, `zoom`, `fit`, `scrub`, `barsForLength`, and the events strip.
+
+**Why it's hard.** Every gesture is a conversion between two units (pixels and time), through a third (bars and beats), while the thing you're measuring against scrolls and zooms.
+
+**The idea, from scratch.** The timeline has one number that ties pixels to time: **`scale`, in pixels per second**. Everything follows from it:
+
+```ts
+x = (ms / 1000) * scale;                                   // time → pixels
+ms = ((clientX - track.getBoundingClientRect().left) / scale) * 1000;   // pointer → time
+```
+
+`track.getBoundingClientRect().left` already includes the scroll, so the second line works however far you've scrolled.
+
+- **Fit** is the scale that shows the whole song: the visible width divided by the song's length. While fitted, the timeline stays fitted when the window changes size.
+- **Zoom around a point.** Zooming should keep the moment under the pointer (or the playhead) still on screen. Remember that moment in seconds and where it was on screen, change the scale, then scroll by whatever puts it back (`zoomAnchor`, applied in a layout effect so you never see the jump).
+- **Snapping.** A section's length is kept in **bars**. Dragging an edge gives milliseconds, which become bars and are rounded to whole bars, beats or nothing (`Snap`). Events snap to sixteenths (a quarter of a beat); hold Alt to place one freely.
+- **Bars, beats, sixteenths.** Bar 128, beat 3, sixteenth 1 is (127 × beats per bar + 2) beats + 0 sixteenths from the start of the count. Bars can count from the song's start or the section's, which is why the event editor has **Count bars from**.
+
+**In Lightsmith.** Songs recorded without a click have sections of fractional bars (14.82), so a song-counted bar number doesn't always start on a section's beat. The playhead is drawn from the same `scale` as the blocks, so they can't disagree. Two helpers keep things in view: the playhead while playing (scroll when it nears an edge), and the selected section (with the rule for blocks wider than the view from [sidetrack 2](sidetracks.md#st-2)).
+
+**Try it.** At a scale of 40 px/s, with the track's left edge at −1,200 px (scrolled), where in the song is a click at `clientX` 300? Then zoom to 80 px/s around that point: what must `scrollLeft` change by?
+
+---
+
+<a id="dd-23"></a>
+
+## 23. Color for light: names, mixes and distance ●
+
+**Where it shows up.** Chapter 19 (colors) and the Song Builder. `COLORS` and `colorById` in the model; `recolorSong` and `songPalette` in `src/core/variety.ts`; color scenes in the generator.
+
+**Why it's hard.** Light mixes differently from paint, LED fixtures each make color their own way, and people talk about colors by name while the hardware wants numbers.
+
+**The idea, from scratch.** An LED fixture makes color from red, green and blue emitters (some add white, amber or UV). Light *adds*: red and green make yellow, all three make white. Paint *subtracts*: mix them all and you get mud. So a "warm white" isn't one RGB value: on an RGBW fixture it's mostly the white emitter with some red; on plain RGB it's all three with red highest.
+
+Lightsmith stores colors by **name** (`amber`, `violet`, `warmWhite`) where it can, and the generator turns a name into channel values for each fixture's profile. Names are what a musician thinks in, and they let one look work on very different fixtures.
+
+To work with colors as numbers, two tools:
+
+- **HSV** (hue, saturation, value) puts hue on a circle of 360°. "Turn every color by the same amount" is adding to the hue.
+- **Distance.** Treat RGB as a point in a cube, 0–255 on each side, and use the straight-line distance, √(Δr² + Δg² + Δb²). It's crude (the eye isn't equally sensitive to every direction), but it's enough to find "the nearest named color".
+
+**In Lightsmith.** `recolorSong` turns a song's colors round the hue circle so its main color becomes the one you picked, keeps whites as whites, and snaps each result to the nearest named color the look doesn't already use, but only within a distance of 50. Otherwise it keeps the exact mix as a hex value ([sidetrack 10](sidetracks.md#st-10)).
+
+**Try it.** Work out the distance between pure red (255, 0, 0) and orange (255, 128, 0), and between red and a dark red (128, 0, 0). Which is "closer"? Does that match what you see?
+
+---
+
+<a id="dd-24"></a>
+
+## 24. CSS layout for app screens: why things overflow ●●
+
+**Where it shows up.** Chapters 8, 17 and 18, and every screen with columns. `styles.css`: `.songs-body`, `.editor-layout`, `.events`, the container queries.
+
+**Why it's hard.** CSS sizes things from the inside out by default: a box wants to be as wide as its content. App screens need the opposite (the column is this wide; the content must fit), and the defaults fight you quietly. Nothing errors; something just pokes out at one window width.
+
+**The idea, from scratch.** Five rules explain almost every overflow in this app:
+
+1. **Flex and grid items won't shrink below their content's minimum width** (`min-width: auto`). A long word or a wide table holds the item open. Fix: `min-width: 0` on the item.
+2. **A grid with no columns has one implicit `auto` column**, sized to its widest content, and `min-width: 0` on the grid doesn't change the track. Fix: `grid-template-columns: minmax(0, 1fr)` ([sidetrack 3](sidetracks.md#st-3)).
+3. **Auto-placement fills the first free cell.** A child that sometimes appears lands wherever there's room. Fix: give it a `grid-column` ([sidetrack 4](sidetracks.md#st-4)).
+4. **Media queries ask about the window; container queries ask about the box.** The editor is narrower when the section list is open, though the window is the same size, so the editor's layout rules use `@container editor (...)`, and small parts like the tab strip and the extra-channel rows have their own containers.
+5. **`display: contents` removes a box but keeps its children**, which can then be placed in the parent's grid one by one. The header uses it to put the transport's buttons and display in different rows without changing the component. Check keyboard order afterwards: it follows the markup, not the picture.
+
+**In Lightsmith.** The fix for squeezed rows is usually to let pieces *wrap whole* (`flex-wrap: wrap` on the row, `flex: none` and `white-space: nowrap` on its parts) rather than shrink. The test for layout is a script, not a glance: open every tab at several widths, with and without the section list, and report any element whose right edge passes its column's.
+
+**Try it.** Build a two-column grid, sidebar and main. Put a 900 px-wide table in the main column with no `min-width: 0` anywhere. Watch it push the page wide, then fix it with the fewest rules you can, and make the table scroll inside its column.
 
 ---
 
