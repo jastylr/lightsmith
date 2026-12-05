@@ -728,6 +728,7 @@ function Inspector({
               ) : undefined
             }
           >
+            <FindFront rf={rf} live={live === "on"} onChange={onChange} />
             <Row label="Pan that faces the audience" hint={rf.panFront === undefined ? "Not set yet. In QLC+'s Simple Desk, set tilt to about 80, then change pan until the beam points straight at the audience." : "In QLC+'s Simple Desk: tilt about 80, and the pan that points the beam straight at the audience."}>
               <NumberInput label="Pan that faces the audience" value={rf.panFront ?? 128} min={0} max={255} step={1} onChange={(v) => onChange({ panFront: Math.round(v) })} />
             </Row>
@@ -753,6 +754,69 @@ function Inspector({
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Point the real head at the audience and say "this is the front", instead of reading numbers
+ * off QLC+'s Simple Desk; then turn it a little to see which way pan goes. Needs Aim on the rig;
+ * moving the sliders moves the head. Only the preview uses what's set here.
+ */
+function FindFront({ rf, live, onChange }: { rf: RigFixture; live: boolean; onChange: (p: Partial<RigFixture>) => void }) {
+  // Tilted well off straight up (about 80, or its mirror for a head facing the back), so the beam's direction is easy to see.
+  const lean = rf.facesBack ? 176 : 80;
+  const [aim, setAim] = useState<PanTilt>({ pan: rf.panFront ?? 128, tilt: lean });
+  const [turned, setTurned] = useState(false);
+  const move = (next: PanTilt) => {
+    setAim(next);
+    setTurned(false);
+    liveAimHead(rf.fixtureId, next);
+  };
+  if (!live)
+    return (
+      <p className="hint small find-front-off">
+        Turn on <strong>Aim on the rig</strong> (under Home position, above) and this head can be pointed from here: move it until it faces the audience, then click This is the front. Or set the numbers below from QLC+'s Simple Desk.
+      </p>
+    );
+  return (
+    <div className="find-front">
+      <strong>Point it at the audience</strong>
+      <p className="hint small">Drag Pan until the beam points straight out at the audience (Tilt just leans it so you can see which way it points), then click This is the front.</p>
+      {(["pan", "tilt"] as const).map((axis) => (
+        <label key={axis} className="slider-row">
+          <span>{axis === "pan" ? "Pan" : "Tilt"}</span>
+          <input type="range" min={0} max={255} value={aim[axis]} onChange={(e) => move({ ...aim, [axis]: Number(e.target.value) })} aria-label={`${axis === "pan" ? "Pan" : "Tilt"} while finding the front`} />
+          <span className="slider-value">{aim[axis]}</span>
+        </label>
+      ))}
+      <div className="find-front-actions">
+        <button type="button" className="primary small" onClick={() => onChange({ panFront: aim.pan })}>
+          <Icon name="check" size={14} /> This is the front{rf.panFront === aim.pan ? " (set)" : ""}
+        </button>
+        <button
+          type="button"
+          className="ghost small"
+          onClick={() => {
+            liveAimHead(rf.fixtureId, { ...aim, pan: Math.min(255, aim.pan + 12) });
+            setTurned(true);
+          }}
+          title="Raise pan a little on the real head, to see which way it turns"
+        >
+          Turn it a little
+        </button>
+        {turned && (
+          <span className="find-front-turn">
+            It turned toward:
+            <button type="button" className={rf.panTurns === "left" || !rf.panTurns ? "chip on" : "chip"} onClick={() => onChange({ panTurns: "left" })}>
+              Stage left
+            </button>
+            <button type="button" className={rf.panTurns === "right" ? "chip on" : "chip"} onClick={() => onChange({ panTurns: "right" })}>
+              Stage right
+            </button>
+          </span>
+        )}
+      </div>
     </div>
   );
 }

@@ -2501,6 +2501,8 @@ function LookEditor({
   const sideName: Record<Side, string> = { SL: "Stage left", C: "Center", SR: "Stage right" };
   const blackout = isBlackout(s);
   const hasMoversAll = rig.fixtures.some((f) => f.role === "mover");
+  // Heads without a front pan: the preview can only sketch where they point.
+  const unfacedHeads = rig.fixtures.filter((f) => f.role === "mover" && f.panFront === undefined).length;
   /**
    * A small preview for beside an open list, leaving the main one alone: `section` (usually this
    * one, changed) looping on the stage, with chasers not saved yet (`extra`) added for it.
@@ -2867,7 +2869,15 @@ function LookEditor({
                   </button>
                 </div>
               </div>
-              <figcaption className="hint">{blackout ? "A blackout: a gap, a pause or a dramatic stop with no lights." : "A sketch of this section on your stage, at its tempo."}</figcaption>
+              <figcaption className="hint">
+                {blackout ? "A blackout: a gap, a pause or a dramatic stop with no lights." : "A sketch of this section on your stage, at its tempo."}
+                {!blackout && unfacedHeads > 0 && (
+                  <span className="preview-unfaced">
+                    {" "}
+                    <Icon name="info" size={13} /> Where the moving heads point is a guess here: {unfacedHeads === 1 ? "one head doesn't" : `${unfacedHeads} heads don't`} know which way is the audience yet. Set <strong>Where it faces</strong> for each on the Stage page.
+                  </span>
+                )}
+              </figcaption>
             </figure>
           )}
           <div className="pin-transport" ref={pinTransportRef} />

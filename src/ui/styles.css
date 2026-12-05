@@ -11296,3 +11296,41 @@ input[type="range"].recording-volume::-moz-range-thumb {
     display: flex;
   }
 }
+/* Finding a moving head's front on the real rig. */
+.find-front {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.7rem 0.8rem;
+  margin-bottom: 0.4rem;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+.find-front .slider-row {
+  display: grid;
+  grid-template-columns: 3rem 1fr 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+.find-front .slider-row input {
+  width: 100%;
+}
+.find-front-actions,
+.find-front-turn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.find-front-off {
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+.preview-unfaced {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--tungsten-hi);
+}
+.preview-unfaced svg {
+  vertical-align: -2px;
+}

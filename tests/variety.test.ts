@@ -161,3 +161,16 @@ test("heads that would point straight up are aimed from the rig's saved position
   assert.deepEqual(aimSections(song, { ...rig, positions: [rig.positions[2]!] }), song);
   void newSection;
 });
+
+test("the coach notices two positions that point the heads at the same place", async () => {
+  const { coachSong, newSection } = await import("../src/core");
+  const head = (fixtureId: number) => ({ fixtureId, role: "mover", home: { pan: 128, tilt: 128 } }) as any;
+  const same = { "6": { pan: 47, tilt: 74 }, "7": { pan: 47, tilt: 74 } };
+  const rig = { fixtures: [head(6), head(7)], positions: [{ id: "lead", name: "On the lead", aims: same }, { id: "sing", name: "On the singer", aims: { ...same } }, { id: "aud", name: "Audience sweep", aims: { "6": { pan: 77, tilt: 78 }, "7": { pan: 77, tilt: 78 } } }] };
+  const song = { id: "s", title: "S", bpm: 120, sections: [{ ...newSection("verse", 120), aim: "sing" }, { ...newSection("chorus", 120), aim: "aud" }] } as any;
+  const tip = coachSong(song, { hasMovers: true, rig }).find((t) => t.id.startsWith("same-aim"));
+  assert.ok(tip, "warned");
+  assert.match(tip!.title, /On the lead and On the singer/);
+  // Unused by the song: not this song's business.
+  assert.ok(!coachSong({ ...song, sections: [song.sections[1]] }, { hasMovers: true, rig }).some((t) => t.id.startsWith("same-aim")));
+});

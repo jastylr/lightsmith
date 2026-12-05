@@ -250,6 +250,24 @@ function gigWarnings(song: Song, opts: CoachContext): CoachTip[] {
       });
     }
   }
+  // Two saved positions with different names that point every head the same place (one copied
+  // from the other and never re-aimed): the names promise different spots that the heads don't hit.
+  if (opts.hasMovers && opts.rig?.positions?.length) {
+    const heads = opts.rig.fixtures.filter((f) => f.role === "mover");
+    const used = new Set(song.sections.map((s) => s.aim).filter(Boolean));
+    const key = (p: { aims: Record<string, { pan: number; tilt: number }> }) => heads.map((f) => { const a = p.aims[String(f.fixtureId)]; return a ? `${a.pan},${a.tilt}` : "-"; }).join("|");
+    const groups = new Map<string, string[]>();
+    for (const p of opts.rig.positions) groups.set(key(p), [...(groups.get(key(p)) ?? []), p.id]);
+    for (const ids of groups.values()) {
+      if (ids.length < 2 || !ids.some((id) => used.has(id))) continue;
+      const names = ids.map((id) => opts.rig!.positions!.find((p) => p.id === id)!.name);
+      warn({
+        id: `same-aim:${ids.join(",")}`,
+        title: `${listNames(names)} point the heads at the same place`,
+        detail: `Their pan and tilt are identical for every head, so they look the same in the show, whatever their names say (one was probably copied from the other). Aim each where its name says on the Stage page, under Positions; with Aim on the rig, the real heads move as you drag.`,
+      });
+    }
+  }
   // Long strobing: worth knowing for anyone in the room sensitive to flashing light.
   for (const s of song.sections) {
     if (s.effects.strobe && sectionMs(s) > 30000)
